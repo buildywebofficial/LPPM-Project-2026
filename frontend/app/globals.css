@@ -1,0 +1,66 @@
+@import "tailwindcss";
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+
+  /* Specific LPPM Brand Tokens */
+  --color-lppm-navy: #043975;
+  --color-lppm-navy-hover: #032b59;
+  --color-lppm-blue: #0384d6;
+  --color-lppm-blue-hover: #026bb0;
+  --color-lppm-amber: #ffbf1b;
+  --color-lppm-amber-subtle: #fff5d6;
+
+  --font-sans: var(--font-montserrat), ui-sans-serif, system-ui, sans-serif;
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+}
+
+:root {
+  --background: #f4f6f9;
+  --foreground: #0f172a;
+  --card: #ffffff;
+  --card-foreground: #0f172a;
+  --popover: #ffffff;
+  --popover-foreground: #0f172a;
+  --primary: #043975;
+  --primary-foreground: #ffffff;
+  --secondary: #0384d6;
+  --secondary-foreground: #ffffff;
+  --muted: #eaf1f7;
+  --muted-foreground: #5a6b82;
+  --accent: #fff5d6;
+  --accent-foreground: #854d0e;
+  --destructive: #dc2626;
+  --destructive-foreground: #ffffff;
+  --border: #c9d3df;
+  --input: #c9d3df;
+  --ring: #0384d6;
+  --radius: 0.5rem;
+}
+
+body {
+  background-color: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-sans);
+}

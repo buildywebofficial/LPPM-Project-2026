@@ -1,0 +1,11 @@
+# rahasia & dependensi
+.env
+.env.*
+!.env.example
+node_modules/
+.next/
+out/
+build/
+*.log
+.DS_Store
+Thumbs.db
