@@ -36,10 +36,26 @@ const MONTH_NAMES = [
   "Desember",
 ];
 
+interface FormFieldConfigBackend {
+  id: string;
+  label: string;
+  tipeInput: string;
+  wajib: boolean;
+  opsi?: { pilihan?: string[] } | string[] | null;
+}
+
+function ambilPilihan(opsi?: FormFieldConfigBackend["opsi"]): string[] {
+  if (Array.isArray(opsi)) return opsi;
+  if (opsi && Array.isArray(opsi.pilihan)) return opsi.pilihan;
+  return [];
+}
+
 function PengajuanProposalForm() {
   const router = useRouter();
   const [showSuccessModal, setShowSuccessModal] = React.useState(false);
   const [kodeUsulan, setKodeUsulan] = React.useState("");
+  const [dynamicFields, setDynamicFields] = React.useState<FormFieldConfigBackend[]>([]);
+  const [dynamicValues, setDynamicValues] = React.useState<Record<string, string>>({});
 
   const {
     register,
@@ -51,24 +67,45 @@ function PengajuanProposalForm() {
     resolver: zodResolver(proposalSubmissionSchema),
     defaultValues: {
       kategori: "penelitian",
-      judul_proposal:
-        "Sistem Deteksi Anomali Jaringan Komputer Kampus Berbasis Machine Learning",
+      judul_proposal: "",
       jenis_pendanaan: "Hibah Internal",
-      members: [
-        { id: "1", nidn: "0714087102", name: "Rina Wulandari, M.T." },
-        { id: "2", nidn: "1122334455", name: "Deni Prasetyo" },
-        { id: "3", nidn: "1122334456", name: "Siti Nurhaliza" },
-      ],
-      drive_link:
-        "https://drive.google.com/file/d/1A2bC3dE4fG5hI6jK7lM8nO9pQrStUvWx/view",
-      total_rab: "Rp 14.500.000",
+      members: [],
+      drive_link: "",
+      total_rab: "",
       tgl_mulai: "2026-04-01",
       tgl_selesai: "2026-11-30",
       target_luaran: "sinta3",
-      nama_jurnal_target:
-        "Journal of Computer Science & Informatics (SINTA 3)",
+      nama_jurnal_target: "",
     },
   });
+
+  const watchKategori = watch("kategori");
+
+  // Muat field dinamis M8 dari backend setiap kali skema (kategori) berubah.
+  React.useEffect(() => {
+    let batal = false;
+    const jenis = watchKategori.toUpperCase();
+    (async () => {
+      try {
+        const res = await fetch(`/api/admin/form-field?jenis=${jenis}`);
+        const body = await res.json();
+        if (batal || body?.status !== "success") return;
+        const fields = (body.data?.fields ?? []) as FormFieldConfigBackend[];
+        setDynamicFields(fields);
+        setDynamicValues((prev) => {
+          const next: Record<string, string> = {};
+          for (const f of fields) {
+            const pilihan = ambilPilihan(f.opsi);
+            next[f.label] = prev[f.label] ?? (f.tipeInput === "select" && pilihan.length ? pilihan[0] : "");
+          }
+          return next;
+        });
+      } catch {
+        if (!batal) setDynamicFields([]);
+      }
+    })();
+    return () => { batal = true; };
+  }, [watchKategori]);
 
   const { fields, append, remove } = useFieldArray({
     control,
@@ -119,60 +156,59 @@ function PengajuanProposalForm() {
     };
   }, [watchTglMulai, watchTglSelesai]);
 
-  const handleSaveDraft = () => {
-    toast.success("Draf Berhasil Disimpan", {
-      description:
-        "Draf usulan proposal telah disimpan. Anda dapat melanjutkan pengisian kapan saja.",
-    });
-    router.push("/dosen/proposal");
-  };
-
-  const onSubmit = async (data: ProposalSubmissionFormData) => {
+  const simpanProposal = async (data: ProposalSubmissionFormData, submitLangsung: boolean) => {
     try {
-      // Ambil periode aktif + prodi pengusul, lalu kirim ke backend (RFC 7807).
-      const [rPer, rProp] = await Promise.all([
+      const jenis = data.kategori.toUpperCase();
+      const [rPer, rMe, rCfg] = await Promise.all([
         fetch("/api/rekap/periode"),
-        fetch("/api/proposal?per=1"),
+        fetch("/api/auth/me", { credentials: "include" }),
+        fetch(`/api/admin/form-field?jenis=${jenis}`),
       ]);
-      const bPer = await rPer.json();
-      const bProp = await rProp.json();
+      const [bPer, bMe, bCfg] = await Promise.all([
+        rPer.json(),
+        rMe.json(),
+        rCfg.json(),
+      ]);
       const periode = ((bPer?.data?.periode ?? []) as Array<{ id: string; isActive: boolean }>)
         .find((p) => p.isActive);
       const programStudiId =
-        bProp?.data?.proposals?.[0]?.programStudiId ??
-        bPer?.data?.programStudiId;
+        bMe?.data?.user?.programStudi?.id ??
+        bMe?.data?.user?.programStudiId;
 
       if (!periode || !programStudiId) {
         toast.error("Gagal Menyiapkan Pengajuan", {
-          description: "Periode aktif atau program studi tidak ditemukan.",
+          description: "Periode aktif atau program studi akun Anda tidak ditemukan.",
         });
         return;
       }
 
       const anggaran = Number(data.total_rab.replace(/[^0-9]/g, "")) || undefined;
-
-      // fieldTambahan harus tepat berisi field terdaftar untuk jenis ini
-      // (backend menolak key di luar konfig dan mewajibkan field ber-flag wajib).
-      const jenis = data.kategori.toUpperCase();
-      const rCfg = await fetch(`/api/admin/form-field?jenis=${jenis}`);
-      const bCfg = await rCfg.json();
-      const konfig = (bCfg?.data?.fields ?? []).filter(
-        (f: { jenisProposal: string }) => f.jenisProposal === jenis
+      const konfig = ((bCfg?.data?.fields ?? []) as FormFieldConfigBackend[]).filter(
+        (f) => f.label
       );
       const padanan: Record<string, string> = {
         "Target Luaran": data.target_luaran,
-        "Nama Jurnal Target": data.nama_jurnal_target,
+        "Nama Jurnal Target": data.nama_jurnal_target ?? "",
         "Tautan Drive": data.drive_link,
         "Jenis Pendanaan": data.jenis_pendanaan,
       };
-      const fieldTambahan: Record<string, string> = {};
+
+      const fieldTambahan: Record<string, string | number> = {};
       for (const f of konfig) {
-        if (f.tipeInput === "select" && f.opsi?.pilihan?.length) {
-          // Form UI belum punya input field dinamis ini — pakai pilihan pertama
-          // sebagai nilai default yang sah agar pengajuan bisa terkirim.
-          fieldTambahan[f.label] = padanan[f.label] ?? f.opsi.pilihan[0];
-        } else {
-          fieldTambahan[f.label] = padanan[f.label] ?? "";
+        const pilihan = ambilPilihan(f.opsi);
+        const raw = (dynamicValues[f.label] ?? padanan[f.label] ?? "").trim();
+        if (f.wajib && !raw) {
+          toast.error("Kolom Dinamis Wajib Diisi", {
+            description: `Field "${f.label}" wajib dilengkapi sebelum mengirim usulan.`,
+          });
+          return;
+        }
+        if (f.tipeInput === "select" && pilihan.length) {
+          fieldTambahan[f.label] = pilihan.includes(raw) ? raw : pilihan[0];
+        } else if (f.tipeInput === "number" && raw !== "") {
+          fieldTambahan[f.label] = Number(raw);
+        } else if (raw !== "") {
+          fieldTambahan[f.label] = raw;
         }
       }
 
@@ -196,21 +232,75 @@ function PengajuanProposalForm() {
         });
         return;
       }
+
+      const idBaru = body?.data?.proposal?.id as string | undefined;
+      if (idBaru && data.members.length > 0) {
+        // Tambahkan anggota tim yang diisi ke backend (/api/proposal/[id]/anggota).
+        const gagalAnggota: string[] = [];
+        for (const m of data.members) {
+          const nidn = m.nidn.trim();
+          if (!nidn) continue;
+          try {
+            const rAng = await fetch(`/api/proposal/${idBaru}/anggota`, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              credentials: "include",
+              body: JSON.stringify({ nidn }),
+            });
+            const bAng = await rAng.json().catch(() => null);
+            if (!rAng.ok || bAng?.status !== "success") {
+              gagalAnggota.push(`${nidn} (${bAng?.detail ?? `HTTP ${rAng.status}`})`);
+            }
+          } catch {
+            gagalAnggota.push(nidn);
+          }
+        }
+        if (gagalAnggota.length > 0) {
+          toast.warning("Sebagian Anggota Tidak Ditambahkan", {
+            description: `Proposal tersimpan, namun anggota berikut gagal ditambahkan: ${gagalAnggota.join(", ")}.`,
+          });
+        }
+      }
+
       try {
         localStorage.setItem(
           "lppm_last_submitted_proposal",
-          JSON.stringify({ id: body?.data?.proposal?.id, judul: data.judul_proposal })
+          JSON.stringify({ id: idBaru, judul: data.judul_proposal })
         );
       } catch (e) {
         console.warn("Storage warning:", e);
       }
-      const idBaru = body?.data?.proposal?.id;
-      if (idBaru) setKodeUsulan(String(idBaru).slice(0, 8).toUpperCase());
+
+      if (!submitLangsung) {
+        toast.success("Draf Berhasil Disimpan", {
+          description: "Usulan tersimpan di database dengan status DRAFT.",
+        });
+        router.push(idBaru ? `/dosen/proposal/${idBaru}` : "/dosen/proposal");
+        return;
+      }
+
+      if (idBaru) {
+        const resSubmit = await fetch(`/api/proposal/${idBaru}/submit`, {
+          method: "POST",
+          credentials: "include",
+        });
+        const bodySubmit = await resSubmit.json();
+        if (bodySubmit?.status !== "success") {
+          toast.error("Tersimpan sebagai Draft, Gagal Kirim", {
+            description: bodySubmit?.detail ?? `Status ${resSubmit.status}`,
+          });
+          return;
+        }
+        setKodeUsulan(String(idBaru).slice(0, 8).toUpperCase());
+      }
       setShowSuccessModal(true);
     } catch (e) {
       toast.error("Gagal Mengirim", { description: String(e).slice(0, 120) });
     }
   };
+
+  const handleSaveDraft = handleSubmit((data) => simpanProposal(data, false));
+  const onSubmit = (data: ProposalSubmissionFormData) => simpanProposal(data, true);
 
   return (
     <div className="flex flex-col gap-6 pb-16 font-montserrat">
@@ -328,6 +418,64 @@ function PengajuanProposalForm() {
                 <option value="Hibah Mandiri">Hibah Mandiri</option>
               </select>
             </div>
+
+            {/* Field Dinamis Terkonfigurasi Admin LPPM (M8) */}
+            {dynamicFields.length > 0 && (
+              <div className="pt-4 border-t border-[#E4E9F0] grid grid-cols-1 sm:grid-cols-2 gap-4">
+                {dynamicFields.map((f) => {
+                  const pilihan = ambilPilihan(f.opsi);
+                  const val = dynamicValues[f.label] ?? "";
+                  return (
+                    <div key={f.id} className="flex flex-col gap-1.5">
+                      <label
+                        htmlFor={`dyn-${f.id}`}
+                        className="text-[11px] font-bold uppercase tracking-[0.5px] text-[#52647A]"
+                      >
+                        {f.label} {f.wajib && <span className="text-red-600">*</span>}
+                      </label>
+                      {f.tipeInput === "select" && pilihan.length > 0 ? (
+                        <select
+                          id={`dyn-${f.id}`}
+                          value={val}
+                          onChange={(e) =>
+                            setDynamicValues((prev) => ({ ...prev, [f.label]: e.target.value }))
+                          }
+                          className="w-full text-[13px] p-2.5 border border-[#C9D3DF] rounded-lg bg-white text-[#172B43] focus:outline-none focus:border-[#0384D6] cursor-pointer"
+                        >
+                          {pilihan.map((opt) => (
+                            <option key={opt} value={opt}>
+                              {opt}
+                            </option>
+                          ))}
+                        </select>
+                      ) : f.tipeInput === "textarea" ? (
+                        <textarea
+                          id={`dyn-${f.id}`}
+                          rows={2}
+                          value={val}
+                          onChange={(e) =>
+                            setDynamicValues((prev) => ({ ...prev, [f.label]: e.target.value }))
+                          }
+                          placeholder={`Isi ${f.label.toLowerCase()}...`}
+                          className="w-full text-[13px] p-2.5 border border-[#C9D3DF] rounded-lg bg-white text-[#172B43] focus:outline-none focus:border-[#0384D6]"
+                        />
+                      ) : (
+                        <input
+                          id={`dyn-${f.id}`}
+                          type={f.tipeInput === "number" || f.tipeInput === "date" ? f.tipeInput : "text"}
+                          value={val}
+                          onChange={(e) =>
+                            setDynamicValues((prev) => ({ ...prev, [f.label]: e.target.value }))
+                          }
+                          placeholder={`Isi ${f.label.toLowerCase()}...`}
+                          className="w-full text-[13px] px-3 py-2 border border-[#C9D3DF] rounded-lg bg-white text-[#172B43] focus:outline-none focus:border-[#0384D6]"
+                        />
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
           </div>
         </div>
 
@@ -494,6 +642,7 @@ function PengajuanProposalForm() {
                 <input
                   type="text"
                   id="total_rab"
+                  placeholder="Contoh: 14500000"
                   {...register("total_rab")}
                   className={cn(
                     "w-full text-[13px] px-3.5 py-2 border rounded-lg bg-white text-[#172B43] focus:outline-none transition-colors",
@@ -615,11 +764,19 @@ function PengajuanProposalForm() {
                   htmlFor="nama_jurnal_target"
                   className="text-[11px] font-bold uppercase tracking-[0.5px] text-[#52647A]"
                 >
-                  Rencana Jurnal Sasaran <span className="text-red-600">*</span>
+                  Rencana Jurnal Sasaran{" "}
+                  {watchKategori === "penelitian" ? (
+                    <span className="text-red-600">*</span>
+                  ) : (
+                    <span className="font-normal text-[#8E9BAE] normal-case">
+                      (Opsional)
+                    </span>
+                  )}
                 </label>
                 <input
                   type="text"
                   id="nama_jurnal_target"
+                  placeholder="Contoh: Jurnal Teknologi & Sistem Komputer (SINTA 3)"
                   {...register("nama_jurnal_target")}
                   className={cn(
                     "w-full text-[13px] px-3.5 py-2 border rounded-lg bg-white text-[#172B43] focus:outline-none transition-colors",
@@ -637,8 +794,9 @@ function PengajuanProposalForm() {
         <div className="flex flex-col sm:flex-row items-center justify-between gap-4 py-5 border-t border-[#C9D3DF]">
           <button
             type="button"
+            disabled={isSubmitting}
             onClick={handleSaveDraft}
-            className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-4 py-2.5 border border-[#043975] text-[#043975] hover:bg-[#EAF3FA] text-xs font-semibold rounded-lg transition-colors cursor-pointer"
+            className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-4 py-2.5 border border-[#043975] text-[#043975] hover:bg-[#EAF3FA] text-xs font-semibold rounded-lg transition-colors cursor-pointer disabled:opacity-60"
           >
             <Save className="w-4 h-4" />
             <span>Simpan sebagai Draf</span>

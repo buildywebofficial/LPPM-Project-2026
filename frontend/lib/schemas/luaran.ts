@@ -32,16 +32,14 @@ export const luaranSchema = z.object({
   isbnBuku: z.string().optional(),
   penerbitBuku: z.string().optional(),
   halamanBuku: z.string().optional(),
-  // Bukti fisik Google Drive
+  // Bukti fisik / tautan publikasi (Google Drive, OJS, atau DOI)
   gdriveUrl: z
     .string()
-    .url({ message: "Format tautan Google Drive tidak valid." })
+    .url({ message: "Format tautan bukti/publikasi tidak valid (diawali https://)." })
     .refine(
-      (val) =>
-        val.includes("drive.google.com") ||
-        val.includes("docs.google.com"),
+      (val) => /^https?:\/\//i.test(val.trim()),
       {
-        message: "Tautan harus mengarah ke Google Drive institusi.",
+        message: "Tautan harus diawali http:// atau https://.",
       }
     ),
 });

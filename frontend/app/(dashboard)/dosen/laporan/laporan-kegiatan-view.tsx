@@ -36,6 +36,7 @@ export function LaporanKegiatanView() {
   const [laporanList, setLaporanList] =
     React.useState<FundedProposalReport[]>([]);
   const [idMap, setIdMap] = React.useState<Record<string, string>>({});
+  const [loading, setLoading] = React.useState<boolean>(true);
 
   // Proposal milik dosen yang didanai (LOLOS/SELESAI) + link laporan asli.
   React.useEffect(() => {
@@ -46,7 +47,7 @@ export function LaporanKegiatanView() {
         const b = await r.json();
         if (batal || b?.status !== "success") return;
         const props = (b.data?.proposals ?? []).filter((p: any) =>
-          ["LOLOS", "SELESAI", "MENUNGGU_SK_ST"].includes(p.status)
+          ["LOLOS", "SELESAI"].includes(p.status)
         ) as Array<Record<string, any>>;
         if (!props.length) return;
 
@@ -85,7 +86,11 @@ export function LaporanKegiatanView() {
         setSelectedCode((prev) =>
           daftar.some((d) => d.code === prev) ? prev : daftar[0].code
         );
-      } catch { /* tetap data awal */ }
+      } catch {
+        /* biarkan kosong */
+      } finally {
+        if (!batal) setLoading(false);
+      }
     })();
     return () => { batal = true; };
   }, []);
@@ -139,77 +144,95 @@ export function LaporanKegiatanView() {
     });
   }, [currentProposal, formKemajuan, formAkhir]);
 
-  const onSubmitKemajuan = async (data: LaporanKemajuanFormValues) => {
+  const kirimLaporan = async (jenis: "kemajuan" | "akhir", driveLink: string) => {
     const id = idMap[currentProposal.code];
     if (!id) {
-      setModalState({ isOpen: true, title: "Gagal",
-        message: "Proposal tidak ditemukan." });
+      setModalState({ isOpen: true, title: "Gagal", message: "Proposal tidak ditemukan." });
       return;
     }
     try {
+      const payload = jenis === "kemajuan" ? { kemajuan: driveLink } : { akhir: driveLink };
       const res = await fetch(`/api/proposal/${id}/laporan`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         credentials: "include",
-        body: JSON.stringify({ kemajuan: data.laporanDriveLink }),
+        body: JSON.stringify(payload),
       });
       const body = await res.json();
       if (body?.status !== "success") {
-        setModalState({ isOpen: true, title: "Gagal Mengirim",
-          message: body?.detail ?? `Status ${res.status}` });
+        setModalState({
+          isOpen: true,
+          title: "Gagal Mengirim",
+          message: body?.detail ?? `Status ${res.status}`,
+        });
         return;
       }
+      const isKemajuan = jenis === "kemajuan";
       setModalState({
         isOpen: true,
-        title: "Laporan Kemajuan Terkirim",
-        message: `Tautan laporan kemajuan 50% untuk proposal ${currentProposal.code} tersimpan di sistem.`,
+        title: isKemajuan ? "Laporan Kemajuan Terkirim" : "Laporan Akhir Terkirim",
+        message: `Tautan laporan ${isKemajuan ? "kemajuan 50%" : "akhir 100%"} untuk proposal ${currentProposal.code} tersimpan di sistem.`,
       });
-      setLaporanList((prev) => prev.map((p) =>
-        p.code === currentProposal.code
-          ? { ...p, kemajuan: { ...p.kemajuan, driveLink: data.laporanDriveLink,
-              status: "Terkirim", statusVariant: "success" as const } }
-          : p));
+      setLaporanList((prev) =>
+        prev.map((p) =>
+          p.code === currentProposal.code
+            ? {
+                ...p,
+                [jenis]: {
+                  ...p[jenis],
+                  driveLink,
+                  status: "Terkirim",
+                  statusVariant: "success" as const,
+                },
+              }
+            : p
+        )
+      );
     } catch (e) {
-      setModalState({ isOpen: true, title: "Gagal",
-        message: String(e).slice(0, 120) });
+      setModalState({ isOpen: true, title: "Gagal", message: String(e).slice(0, 120) });
     }
   };
 
-  const onSubmitAkhir = async (data: LaporanAkhirFormValues) => {
-    const id = idMap[currentProposal.code];
-    if (!id) {
-      setModalState({ isOpen: true, title: "Gagal",
-        message: "Proposal tidak ditemukan." });
-      return;
-    }
-    try {
-      const res = await fetch(`/api/proposal/${id}/laporan`, {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        credentials: "include",
-        body: JSON.stringify({ akhir: data.laporanAkhirDriveLink }),
-      });
-      const body = await res.json();
-      if (body?.status !== "success") {
-        setModalState({ isOpen: true, title: "Gagal Mengirim",
-          message: body?.detail ?? `Status ${res.status}` });
-        return;
-      }
-      setModalState({
-        isOpen: true,
-        title: "Laporan Akhir Terkirim",
-        message: `Tautan laporan akhir 100% untuk proposal ${currentProposal.code} tersimpan di sistem.`,
-      });
-      setLaporanList((prev) => prev.map((p) =>
-        p.code === currentProposal.code
-          ? { ...p, akhir: { ...p.akhir, driveLink: data.laporanAkhirDriveLink,
-              status: "Terkirim", statusVariant: "success" as const } }
-          : p));
-    } catch (e) {
-      setModalState({ isOpen: true, title: "Gagal",
-        message: String(e).slice(0, 120) });
-    }
-  };
+  const onSubmitKemajuan = (data: LaporanKemajuanFormValues) =>
+    kirimLaporan("kemajuan", data.laporanDriveLink);
+
+  const onSubmitAkhir = (data: LaporanAkhirFormValues) =>
+    kirimLaporan("akhir", data.laporanAkhirDriveLink);
+
+  if (loading) {
+    return (
+      <div className="py-12 text-center font-montserrat text-sm text-[#52647A]">
+        Memuat daftar proposal yang didanai...
+      </div>
+    );
+  }
+
+  if (laporanList.length === 0) {
+    return (
+      <div className="flex flex-col gap-6 pb-16 font-montserrat max-w-[900px] mx-auto w-full">
+        <div>
+          <h1 className="text-[22px] sm:text-[24px] font-bold text-[#043975] leading-snug">
+            Laporan Kegiatan (Kemajuan 50% & Akhir 100%)
+          </h1>
+        </div>
+        <div className="bg-white border border-[#C9D3DF] rounded-2xl p-8 text-center shadow-xs flex flex-col items-center gap-3">
+          <FileCheck2 className="w-10 h-10 text-[#043975]" />
+          <h2 className="text-base font-bold text-[#043975]">
+            Belum Ada Usulan Berstatus Didanai (LOLOS / SELESAI)
+          </h2>
+          <p className="text-xs text-[#52647A] max-w-md leading-relaxed">
+            Pengisian tautan laporan kemajuan dan laporan akhir hanya tersedia untuk proposal Anda yang telah berstatus LOLOS atau SELESAI.
+          </p>
+          <Link
+            href="/dosen/proposal"
+            className="mt-2 px-4 py-2 bg-[#043975] hover:bg-[#032B59] text-white text-xs font-semibold rounded-lg transition-colors"
+          >
+            Lihat Daftar Proposal Saya
+          </Link>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="flex flex-col gap-6 pb-16 font-montserrat max-w-[1360px] mx-auto w-full">
@@ -355,10 +378,11 @@ export function LaporanKegiatanView() {
           <div className="flex justify-end pt-3 border-t border-[#E4E9F0]">
             <button
               type="submit"
-              className="inline-flex items-center gap-2 px-5 py-2.5 bg-[#043975] hover:bg-[#032B59] text-white text-xs font-bold rounded-lg transition-colors cursor-pointer shadow-xs"
+              disabled={formKemajuan.formState.isSubmitting}
+              className="inline-flex items-center gap-2 px-5 py-2.5 bg-[#043975] hover:bg-[#032B59] text-white text-xs font-bold rounded-lg transition-colors cursor-pointer shadow-xs disabled:opacity-60"
             >
               <Send className="w-3.5 h-3.5" />
-              <span>Kirim Laporan Kemajuan (50%)</span>
+              <span>{formKemajuan.formState.isSubmitting ? "Menyimpan..." : "Kirim Laporan Kemajuan (50%)"}</span>
             </button>
           </div>
         </form>
@@ -448,10 +472,11 @@ export function LaporanKegiatanView() {
           <div className="flex justify-end pt-3 border-t border-[#E4E9F0]">
             <button
               type="submit"
-              className="inline-flex items-center gap-2 px-5 py-2.5 bg-[#043975] hover:bg-[#032B59] text-white text-xs font-bold rounded-lg transition-colors cursor-pointer shadow-xs"
+              disabled={formAkhir.formState.isSubmitting}
+              className="inline-flex items-center gap-2 px-5 py-2.5 bg-[#043975] hover:bg-[#032B59] text-white text-xs font-bold rounded-lg transition-colors cursor-pointer shadow-xs disabled:opacity-60"
             >
               <Send className="w-3.5 h-3.5" />
-              <span>Kirim Laporan Akhir (100%)</span>
+              <span>{formAkhir.formState.isSubmitting ? "Menyimpan..." : "Kirim Laporan Akhir (100%)"}</span>
             </button>
           </div>
         </form>

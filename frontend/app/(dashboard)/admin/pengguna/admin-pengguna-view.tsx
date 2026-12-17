@@ -18,8 +18,10 @@ function inisial(nama: string): string {
   return nama.split(/\s+/).slice(0, 2).map((w) => w[0]?.toUpperCase() ?? "").join("");
 }
 
+type ViewUser = CivitasUser & { rawRoles?: string[] };
+
 export function AdminPenggunaView() {
-  const [users, setUsers] = useState<CivitasUser[]>([]);
+  const [users, setUsers] = useState<ViewUser[]>([]);
 
   // Data asli pengguna dari /api/akun (ADMIN).
   React.useEffect(() => {
@@ -29,20 +31,24 @@ export function AdminPenggunaView() {
         const r = await fetch("/api/akun");
         const b = await r.json();
         if (batal || b?.status !== "success" || !Array.isArray(b.data?.pengguna)) return;
-        setUsers((b.data.pengguna as Array<Record<string, any>>).map((u) => ({
-          id: u.id,
-          nama: u.nama,
-          nidn: u.nidn,
-          email: "",
-          unit: u.unit || "Eksternal",
-          roles: (u.roles ?? []).map((rr: string) => PETA_ROLE[rr] ?? "Dosen"),
-          status: u.status === "AKTIF" ? "Aktif" : "Nonaktif",
-          sesiTerakhir: u.updatedAt
-            ? new Date(u.updatedAt).toLocaleDateString("id-ID",
-                { day: "numeric", month: "short", year: "numeric" })
-            : "—",
-          initials: inisial(u.nama ?? ""),
-        })));
+        setUsers((b.data.pengguna as Array<Record<string, any>>).map((u) => {
+          const rawRoles = Array.isArray(u.roles) ? (u.roles as string[]) : [];
+          return {
+            id: u.id,
+            nama: u.nama,
+            nidn: u.nidn,
+            email: "",
+            unit: u.unit || "Eksternal",
+            roles: rawRoles.map((rr: string) => PETA_ROLE[rr] ?? "Dosen"),
+            rawRoles,
+            status: u.status === "AKTIF" ? "Aktif" : "Nonaktif",
+            sesiTerakhir: u.updatedAt
+              ? new Date(u.updatedAt).toLocaleDateString("id-ID",
+                  { day: "numeric", month: "short", year: "numeric" })
+              : "—",
+            initials: inisial(u.nama ?? ""),
+          };
+        }));
       } catch { /* tetap data awal */ }
     })();
     return () => { batal = true; };
@@ -75,16 +81,45 @@ export function AdminPenggunaView() {
     }, 3500);
   };
 
-  // KPI Metrics Calculation
+  // KPI Metrics Calculation (purely from fetched users; shortcut: caps at default /api/akun response without pagination)
   const metrics = useMemo(() => {
-    const total = 43 + users.length;
-    const dosenCount = 34 + users.filter((u) => u.roles.includes('Dosen')).length;
-    const reviewerCount =
-      10 + users.filter((u) => u.roles.includes('Reviewer')).length;
-    const multiRoleCount =
-      4 + users.filter((u) => u.roles.length > 1).length;
+    const total = users.length;
+    const aktifCount = users.filter((u) => u.status === 'Aktif').length;
+    const dosenUsers = users.filter((u) =>
+      u.rawRoles ? u.rawRoles.includes('DOSEN') : u.roles.includes('Dosen')
+    );
+    const reviewerUsers = users.filter((u) => u.roles.includes('Reviewer'));
+    const multiRoleCount = users.filter(
+      (u) => (u.rawRoles ?? u.roles).length > 1
+    ).length;
 
-    return { total, dosenCount, reviewerCount, multiRoleCount };
+    const byUnit = new Map<string, number>();
+    for (const u of dosenUsers) {
+      byUnit.set(u.unit, (byUnit.get(u.unit) ?? 0) + 1);
+    }
+    const dosenDetail =
+      Array.from(byUnit.entries())
+        .map(([unit, count]) => `${unit}: ${count}`)
+        .join(' · ') || 'Belum ada dosen terdaftar';
+
+    const eksternalCount = reviewerUsers.filter((u) => u.unit === 'Eksternal').length;
+    const internalCount = reviewerUsers.length - eksternalCount;
+
+    return {
+      total,
+      aktifCount,
+      dosenCount: dosenUsers.length,
+      dosenDetail,
+      reviewerCount: reviewerUsers.length,
+      internalCount,
+      eksternalCount,
+      multiRoleCount,
+    };
+  }, [users]);
+
+  const extraUnits = useMemo(() => {
+    const known = new Set(['Teknik Informatika', 'Sistem Informasi', 'Eksternal', 'LPPM']);
+    return Array.from(new Set(users.map((u) => u.unit).filter((u) => !known.has(u))));
   }, [users]);
 
   // Filtered users
@@ -281,7 +316,9 @@ export function AdminPenggunaView() {
           <div className="text-3xl font-extrabold text-[#043975]">
             {metrics.total}
           </div>
-          <div className="text-xs text-[#64748B]">Semua civitas aktif SSO</div>
+          <div className="text-xs text-[#64748B]">
+            {metrics.aktifCount} civitas aktif SSO
+          </div>
         </div>
 
         {/* Metric 2 */}
@@ -292,9 +329,7 @@ export function AdminPenggunaView() {
           <div className="text-3xl font-extrabold text-[#043975]">
             {metrics.dosenCount}
           </div>
-          <div className="text-xs text-[#64748B]">
-            TI: 22 dosen · SI: 16 dosen
-          </div>
+          <div className="text-xs text-[#64748B]">{metrics.dosenDetail}</div>
         </div>
 
         {/* Metric 3 */}
@@ -305,7 +340,9 @@ export function AdminPenggunaView() {
           <div className="text-3xl font-extrabold text-[#043975]">
             {metrics.reviewerCount}
           </div>
-          <div className="text-xs text-[#64748B]">Internal: 8 · Eksternal: 4</div>
+          <div className="text-xs text-[#64748B]">
+            Internal: {metrics.internalCount} · Eksternal: {metrics.eksternalCount}
+          </div>
         </div>
 
         {/* Metric 4 */}
@@ -360,6 +397,9 @@ export function AdminPenggunaView() {
                 <option value="Sistem Informasi">Sistem Informasi</option>
                 <option value="Eksternal">Eksternal / Mitra</option>
                 <option value="LPPM">LPPM</option>
+                {extraUnits.map((unit) => (
+                  <option key={unit} value={unit}>{unit}</option>
+                ))}
               </select>
             </div>
 

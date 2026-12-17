@@ -34,7 +34,7 @@ export async function POST(req, { params }) {
     const st = r.code === 'NOT_FOUND' ? 404
       : ['CONFLICT', 'LIMIT', 'PROPOSAL_TERKUNCI'].includes(r.code) ? 409
       : 400;
-    return apiError(r.alasan, r.code, None);
+    return apiError(r.alasan, r.code, st);
   }
   try {
     return apiSuccess({

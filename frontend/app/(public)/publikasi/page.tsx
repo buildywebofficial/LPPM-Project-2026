@@ -17,8 +17,6 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import {
-  PUBLICATION_ARTICLES,
-  PUBLICATION_METRICS,
   type PublicationArticle,
 } from "@/lib/data/publication-data";
 
@@ -26,6 +24,7 @@ export default function PublikasiPage() {
   const [activeTab, setActiveTab] = React.useState<"jikom" | "abdikat">("jikom");
   const [artikel, setArtikel] =
     React.useState<PublicationArticle[]>([]);
+  const [loading, setLoading] = React.useState(true);
   const [metrik, setMetrik] = React.useState({
     jurnalTerakreditasi: 0,
     artikelNasional: 0,
@@ -61,7 +60,11 @@ export default function PublikasiPage() {
         });
         if (b.data.statistik) setMetrik(b.data.statistik);
         if (!batal && daftar.length) setArtikel(daftar);
-      } catch { /* tetap data awal */ }
+      } catch {
+        // biarkan kosong
+      } finally {
+        if (!batal) setLoading(false);
+      }
     })();
     return () => { batal = true; };
   }, []);
@@ -88,13 +91,15 @@ export default function PublikasiPage() {
     });
   }, [activeTab, searchQuery, artikel]);
 
-  const handleDownloadPdf = (article: PublicationArticle) => {
-    toast.success(
-      `Mengunduh naskah: "${article.judul.substring(0, 36)}..." (PDF)`,
-      {
-        description: `Berkas ${article.volume} · Berhasil diproses oleh server LPPM.`,
-      }
-    );
+  const handleOpenExternal = (article: PublicationArticle) => {
+    const targetUrl = (article.url || "").trim();
+    if (!targetUrl) {
+      toast.info("Tautan naskah belum tersedia", {
+        description: "Publikasi ini belum menyertakan tautan atau URL DOI aktif.",
+      });
+      return;
+    }
+    window.open(targetUrl, "_blank", "noopener,noreferrer");
   };
 
   const handleOpenModal = (article: PublicationArticle) => {
@@ -277,8 +282,13 @@ export default function PublikasiPage() {
             </div>
           </div>
 
-          {/* Empty Search State */}
-          {filteredArticles.length === 0 && (
+          {/* Loading / Empty Search State */}
+          {loading && (
+            <div className="bg-white border border-[#C9D3DF] rounded-2xl p-10 text-center text-sm text-[#52647A] shadow-sm">
+              Memuat katalog publikasi ilmiah...
+            </div>
+          )}
+          {!loading && filteredArticles.length === 0 && (
             <div className="bg-white border border-[#C9D3DF] rounded-2xl p-10 sm:p-14 text-center flex flex-col items-center justify-center gap-3 shadow-sm">
               <Search className="w-10 h-10 text-[#8E9BAE]" />
               <div className="text-base sm:text-lg font-bold text-[#043975]">
@@ -334,14 +344,22 @@ export default function PublikasiPage() {
                     <span className="text-[#8E9BAE]">·</span>
                     <span>
                       DOI:{" "}
-                      <a
-                        href={item.url}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="text-[#043975] hover:text-[#0384D6] font-semibold underline underline-offset-2"
-                      >
-                        {item.doi}
-                      </a>
+                      {item.doi ? (
+                        item.url ? (
+                          <a
+                            href={item.url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="text-[#043975] hover:text-[#0384D6] font-semibold underline underline-offset-2"
+                          >
+                            {item.doi}
+                          </a>
+                        ) : (
+                          <span className="font-semibold text-[#043975]">{item.doi}</span>
+                        )
+                      ) : (
+                        <span>—</span>
+                      )}
                     </span>
                   </div>
 
@@ -425,11 +443,11 @@ export default function PublikasiPage() {
                       </button>
                       <button
                         type="button"
-                        onClick={() => handleDownloadPdf(item)}
+                        onClick={() => handleOpenExternal(item)}
                         className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold rounded-lg bg-[#043975] text-white hover:bg-[#032B59] transition-colors cursor-pointer"
                       >
-                        <Download size={13} />
-                        <span>Download PDF</span>
+                        <ExternalLink size={13} />
+                        <span>{item.url ? "Buka Naskah" : "Tautan Belum Ada"}</span>
                       </button>
                     </div>
                   </div>
@@ -540,13 +558,13 @@ export default function PublikasiPage() {
               <button
                 type="button"
                 onClick={() => {
-                  handleDownloadPdf(selectedArticle);
+                  handleOpenExternal(selectedArticle);
                   handleCloseModal();
                 }}
                 className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-lg bg-[#043975] text-white hover:bg-[#032B59] transition-colors cursor-pointer"
               >
-                <Download size={14} />
-                <span>Unduh PDF Naskah</span>
+                <ExternalLink size={14} />
+                <span>{selectedArticle.url ? "Buka Tautan Naskah" : "Tautan Belum Tersedia"}</span>
               </button>
             </div>
           </div>

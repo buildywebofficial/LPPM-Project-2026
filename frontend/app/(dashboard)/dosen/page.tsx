@@ -2,12 +2,11 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { Download, AlertCircle, ArrowRight } from "lucide-react";
+import { AlertCircle, ArrowRight, FileText } from "lucide-react";
 import { toast } from "sonner";
 import { StatCard } from "@/components/shared/StatCard";
 import { StatusBadge } from "@/components/shared/StatusBadge";
 import {
-  DOSEN_STATS_DATA,
   HIBAH_STAGES_DATA,
   ACTIVE_PROPOSALS_DATA,
 } from "@/lib/data/dosen-dashboard-data";
@@ -44,15 +43,24 @@ export default function DosenDashboardPage() {
   });
   const [aktif, setAktif] = React.useState(ACTIVE_PROPOSALS_DATA.slice(0, 0));
   const [tahap, setTahap] = React.useState<typeof HIBAH_STAGES_DATA>([]);
+  const [periodeAktif, setPeriodeAktif] = React.useState<string>("Periode Berjalan");
 
   // Data asli dari backend (usulan milik dosen yang login)
   React.useEffect(() => {
     let batal = false;
     (async () => {
       try {
-        const r = await fetch("/api/proposal?per=100");
-        const b = await r.json();
-        if (batal || b?.status !== "success" || !Array.isArray(b.data?.proposals)) return;
+        const [r, rPd] = await Promise.all([
+          fetch("/api/proposal?per=100"),
+          fetch("/api/rekap/periode"),
+        ]);
+        const [b, bPd] = await Promise.all([r.json(), rPd.json()]);
+        if (batal) return;
+        const aktifPd = Array.isArray(bPd?.data?.periode)
+          ? bPd.data.periode.find((pd: { isActive?: boolean; nama?: string }) => pd.isActive)?.nama
+          : undefined;
+        if (aktifPd) setPeriodeAktif(aktifPd);
+        if (b?.status !== "success" || !Array.isArray(b.data?.proposals)) return;
         const props = b.data.proposals as Array<{
           id: string; jenis?: string; judul?: string; status?: string; createdAt?: string; updatedAt?: string;
           _count?: { anggota?: number };
@@ -120,12 +128,6 @@ export default function DosenDashboardPage() {
     })();
     return () => { batal = true; };
   }, []);
-
-  const handleDownloadTemplate = (docName: string) => {
-    toast.success("Pengunduhan Berkas Dimulai", {
-      description: `Format dokumen "${docName}" sedang diunduh ke perangkat Anda.`,
-    });
-  };
 
   const perluRevisi = aktif.find((p) => p.statusAsli === "PERLU_REVISI");
 
@@ -211,16 +213,13 @@ export default function DosenDashboardPage() {
           >
             + Ajukan Usulan Baru
           </Link>
-          <button
-            type="button"
-            onClick={() =>
-              handleDownloadTemplate("Template_Proposal_2026.docx")
-            }
-            className="inline-flex items-center gap-2 px-4 py-2.5 bg-transparent hover:bg-white/12 text-white border border-white/40 hover:border-white text-xs font-semibold rounded-lg transition-all cursor-pointer"
+          <Link
+            href="/dokumen"
+            className="inline-flex items-center gap-2 px-4 py-2.5 bg-transparent hover:bg-white/12 text-white border border-white/40 hover:border-white text-xs font-semibold rounded-lg transition-all"
           >
-            <Download className="w-3.5 h-3.5" />
-            <span>Unduh Format (DOCX)</span>
-          </button>
+            <FileText className="w-3.5 h-3.5" />
+            <span>Dokumen & Panduan Resmi</span>
+          </Link>
         </div>
       </section>
 
@@ -231,7 +230,7 @@ export default function DosenDashboardPage() {
       >
         <div className="p-4 sm:px-6 py-4.5 border-b border-[#C9D3DF] flex flex-col sm:flex-row sm:items-center justify-between gap-1 bg-white">
           <h3 className="text-[15px] font-bold text-[#043975]">
-            Siklus Tahapan Hibah Internal Semester Genap 2025/2026
+            Siklus Tahapan Hibah Internal {periodeAktif}
           </h3>
           <span className="text-[11px] font-semibold text-[#52647A]">
             Tahap Aktif: {tahap.find((s) => s.state === "active")?.title ?? "—"}
@@ -328,7 +327,14 @@ export default function DosenDashboardPage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-[#E4E9F0]">
-              {aktif.map((prop) => (
+              {aktif.length === 0 ? (
+                <tr>
+                  <td colSpan={4} className="py-8 px-6 text-center text-xs text-[#52647A]">
+                    Belum ada usulan proposal tercatat pada akun Anda.
+                  </td>
+                </tr>
+              ) : (
+                aktif.map((prop) => (
                 <tr
                   key={prop.id}
                   className="hover:bg-[#F8FAFD] transition-colors"
@@ -369,7 +375,8 @@ export default function DosenDashboardPage() {
                     </Link>
                   </td>
                 </tr>
-              ))}
+              ))
+              )}
             </tbody>
           </table>
         </div>

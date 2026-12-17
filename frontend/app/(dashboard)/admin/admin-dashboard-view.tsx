@@ -25,11 +25,30 @@ function tgl(iso?: string | null): string {
   } catch { return "—"; }
 }
 
-const HITUNG: Record<string, "verifikasi" | "reviewer" | "dokumen" | null> = {
-  MENUNGGU_VERIFIKASI_ADMIN: "verifikasi",
-  MENUNGGU_VERIFIKASI_KAPRODI: "verifikasi",
-  MENUNGGU_REVIEW: "reviewer",
-  PERLU_KEPUTUSAN: "reviewer",
+const HITUNG: Record<
+  string,
+  { type: "verifikasi" | "reviewer" | "dokumen"; href: string; actionText: string }
+> = {
+  MENUNGGU_VERIFIKASI_ADMIN: {
+    type: "verifikasi",
+    href: "/admin/verifikasi",
+    actionText: "Verifikasi",
+  },
+  MENUNGGU_REVIEW: {
+    type: "reviewer",
+    href: "/admin/penugasan",
+    actionText: "Tugaskan",
+  },
+  PERLU_KEPUTUSAN: {
+    type: "reviewer",
+    href: "/admin/monitoring",
+    actionText: "Putuskan",
+  },
+  MENUNGGU_SK_ST: {
+    type: "dokumen",
+    href: "/admin/surat-tugas",
+    actionText: "Terbitkan SK/ST",
+  },
 };
 
 export function AdminDashboardView() {
@@ -38,15 +57,24 @@ export function AdminDashboardView() {
   >("all");
   const [queueItems, setQueueItems] = React.useState<AdminQueueItem[]>([]);
   const [kpi, setKpi] = React.useState<typeof ADMIN_KPI_METRICS>([]);
+  const [periodeAktif, setPeriodeAktif] = React.useState<string>("—");
 
   // Data asli dari backend
   React.useEffect(() => {
     let batal = false;
     (async () => {
       try {
-        const r = await fetch("/api/proposal?per=100");
-        const b = await r.json();
-        if (batal || b?.status !== "success" || !Array.isArray(b.data?.proposals)) return;
+        const [r, rPd] = await Promise.all([
+          fetch("/api/proposal?per=100"),
+          fetch("/api/admin/periode"),
+        ]);
+        const [b, bPd] = await Promise.all([r.json(), rPd.json()]);
+        if (batal) return;
+        const aktif = Array.isArray(bPd?.data?.periode)
+          ? bPd.data.periode.find((pd: { isActive?: boolean; nama?: string }) => pd.isActive)?.nama
+          : undefined;
+        if (aktif) setPeriodeAktif(aktif);
+        if (b?.status !== "success" || !Array.isArray(b.data?.proposals)) return;
         const props = b.data.proposals as Array<{
           id: string; judul?: string; jenis?: string; status?: string; createdAt?: string;
           dosen?: { nama?: string; nidn?: string }; programStudi?: { nama?: string };
@@ -57,30 +85,36 @@ export function AdminDashboardView() {
           .filter(p => HITUNG[p.status ?? ""] != null)
           .slice(0, 8)
           .map(p => {
-            const tipe = HITUNG[p.status ?? ""] as "verifikasi" | "reviewer";
+            const cfg = HITUNG[p.status ?? ""]!;
             return {
               id: p.id,
               code: p.id.slice(0, 8).toUpperCase(),
-              type: tipe,
+              type: cfg.type,
               title: p.judul ?? "",
               author: p.dosen?.nama ?? "—",
               nidn: p.dosen?.nidn ?? "—",
               prodi: p.programStudi?.nama ?? "—",
               metaSubtext: `Diajukan ${tgl(p.createdAt)}`,
-              status: (tipe === "verifikasi" ? "warning" : "info") as "warning" | "info" | "success",
+              status: (
+                cfg.type === "verifikasi"
+                  ? "warning"
+                  : cfg.type === "dokumen"
+                  ? "success"
+                  : "info"
+              ) as "warning" | "info" | "success",
               statusLabel: (p.status ?? "").replaceAll("_", " "),
               statusNote: "",
-              actionText: "Buka",
-              actionHref: `/admin/verifikasi`,
+              actionText: cfg.actionText,
+              actionHref: cfg.href,
               actionType: "primary" as const,
             };
           }));
 
         setKpi(ADMIN_KPI_METRICS.map((m, i) => {
-          if (i === 0) return { ...m, value: String(hitung(s => s.startsWith("MENUNGGU_VERIFIKASI"))) };
-          if (i === 1) return { ...m, value: String(hitung(s => s === "DITERIMA_KAPRODI")) };
+          if (i === 0) return { ...m, value: String(hitung(s => s === "MENUNGGU_VERIFIKASI_ADMIN")) };
+          if (i === 1) return { ...m, value: String(hitung(s => s === "MENUNGGU_REVIEW")) };
           if (i === 2) return { ...m, value: String(hitung(s => s === "MENUNGGU_REVIEW" || s === "PERLU_KEPUTUSAN")) };
-          return { ...m, value: String(hitung(s => s === "MENUNGGU_SK_ST")) };
+          return { ...m, value: String(hitung(s => s === "MENUNGGU_SK_ST" || s === "LOLOS")) };
         }));
       } catch { /* tetap data awal */ }
     })();
@@ -99,33 +133,35 @@ export function AdminDashboardView() {
       reviewer: queueItems.filter((i) => i.type === "reviewer").length,
       dokumen: queueItems.filter((i) => i.type === "dokumen").length,
     };
-  }, []);
+  }, [queueItems]);
 
   return (
     <div className="space-y-6">
       {/* Alert Banner: Notifikasi Operasional Berkas Masuk */}
-      <div className="bg-[#FFF5D6] border border-[#F5D075] rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-xs">
-        <div className="flex items-start gap-3">
-          <div className="w-8 h-8 rounded-lg bg-[#FFE79A] text-[#704B00] flex items-center justify-center shrink-0 mt-0.5">
-            <AlertTriangle className="w-4 h-4" />
+      {counts.verifikasi > 0 && (
+        <div className="bg-[#FFF5D6] border border-[#F5D075] rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-xs">
+          <div className="flex items-start gap-3">
+            <div className="w-8 h-8 rounded-lg bg-[#FFE79A] text-[#704B00] flex items-center justify-center shrink-0 mt-0.5">
+              <AlertTriangle className="w-4 h-4" />
+            </div>
+            <div>
+              <h3 className="text-sm font-bold text-[#704B00] leading-snug">
+                Antrean Verifikasi Administratif Menunggu Pemeriksaan
+              </h3>
+              <p className="text-xs text-[#704B00]/90 mt-1 leading-relaxed">
+                Terdapat <strong>{counts.verifikasi} usulan proposal baru</strong> dari dosen pengusul yang menunggu verifikasi kelengkapan berkas serta validasi izin tautan Google Drive.
+              </p>
+            </div>
           </div>
-          <div>
-            <h3 className="text-sm font-bold text-[#704B00] leading-snug">
-              Antrean Verifikasi Administratif Menunggu Pemeriksaan
-            </h3>
-            <p className="text-xs text-[#704B00]/90 mt-1 leading-relaxed">
-              Terdapat <strong>{queueItems.length} usulan proposal baru</strong> dari dosen pengusul yang menunggu verifikasi kelengkapan berkas serta validasi izin tautan Google Drive.
-            </p>
-          </div>
+          <Link
+            href="/admin/verifikasi"
+            className="inline-flex items-center gap-2 px-4 py-2 text-xs font-bold rounded-lg bg-[#043975] text-white hover:bg-[#032B59] transition-colors shrink-0 shadow-xs w-fit"
+          >
+            <span>Proses Verifikasi Sekarang</span>
+            <ArrowRight className="w-3.5 h-3.5" />
+          </Link>
         </div>
-        <Link
-          href="/admin/verifikasi"
-          className="inline-flex items-center gap-2 px-4 py-2 text-xs font-bold rounded-lg bg-[#043975] text-white hover:bg-[#032B59] transition-colors shrink-0 shadow-xs w-fit"
-        >
-          <span>Proses Verifikasi Sekarang</span>
-          <ArrowRight className="w-3.5 h-3.5" />
-        </Link>
-      </div>
+      )}
 
       {/* KPI Metrics Grid (4 Kartu) */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -381,7 +417,7 @@ export function AdminDashboardView() {
             usulan prioritas yang memerlukan tindak lanjut Admin.
           </div>
           <div className="text-[11px]">
-            Siklus Hibah Internal T.A. 2025/2026 Genap
+            Siklus Hibah Internal {periodeAktif}
           </div>
         </div>
       </div>

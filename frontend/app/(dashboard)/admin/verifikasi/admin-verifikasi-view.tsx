@@ -25,9 +25,9 @@ const PETA_STATUS: Record<string, StatusVerifikasi> = {
   DRAFT: "MENUNGGU",
   MENUNGGU_VERIFIKASI_KAPRODI: "MENUNGGU",
   MENUNGGU_VERIFIKASI_ADMIN: "MENUNGGU",
-  MENUNGGU_REVIEW: "MENUNGGU",
-  PERLU_KEPUTUSAN: "MENUNGGU",
-  MENUNGGU_SK_ST: "MENUNGGU",
+  MENUNGGU_REVIEW: "LOLOS",
+  PERLU_KEPUTUSAN: "LOLOS",
+  MENUNGGU_SK_ST: "LOLOS",
   PERLU_REVISI: "REVISI",
   DITOLAK: "REVISI",
   LOLOS: "LOLOS",
@@ -59,26 +59,29 @@ export function AdminVerifikasiView() {
         const b = await r.json();
         if (batal || b?.status !== "success" || !Array.isArray(b.data?.proposals)) return;
         setItems(b.data.proposals.map((p: {
-          id: string; jenis?: string; judul?: string; anggaran?: number | null;
+          id: string; jenis?: string; judul?: string; anggaran?: number | string | null;
           status?: string; createdAt?: string;
           dosen?: { nidn?: string; nama?: string };
           programStudi?: { kode?: string; nama?: string };
-        }) => ({
-          id: p.id,
-          kode: p.id.slice(0, 8).toUpperCase(),
-          tanggalMasuk: tgl(p.createdAt),
-          judul: p.judul ?? "",
-          pengusulNama: p.dosen?.nama ?? "—",
-          pengusulNidn: p.dosen?.nidn ?? "—",
-          prodiCode: (p.programStudi?.kode ?? "TI") as ProdiType,
-          prodiNama: p.programStudi?.nama ?? "—",
-          skemaCode: PETA_SKEMA[p.jenis ?? "PENELITIAN"] ?? "PTU",
-          skemaNama: p.jenis ?? "PENELITIAN",
-          pagu: typeof p.anggaran === "number" ? `Rp ${p.anggaran.toLocaleString("id-ID")}` : "—",
-          status: PETA_STATUS[p.status ?? "DRAFT"] ?? "MENUNGGU",
-          statusNote: p.status ?? "",
-          driveLink: "",
-        })));
+        }) => {
+          const nominal = Number(p.anggaran ?? 0);
+          return {
+            id: p.id,
+            kode: p.id.slice(0, 8).toUpperCase(),
+            tanggalMasuk: tgl(p.createdAt),
+            judul: p.judul ?? "",
+            pengusulNama: p.dosen?.nama ?? "—",
+            pengusulNidn: p.dosen?.nidn ?? "—",
+            prodiCode: (p.programStudi?.kode ?? "TI") as ProdiType,
+            prodiNama: p.programStudi?.nama ?? "—",
+            skemaCode: PETA_SKEMA[p.jenis ?? "PENELITIAN"] ?? "PTU",
+            skemaNama: p.jenis ?? "PENELITIAN",
+            pagu: Number.isFinite(nominal) && nominal > 0 ? `Rp ${nominal.toLocaleString("id-ID")}` : "—",
+            status: PETA_STATUS[p.status ?? "DRAFT"] ?? "MENUNGGU",
+            statusNote: p.status ?? "",
+            driveLink: "",
+          };
+        }));
       } catch { /* tetap data awal */ }
     })();
     return () => { batal = true; };
@@ -97,6 +100,7 @@ export function AdminVerifikasiView() {
   const [checkDrive, setCheckDrive] = React.useState(true);
   const [targetKaprodi, setTargetKaprodi] = React.useState<ProdiType>("TI");
   const [catatanAdmin, setCatatanAdmin] = React.useState("");
+  const [isSubmitting, setIsSubmitting] = React.useState(false);
 
   // Handle open modal
   const handleOpenModal = (prop: ProposalVerifikasi) => {
@@ -123,38 +127,72 @@ export function AdminVerifikasiView() {
     setSelectedProposal(null);
   };
 
+  const kirimVerifikasi = async (keputusan: "SETUJUI" | "REVISI", catatan?: string) => {
+    if (!selectedProposal || isSubmitting) return;
+    setIsSubmitting(true);
+    try {
+      const res = await fetch(`/api/proposal/${selectedProposal.id}/verifikasi`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({
+          keputusan,
+          ...(catatan?.trim() ? { catatan: catatan.trim() } : {}),
+        }),
+      });
+      const body = await res.json();
+      if (body?.status !== "success") {
+        toast.error("Verifikasi Gagal", {
+          description: body?.detail ?? `Status ${res.status}`,
+        });
+        return;
+      }
+      const nextRaw = body?.data?.proposal?.status as string | undefined;
+      const nextStatus: StatusVerifikasi =
+        keputusan === "SETUJUI" ? "LOLOS" : "REVISI";
+      setItems((prev) =>
+        prev.map((item) =>
+          item.id === selectedProposal.id
+            ? {
+                ...item,
+                status: nextStatus,
+                statusNote: nextRaw ?? (keputusan === "SETUJUI" ? "MENUNGGU_REVIEW" : "PERLU_REVISI"),
+                targetKaprodi,
+                catatanAdmin,
+              }
+            : item
+        )
+      );
+      if (keputusan === "SETUJUI") {
+        toast.success("Proposal Lolos Verifikasi Administratif", {
+          description: `Usulan ${selectedProposal.kode} disetujui dan diteruskan ke tahap penilaian reviewer.`,
+        });
+      } else {
+        toast.warning("Permintaan Revisi Terkirim", {
+          description: `Catatan perbaikan untuk usulan ${selectedProposal.kode} telah dikirim ke dosen pengusul.`,
+        });
+      }
+      handleCloseModal();
+    } catch (e) {
+      toast.error("Gagal Menghubungi Server", {
+        description: String(e).slice(0, 120),
+      });
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
   // Action: Lolos Administratif
   const handleApprove = () => {
     if (!selectedProposal) return;
     const allChecked = checkFormat && checkTtd && checkPernyataan && checkRab && checkDrive;
     if (!allChecked) {
       toast.error("Kelengkapan Berkas Belum Penuh", {
-        description: "Harap centang semua butir kelengkapan administrasi sebelum meloloskan usulan ke Kaprodi.",
+        description: "Harap centang semua butir kelengkapan administrasi sebelum meloloskan usulan.",
       });
       return;
     }
-
-    const updatedTarget = targetKaprodi === "TI" ? "Kaprodi TI" : "Kaprodi MI";
-
-    setItems((prev) =>
-      prev.map((item) =>
-        item.id === selectedProposal.id
-          ? {
-              ...item,
-              status: "LOLOS",
-              statusNote: `Diteruskan ke ${updatedTarget}`,
-              targetKaprodi: targetKaprodi,
-              catatanAdmin: catatanAdmin,
-            }
-          : item
-      )
-    );
-
-    toast.success("Proposal Lolos Verifikasi Administratif", {
-      description: `Usulan ${selectedProposal.kode} berhasil diverifikasi dan didisposisikan ke ${updatedTarget}.`,
-    });
-
-    handleCloseModal();
+    void kirimVerifikasi("SETUJUI", catatanAdmin);
   };
 
   // Action: Minta Revisi
@@ -166,25 +204,7 @@ export function AdminVerifikasiView() {
       });
       return;
     }
-
-    setItems((prev) =>
-      prev.map((item) =>
-        item.id === selectedProposal.id
-          ? {
-              ...item,
-              status: "REVISI",
-              statusNote: "Perlu Revisi Administratif",
-              catatanAdmin: catatanAdmin,
-            }
-          : item
-      )
-    );
-
-    toast.warning("Permintaan Revisi Terkirim", {
-      description: `Catatan perbaikan untuk usulan ${selectedProposal.kode} telah diteruskan ke dosen pengusul.`,
-    });
-
-    handleCloseModal();
+    void kirimVerifikasi("REVISI", catatanAdmin);
   };
 
   // Filtered Items
@@ -629,19 +649,21 @@ export function AdminVerifikasiView() {
               <div className="flex items-center gap-2">
                 <button
                   type="button"
+                  disabled={isSubmitting}
                   onClick={handleRevision}
-                  className="flex-1 sm:flex-none px-4 py-2 bg-white hover:bg-[#FDEDEA] text-[#B42318] border border-[#F7B5A9] text-xs font-semibold rounded-xl transition-all cursor-pointer inline-flex items-center justify-center gap-1.5"
+                  className="flex-1 sm:flex-none px-4 py-2 bg-white hover:bg-[#FDEDEA] text-[#B42318] border border-[#F7B5A9] text-xs font-semibold rounded-xl transition-all cursor-pointer disabled:opacity-60 inline-flex items-center justify-center gap-1.5"
                 >
                   <RotateCcw className="w-3.5 h-3.5" />
                   <span>Minta Revisi ke Dosen</span>
                 </button>
                 <button
                   type="button"
+                  disabled={isSubmitting}
                   onClick={handleApprove}
-                  className="flex-1 sm:flex-none px-4 py-2 bg-[#176443] hover:bg-[#114b32] text-white text-xs font-bold rounded-xl shadow-xs transition-all cursor-pointer inline-flex items-center justify-center gap-1.5"
+                  className="flex-1 sm:flex-none px-4 py-2 bg-[#176443] hover:bg-[#114b32] text-white text-xs font-bold rounded-xl shadow-xs transition-all cursor-pointer disabled:opacity-60 inline-flex items-center justify-center gap-1.5"
                 >
                   <CheckCircle2 className="w-3.5 h-3.5" />
-                  <span>Lolos & Teruskan ke Kaprodi</span>
+                  <span>{isSubmitting ? "Menyimpan..." : "Lolos & Teruskan ke Reviewer"}</span>
                 </button>
               </div>
             </div>

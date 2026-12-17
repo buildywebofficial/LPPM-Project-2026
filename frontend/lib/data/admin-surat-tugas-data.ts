@@ -13,6 +13,7 @@ export interface SuratTugasItem {
   prodi: 'Teknik Informatika' | 'Sistem Informasi';
   statusST: STStatus;
   subStatus: string;
+  hasSk?: boolean;
   nomorST?: string;
   tanggalTerbit?: string;
   driveUrl?: string;

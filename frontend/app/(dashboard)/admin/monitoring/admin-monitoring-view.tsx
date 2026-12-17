@@ -29,13 +29,11 @@ const PETA_SKEMA: Record<string, { skema: "PDP" | "PKM"; full: string }> = {
   KKN: { skema: "PDP", full: "Kuliah Kerja Nyata" },
 };
 
-function tglPendek(iso?: string | null): string {
-  if (!iso) return "—";
-  try {
-    return new Date(iso).toLocaleDateString("id-ID",
-      { day: "numeric", month: "short", year: "numeric" });
-  } catch { return "—"; }
-}
+const PETA_REKOM: Record<string, ReviewerRecommendation> = {
+  TERIMA: "Setuju",
+  REVISI: "Revisi",
+  TOLAK: "Ditolak",
+};
 
 export function AdminMonitoringView() {
   const [proposals, setProposals] = useState<ProposalMonitoringItem[]>(
@@ -52,15 +50,20 @@ export function AdminMonitoringView() {
         if (batal || b?.status !== "success" || !Array.isArray(b.data?.proposals)) return;
         const props = b.data.proposals as Array<Record<string, any>>;
 
+        type PenugasanItem = {
+          urutanReviewer?: number;
+          skor?: number | null;
+          rekomendasi?: string | null;
+          reviewer?: { nidn?: string; nama?: string };
+        };
         const detail = await Promise.all(
           props.map(async p => {
             try {
               const rr = await fetch(`/api/proposal/${p.id}/reviewer`);
               const bb = await rr.json();
-              return (bb?.data?.reviewers ?? []) as Array<{
-                nama?: string; rekomendasi?: string; tanggal?: string; catatan?: string;
-              }>;
-            } catch { return []; }
+              const list = (bb?.data?.penugasan ?? []) as PenugasanItem[];
+              return [...list].sort((a, b) => (a.urutanReviewer ?? 0) - (b.urutanReviewer ?? 0));
+            } catch { return [] as PenugasanItem[]; }
           })
         );
 
@@ -68,15 +71,17 @@ export function AdminMonitoringView() {
         setProposals(props.map((p, i) => {
           const sk = PETA_SKEMA[p.jenis] ?? { skema: "PDP" as const, full: p.jenis ?? "—" };
           const keputusan = PETA_KEPUTUSAN[p.status] ?? "Belum Lengkap";
-          const lolos = p.status === "LOLOS" || p.status === "SELESAI";
+          const lolos = p.status === "LOLOS" || p.status === "SELESAI" || p.status === "MENUNGGU_SK_ST";
           const ang = p.anggaran ? `Rp${Number(p.anggaran).toLocaleString("id-ID")}` : "—";
           const fb = detail[i];
-          const buatFb = (idx: number): ReviewerFeedback => ({
-            nama: fb[idx]?.nama ?? "—",
-            rekomendasi: (fb[idx]?.rekomendasi as ReviewerRecommendation) ?? "Menunggu",
-            tanggal: fb[idx]?.tanggal ? tglPendek(fb[idx].tanggal) : undefined,
-            catatan: fb[idx]?.catatan,
-          });
+          const buatFb = (urutan: number, idx: number): ReviewerFeedback => {
+            const item = fb.find(x => x.urutanReviewer === urutan) ?? fb[idx];
+            return {
+              nama: item?.reviewer?.nama ?? "—",
+              rekomendasi: (item?.rekomendasi ? PETA_REKOM[item.rekomendasi] : undefined) ?? "Menunggu",
+              catatan: typeof item?.skor === "number" ? `Skor: ${item.skor}` : undefined,
+            };
+          };
           return {
             id: p.id,
             judul: p.judul ?? "",
@@ -84,10 +89,10 @@ export function AdminMonitoringView() {
             skemaFull: sk.full,
             pagu: ang,
             paguNominal: Number(p.anggaran ?? 0),
-            pengusulNama: p.pengusulNama ?? "—",
+            pengusulNama: p.dosen?.nama ?? "—",
             prodi: (p.programStudi?.nama ?? "—") as ProposalMonitoringItem["prodi"],
-            reviewer1: buatFb(0),
-            reviewer2: buatFb(1),
+            reviewer1: buatFb(1, 0),
+            reviewer2: buatFb(2, 1),
             statusKeputusan: keputusan,
             subStatus: (p.status ?? "").replaceAll("_", " "),
             plafonDisetujui: lolos ? ang : "—",
@@ -111,6 +116,7 @@ export function AdminMonitoringView() {
   const [modalStatus, setModalStatus] = useState<KeputusanStatus>('Lolos');
   const [modalDana, setModalDana] = useState('');
   const [modalBeritaAcara, setModalBeritaAcara] = useState('');
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   // Toast feedback state
   const [toastMessage, setToastMessage] = useState<string | null>(null);
@@ -166,41 +172,71 @@ export function AdminMonitoringView() {
   };
 
   // Handle save decision
-  const handleSaveDecision = () => {
-    if (!selectedProposal) return;
+  const handleSaveDecision = async () => {
+    if (!selectedProposal || isSubmitting) return;
 
-    let subText = '';
-    if (modalStatus === 'Lolos') {
-      subText = `Plafon: ${modalDana || selectedProposal.pagu}`;
-    } else if (modalStatus === 'Revisi') {
-      subText = 'Perlu Revisi Pengusul';
-    } else if (modalStatus === 'Menunggu Pleno') {
-      subText = 'Agenda Sidang LPPM';
-    } else if (modalStatus === 'Ditolak') {
-      subText = 'Tidak Memenuhi Syarat';
-    } else {
-      subText = selectedProposal.subStatus;
+    const PETA_KEPUTUSAN_API: Partial<Record<KeputusanStatus, 'LOLOS' | 'REVISI' | 'DITOLAK'>> = {
+      Lolos: 'LOLOS',
+      Revisi: 'REVISI',
+      Ditolak: 'DITOLAK',
+    };
+    const keputusanAkhir = PETA_KEPUTUSAN_API[modalStatus];
+    if (!keputusanAkhir) {
+      showToast('Pilih keputusan akhir (Lolos, Revisi, atau Ditolak) untuk menyimpan hasil pleno.');
+      return;
     }
 
-    setProposals((prev) =>
-      prev.map((p) => {
-        if (p.id === selectedProposal.id) {
-          return {
-            ...p,
-            statusKeputusan: modalStatus,
-            subStatus: subText,
-            plafonDisetujui: modalDana,
-            catatanBeritaAcara: modalBeritaAcara,
-          };
-        }
-        return p;
-      })
-    );
+    setIsSubmitting(true);
+    try {
+      const res = await fetch(`/api/proposal/${selectedProposal.id}/keputusan`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({
+          keputusanAkhir,
+          ...(modalBeritaAcara.trim() ? { catatan: modalBeritaAcara.trim() } : {}),
+        }),
+      });
+      const body = await res.json();
+      if (body?.status !== 'success') {
+        showToast(body?.detail ?? `Gagal menyimpan keputusan (status ${res.status}).`);
+        return;
+      }
 
-    showToast(
-      `Keputusan pleno untuk ${selectedProposal.id} berhasil diperbarui menjadi ${modalStatus.toUpperCase()}.`
-    );
-    setSelectedProposal(null);
+      const statusServer = (body?.data?.proposal?.status as string | undefined) ?? '';
+      let subText = statusServer ? statusServer.replaceAll('_', ' ') : selectedProposal.subStatus;
+      if (modalStatus === 'Lolos') {
+        subText = `Plafon: ${modalDana || selectedProposal.pagu}`;
+      } else if (modalStatus === 'Revisi') {
+        subText = 'Perlu Revisi Pengusul';
+      } else if (modalStatus === 'Ditolak') {
+        subText = 'Tidak Memenuhi Syarat';
+      }
+
+      setProposals((prev) =>
+        prev.map((p) => {
+          if (p.id === selectedProposal.id) {
+            return {
+              ...p,
+              statusKeputusan: modalStatus,
+              subStatus: subText,
+              plafonDisetujui: modalDana,
+              catatanBeritaAcara: modalBeritaAcara,
+            };
+          }
+          return p;
+        })
+      );
+
+      showToast(
+        `Keputusan pleno untuk ${selectedProposal.id} berhasil disimpan (${keputusanAkhir}).`
+      );
+      setSelectedProposal(null);
+    } catch (e) {
+      showToast(`Gagal menghubungi server: ${String(e).slice(0, 100)}`);
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   // Status color helper for reviewer recommendation
@@ -798,8 +834,9 @@ export function AdminMonitoringView() {
               </button>
               <button
                 type="button"
+                disabled={isSubmitting}
                 onClick={handleSaveDecision}
-                className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-[#043975] hover:bg-[#032B59] rounded-md shadow-xs transition-colors"
+                className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-[#043975] hover:bg-[#032B59] rounded-md shadow-xs transition-colors disabled:opacity-60"
               >
                 <svg
                   className="w-4 h-4"
@@ -810,7 +847,7 @@ export function AdminMonitoringView() {
                 >
                   <polyline points="20 6 9 17 4 12" />
                 </svg>
-                <span>Simpan Keputusan</span>
+                <span>{isSubmitting ? 'Menyimpan...' : 'Simpan Keputusan'}</span>
               </button>
             </div>
           </div>

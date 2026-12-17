@@ -36,6 +36,7 @@ import {
 export function ProfilAdminView() {
   const [metrics, setMetrics] = React.useState(ADMIN_PROFILE_METRICS);
   const [sesi, setSesi] = React.useState<typeof ADMIN_SESSION_HISTORY>([]);
+  const [periodeAktif, setPeriodeAktif] = React.useState<string>("—");
 
   // Riwayat aktivitas = log audit asli, bukan contoh.
   React.useEffect(() => {
@@ -64,23 +65,31 @@ export function ProfilAdminView() {
     let batal = false;
     (async () => {
       try {
-        const [rMe, rSt, rAk, rPr] = await Promise.all([
+        const [rMe, rSt, rAk, rPr, rPd] = await Promise.all([
           fetch("/api/auth/me"),
           fetch("/api/surat-tugas"),
           fetch("/api/akun"),
-          fetch("/api/proposal?per=1"),
+          fetch("/api/proposal"),
+          fetch("/api/admin/periode"),
         ]);
-        const bMe = await rMe.json();
-        const bSt = await rSt.json();
-        const bAk = await rAk.json();
-        const bPr = await rPr.json();
+        const [bMe, bSt, bAk, bPr, bPd] = await Promise.all([
+          rMe.json(),
+          rSt.json(),
+          rAk.json(),
+          rPr.json(),
+          rPd.json(),
+        ]);
         if (batal) return;
+        const aktif = Array.isArray(bPd?.data?.periode)
+          ? bPd.data.periode.find((pd: { isActive?: boolean; nama?: string }) => pd.isActive)?.nama
+          : undefined;
+        if (aktif) setPeriodeAktif(aktif);
         const roles = (bMe?.data?.user?.roles ?? []).join(" · ") || "—";
         const st = (bSt?.data?.suratTugas ?? []).filter(
           (s: any) => s.nomorSt || s.nomorSk
         ).length;
         const pengguna = bAk?.data?.total ?? 0;
-        const usulan = Array.isArray(bPr?.data?.proposals) ? bPr.data.proposals.length : 0;
+        const usulan = bPr?.data?.total ?? (Array.isArray(bPr?.data?.proposals) ? bPr.data.proposals.length : 0);
         setMetrics([
           { title: "Hak Akses Sistem", value: roles, desc: "Role aktif pada sesi ini",
             highlightColor: "#0384D6" },
@@ -272,7 +281,7 @@ export function ProfilAdminView() {
 
         <div className="flex items-center gap-3 self-stretch sm:self-auto justify-between sm:justify-end">
           <span className="text-[12px] font-semibold text-[#52647A] bg-white border border-[#C9D3DF] px-3 py-1.5 rounded-lg shadow-2xs">
-            T.A. 2025/2026 Genap
+            {periodeAktif}
           </span>
           <button
             type="button"

@@ -145,7 +145,9 @@ export function AdminBeritaView() {
     format: "PDF" as AdminDocumentItem["format"],
     tahun: "2026",
     isHome: true,
+    filePath: "",
   });
+  const [isSubmitting, setIsSubmitting] = React.useState(false);
 
   // Toast
   const [toastMessage, setToastMessage] = React.useState<string | null>(null);
@@ -248,49 +250,119 @@ export function AdminBeritaView() {
     setIsNewsModalOpen(true);
   };
 
-  const handleSaveNews = (e: React.FormEvent) => {
+  const beritaAksi = async (id: string, aksi: "ajukan" | "terbit" | "tarik") => {
+    const res = await fetch(`/api/admin/berita/${id}/${aksi}`, {
+      method: "POST",
+      credentials: "include",
+    });
+    const body = await res.json();
+    if (body?.status !== "success") {
+      throw new Error(body?.detail ?? `Gagal ${aksi} berita (status ${res.status})`);
+    }
+    return body.data?.berita as {
+      id: string; judul: string; kategori: string; status: string;
+      publishedAt?: string; createdAt?: string; penulis?: { nama?: string };
+    };
+  };
+
+  const handleSaveNews = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSubmitting) return;
     if (!newsForm.judul.trim()) {
       alert("Judul artikel berita wajib diisi.");
       return;
     }
+    if (!editingNews && !newsForm.isi.trim()) {
+      alert("Isi konten berita wajib diisi.");
+      return;
+    }
 
-    if (editingNews) {
-      setNewsList((prev) =>
-        prev.map((n) =>
-          n.id === editingNews.id
-            ? {
-                ...n,
-                judul: newsForm.judul,
-                kategori: newsForm.kategori,
-                status: newsForm.status,
-                ringkasan: newsForm.ringkasan,
-                isi: newsForm.isi,
-                linkScholar: newsForm.linkScholar || undefined,
-                linkPdf: newsForm.linkPdf || undefined,
-              }
-            : n
-        )
-      );
-      showToast("Berita / pengumuman berhasil diperbarui.");
-    } else {
-      const newItem: AdminNewsItem = {
-        id: `NEWS-${String(newsList.length + 1).padStart(3, "0")}`,
-        judul: newsForm.judul,
-        kategori: newsForm.kategori,
-        status: newsForm.status,
+    setIsSubmitting(true);
+    try {
+      let saved: {
+        id: string; judul: string; kategori: string; status: string;
+        publishedAt?: string; createdAt?: string; penulis?: { nama?: string };
+      } | undefined;
+
+      if (editingNews) {
+        if (editingNews.status === "Tayang") {
+          await beritaAksi(editingNews.id, "tarik");
+        }
+        const res = await fetch(`/api/admin/berita/${editingNews.id}`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          credentials: "include",
+          body: JSON.stringify({
+            judul: newsForm.judul.trim(),
+            ...(newsForm.isi.trim() ? { konten: newsForm.isi.trim() } : {}),
+            kategori: newsForm.kategori,
+          }),
+        });
+        const body = await res.json();
+        if (body?.status !== "success" || !body.data?.berita) {
+          showToast(body?.detail ?? `Gagal memperbarui berita (status ${res.status}).`);
+          return;
+        }
+        saved = body.data.berita;
+      } else {
+        const res = await fetch("/api/admin/berita", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          credentials: "include",
+          body: JSON.stringify({
+            judul: newsForm.judul.trim(),
+            konten: newsForm.isi.trim(),
+            kategori: newsForm.kategori,
+          }),
+        });
+        const body = await res.json();
+        if (body?.status !== "success" || !body.data?.berita) {
+          showToast(body?.detail ?? `Gagal menyimpan berita (status ${res.status}).`);
+          return;
+        }
+        saved = body.data.berita;
+      }
+
+      if (saved && newsForm.status === "Tayang") {
+        if (saved.status === "DRAFT") saved = await beritaAksi(saved.id, "ajukan");
+        if (saved.status === "REVIEW") saved = await beritaAksi(saved.id, "terbit");
+      }
+
+      if (!saved) return;
+      const mapped: AdminNewsItem = {
+        id: saved.id,
+        judul: saved.judul,
         ringkasan: newsForm.ringkasan,
         isi: newsForm.isi,
-        penulis: "Admin LPPM",
-        tanggal: "Hari ini",
-        views: 0,
+        kategori: (["Penelitian", "Pengabdian", "KKN", "Panduan", "Pengumuman"].includes(saved.kategori)
+          ? saved.kategori
+          : "Pengumuman") as AdminNewsItem["kategori"],
+        status: saved.status === "TERBIT" ? "Tayang" : "Draft",
+        penulis: saved.penulis?.nama ?? "Admin LPPM",
+        tanggal: formatTanggal(saved.publishedAt ?? saved.createdAt),
+        views: editingNews?.views ?? 0,
         linkScholar: newsForm.linkScholar || undefined,
         linkPdf: newsForm.linkPdf || undefined,
       };
-      setNewsList((prev) => [newItem, ...prev]);
-      showToast("Berita / pengumuman baru berhasil diterbitkan.");
+
+      setNewsList((prev) =>
+        editingNews
+          ? prev.map((n) => (n.id === editingNews.id ? mapped : n))
+          : [mapped, ...prev]
+      );
+      showToast(
+        editingNews
+          ? "Berita / pengumuman berhasil diperbarui."
+          : mapped.status === "Tayang"
+          ? "Berita / pengumuman baru berhasil diterbitkan."
+          : "Berita disimpan sebagai Draft."
+      );
+      setIsNewsModalOpen(false);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : `Gagal menghubungi server.`);
+    } finally {
+      setIsSubmitting(false);
     }
-    setIsNewsModalOpen(false);
   };
 
   // Handlers: Publikasi
@@ -399,6 +471,7 @@ export function AdminBeritaView() {
       format: "PDF",
       tahun: "2026",
       isHome: true,
+      filePath: "",
     });
     setIsDocModalOpen(true);
   };
@@ -412,8 +485,31 @@ export function AdminBeritaView() {
       format: item.format,
       tahun: item.tahun,
       isHome: item.isHome,
+      filePath: item.file || "",
     });
     setIsDocModalOpen(true);
+  };
+
+  const handleDeleteDoc = async (item: AdminDocumentItem) => {
+    if (isSubmitting) return;
+    setIsSubmitting(true);
+    try {
+      const res = await fetch(`/api/admin/dokumen-publik/${item.id}`, {
+        method: "DELETE",
+        credentials: "include",
+      });
+      const body = await res.json();
+      if (body?.status !== "success") {
+        showToast(body?.detail ?? `Gagal menghapus dokumen (status ${res.status}).`);
+        return;
+      }
+      setDocList((prev) => prev.filter((d) => d.id !== item.id));
+      showToast(`Dokumen "${item.nama}" berhasil dihapus.`);
+    } catch (err) {
+      showToast(`Gagal menghubungi server: ${String(err).slice(0, 100)}`);
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   const handleToggleHomeDoc = (id: string) => {
@@ -433,45 +529,65 @@ export function AdminBeritaView() {
     );
   };
 
-  const handleSaveDoc = (e: React.FormEvent) => {
+  const handleSaveDoc = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSubmitting) return;
     if (!docForm.nama.trim()) {
       alert("Nama dokumen resmi wajib diisi.");
       return;
     }
 
     if (editingDoc) {
-      setDocList((prev) =>
-        prev.map((d) =>
-          d.id === editingDoc.id
-            ? {
-                ...d,
-                nama: docForm.nama,
-                deskripsi: docForm.deskripsi,
-                kategori: docForm.kategori,
-                format: docForm.format,
-                tahun: docForm.tahun,
-                isHome: docForm.isHome,
-              }
-            : d
-        )
-      );
-      showToast("Data dokumen panduan berhasil diperbarui.");
-    } else {
+      showToast("Edit dokumen belum didukung endpoint backend; hapus lalu tambah ulang dokumen.");
+      return;
+    }
+
+    const slug = docForm.nama
+      .trim()
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-+|-+$/g, "");
+    const filePath =
+      docForm.filePath.trim() || `/dokumen/${slug || "dokumen"}.${docForm.format.toLowerCase()}`;
+
+    setIsSubmitting(true);
+    try {
+      const res = await fetch("/api/admin/dokumen-publik", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({
+          nama: docForm.nama.trim(),
+          filePath,
+          kategori: docForm.kategori,
+        }),
+      });
+      const body = await res.json();
+      if (body?.status !== "success" || !body.data?.dokumen) {
+        showToast(body?.detail ?? `Gagal menambah dokumen (status ${res.status}).`);
+        return;
+      }
+      const d = body.data.dokumen as {
+        id: string; nama: string; filePath: string; kategori?: string; createdAt?: string;
+      };
       const newDoc: AdminDocumentItem = {
-        id: `DOC-${String(docList.length + 1).padStart(3, "0")}`,
-        nama: docForm.nama,
+        id: d.id,
+        nama: d.nama,
         deskripsi: docForm.deskripsi,
         kategori: docForm.kategori,
-        format: docForm.format,
-        tahun: docForm.tahun,
+        format: (d.filePath?.split(".").pop() ?? docForm.format).toUpperCase() as AdminDocumentItem["format"],
+        tahun: (d.createdAt ?? docForm.tahun).slice(0, 4),
         isHome: docForm.isHome,
-        file: `${docForm.nama.replace(/\s+/g, "_")}.${docForm.format.toLowerCase()}`,
+        file: d.filePath,
       };
       setDocList((prev) => [newDoc, ...prev]);
       showToast("Dokumen panduan baru berhasil ditambahkan.");
+      setIsDocModalOpen(false);
+    } catch (err) {
+      showToast(`Gagal menghubungi server: ${String(err).slice(0, 100)}`);
+    } finally {
+      setIsSubmitting(false);
     }
-    setIsDocModalOpen(false);
   };
 
   // Topbar action handler
@@ -1074,6 +1190,14 @@ export function AdminBeritaView() {
                             <Edit2 className="w-3 h-3" />
                             <span>Edit</span>
                           </button>
+                          <button
+                            type="button"
+                            disabled={isSubmitting}
+                            onClick={() => handleDeleteDoc(item)}
+                            className="inline-flex items-center gap-1 px-2 py-1 text-xs font-semibold text-[#B42318] bg-white hover:bg-[#FDEDEA] border border-[#F7B5A9] rounded-md transition-colors cursor-pointer disabled:opacity-60"
+                          >
+                            <span>Hapus</span>
+                          </button>
                         </div>
                       </td>
                     </tr>
@@ -1186,16 +1310,16 @@ export function AdminBeritaView() {
 
               <div className="flex flex-col gap-1">
                 <label className="text-xs font-bold text-[#172B43]">
-                  Isi Konten Berita Lengkap <span className="text-red-500">*</span>
+                  Isi Konten Berita Lengkap {!editingNews && <span className="text-red-500">*</span>}
                 </label>
                 <textarea
                   rows={4}
-                  required
+                  required={!editingNews}
                   value={newsForm.isi}
                   onChange={(e) =>
                     setNewsForm({ ...newsForm, isi: e.target.value })
                   }
-                  placeholder="Tuliskan isi naskah berita atau pengumuman di sini..."
+                  placeholder={editingNews ? "Kosongkan bila tidak ingin mengubah isi konten sebelumnya..." : "Tuliskan isi naskah berita atau pengumuman di sini..."}
                   className="w-full px-3 py-2 text-xs rounded-lg border border-[#C9D3DF] text-[#172B43] outline-none focus:border-[#0384D6]"
                 />
               </div>
@@ -1235,17 +1359,19 @@ export function AdminBeritaView() {
               <div className="flex justify-end gap-2 pt-3 border-t border-[#E4E9F0]">
                 <button
                   type="button"
+                  disabled={isSubmitting}
                   onClick={() => setIsNewsModalOpen(false)}
-                  className="px-4 py-2 bg-white hover:bg-slate-50 border border-[#C9D3DF] text-xs font-bold text-[#52647A] rounded-lg transition-colors cursor-pointer"
+                  className="px-4 py-2 bg-white hover:bg-slate-50 border border-[#C9D3DF] text-xs font-bold text-[#52647A] rounded-lg transition-colors cursor-pointer disabled:opacity-60"
                 >
                   Batal
                 </button>
                 <button
                   type="submit"
-                  className="inline-flex items-center gap-1.5 px-5 py-2 bg-[#043975] hover:bg-[#032B59] text-white text-xs font-bold rounded-lg transition-colors cursor-pointer shadow-xs"
+                  disabled={isSubmitting}
+                  className="inline-flex items-center gap-1.5 px-5 py-2 bg-[#043975] hover:bg-[#032B59] text-white text-xs font-bold rounded-lg transition-colors cursor-pointer shadow-xs disabled:opacity-60"
                 >
                   <Send className="w-3.5 h-3.5" />
-                  <span>Simpan & Rilis Publikasi</span>
+                  <span>{isSubmitting ? "Menyimpan..." : "Simpan & Rilis Publikasi"}</span>
                 </button>
               </div>
             </form>
@@ -1419,6 +1545,21 @@ export function AdminBeritaView() {
                 />
               </div>
 
+              <div className="flex flex-col gap-1">
+                <label className="text-xs font-bold text-[#172B43]">
+                  Path / Tautan Berkas (Opsional)
+                </label>
+                <input
+                  type="text"
+                  value={docForm.filePath}
+                  onChange={(e) =>
+                    setDocForm({ ...docForm, filePath: e.target.value })
+                  }
+                  placeholder="Contoh: /dokumen/panduan-lppm-2026.pdf atau https://..."
+                  className="w-full px-3 py-2 text-xs rounded-lg border border-[#C9D3DF] text-[#172B43] outline-none focus:border-[#0384D6]"
+                />
+              </div>
+
               <div className="flex items-center gap-2 pt-1">
                 <input
                   type="checkbox"
@@ -1572,6 +1713,21 @@ export function AdminBeritaView() {
                 </div>
               </div>
 
+              <div className="flex flex-col gap-1">
+                <label className="text-xs font-bold text-[#172B43]">
+                  Path / Tautan Berkas (Opsional)
+                </label>
+                <input
+                  type="text"
+                  value={docForm.filePath}
+                  onChange={(e) =>
+                    setDocForm({ ...docForm, filePath: e.target.value })
+                  }
+                  placeholder="Contoh: /dokumen/panduan-lppm-2026.pdf atau https://..."
+                  className="w-full px-3 py-2 text-xs rounded-lg border border-[#C9D3DF] text-[#172B43] outline-none focus:border-[#0384D6]"
+                />
+              </div>
+
               <div className="flex items-center gap-2 pt-1">
                 <input
                   type="checkbox"
@@ -1593,16 +1749,18 @@ export function AdminBeritaView() {
               <div className="flex justify-end gap-2 pt-3 border-t border-[#E4E9F0]">
                 <button
                   type="button"
+                  disabled={isSubmitting}
                   onClick={() => setIsDocModalOpen(false)}
-                  className="px-4 py-2 bg-white hover:bg-slate-50 border border-[#C9D3DF] text-xs font-bold text-[#52647A] rounded-lg transition-colors cursor-pointer"
+                  className="px-4 py-2 bg-white hover:bg-slate-50 border border-[#C9D3DF] text-xs font-bold text-[#52647A] rounded-lg transition-colors cursor-pointer disabled:opacity-60"
                 >
                   Batal
                 </button>
                 <button
                   type="submit"
-                  className="px-5 py-2 bg-[#043975] hover:bg-[#032B59] text-white text-xs font-bold rounded-lg transition-colors cursor-pointer shadow-xs"
+                  disabled={isSubmitting}
+                  className="px-5 py-2 bg-[#043975] hover:bg-[#032B59] text-white text-xs font-bold rounded-lg transition-colors cursor-pointer shadow-xs disabled:opacity-60"
                 >
-                  Simpan Dokumen
+                  {isSubmitting ? "Menyimpan..." : "Simpan Dokumen"}
                 </button>
               </div>
             </form>

@@ -3,18 +3,30 @@
 import * as React from "react";
 import Link from "next/link";
 import {
-  Award,
   ArrowRight,
   BarChart3,
   CheckCircle2,
-  Clock,
-  XCircle,
-  Users,
   Coins,
-  FileCheck2,
   Calendar,
 } from "lucide-react";
-import { KETUA_DASHBOARD_DATA } from "@/lib/data/ketua-dashboard-data";
+
+interface KetuaRawProposal {
+  id: string;
+  periodeId?: string | null;
+  judul?: string;
+  jenis?: string;
+  status?: string;
+  anggaran?: number | string | null;
+  createdAt?: string;
+  dosen?: { nama?: string; nidn?: string };
+  programStudi?: { nama?: string };
+}
+
+interface PeriodeOption {
+  id: string;
+  nama: string;
+  isActive?: boolean;
+}
 
 function tgl(iso?: string | null): string {
   if (!iso) return "—";
@@ -29,114 +41,143 @@ function rupiah(n: number): string {
 }
 
 export function KetuaDashboardView() {
-  const [selectedYear, setSelectedYear] = React.useState<string>("2026");
-  const KETUA_NETRAL: typeof KETUA_DASHBOARD_DATA = {
-  ...KETUA_DASHBOARD_DATA,
-  kpi: {
-    totalUsulan: 0, totalSubtext: "Memuat…",
-    lolos: 0, lolosSubtext: "Memuat…",
-    proses: 0, prosesSubtext: "Memuat…",
-    ditolak: 0, ditolakSubtext: "Memuat…",
-    dosen: 0, dosenSubtext: "Memuat…",
-  },
-  budget: { terserap: "Rp 0", paguTotal: "Rp 0", persentase: "0%" },
-  prodiStats: [],
-  activityStats: [],
-  priorityProposals: [],
-};
-const [data, setData] = React.useState(KETUA_NETRAL);
+  const [selectedPeriode, setSelectedPeriode] = React.useState<string>("all");
+  const [periodeList, setPeriodeList] = React.useState<PeriodeOption[]>([]);
+  const [allProposals, setAllProposals] = React.useState<KetuaRawProposal[]>([]);
+  const [loading, setLoading] = React.useState(true);
 
-  // Data asli dari backend (rekap semua prodi + daftar usulan)
+  // Data asli dari backend (/api/proposal + /api/rekap/periode)
   React.useEffect(() => {
     let batal = false;
     (async () => {
       try {
-        const [r1, r2] = await Promise.all([
-          fetch("/api/admin/rekap"),
+        // shortcut: agregasi dihitung dari maksimal 100 proposal pertama agar tidak kena 403 /api/admin/rekap; upgrade jika backend membuka rekap untuk KETUA
+        const [r, rPd] = await Promise.all([
           fetch("/api/proposal?per=100"),
+          fetch("/api/rekap/periode"),
         ]);
-        const [b1, b2] = await Promise.all([r1.json(), r2.json()]);
-        if (batal || b1?.status !== "success" || !b1.data) return;
-
-        const perStatus: Array<{ tahap: string; jumlah: number }> = b1.data.perStatus ?? [];
-        const jml = (tahap: string) => perStatus.find(s => s.tahap === tahap)?.jumlah ?? 0;
-        const lolos = jml("Lolos");
-        const ditolak = jml("Ditolak");
-        const revisi = jml("Perlu Revisi");
-        const review = jml("Penilaian Reviewer");
-        const menunggu = jml("Menunggu Verifikasi");
-        const total = b1.data.totalProposal ?? 0;
-
-        let daftar: typeof data.priorityProposals = data.priorityProposals;
-        let totalDana = 0;
-        const dosenUnik = new Set<string>();
-        if (b2?.status === "success" && Array.isArray(b2.data?.proposals)) {
-          const props = b2.data.proposals as Array<{
-            id: string; judul?: string; jenis?: string; status?: string; anggaran?: number | null;
-            createdAt?: string; dosen?: { nama?: string; nidn?: string }; programStudi?: { nama?: string };
-          }>;
-          for (const p of props) {
-            if (typeof p.anggaran === "number") totalDana += p.anggaran;
-            if (p.dosen?.nidn) dosenUnik.add(p.dosen.nidn);
-            else if (p.dosen?.nama) dosenUnik.add(p.dosen.nama);
-          }
-          daftar = props.slice(0, 5).map(p => ({
-            id: p.id,
-            skema: p.jenis ?? "PENELITIAN",
-            judul: p.judul ?? "",
-            ketua: p.dosen?.nama ?? "—",
-            target: "—",
-            prodi: p.programStudi?.nama ?? "—",
-            status: p.status ?? "",
-            statusNote: tgl(p.createdAt),
-            pagu: typeof p.anggaran === "number" ? rupiah(p.anggaran) : "—",
-          }));
+        const [b, bPd] = await Promise.all([r.json(), rPd.json()]);
+        if (batal) return;
+        const periods = Array.isArray(bPd?.data?.periode)
+          ? (bPd.data.periode as PeriodeOption[])
+          : [];
+        setPeriodeList(periods);
+        const aktif = periods.find((pd) => pd.isActive);
+        if (aktif) setSelectedPeriode(aktif.id);
+        if (b?.status === "success" && Array.isArray(b.data?.proposals)) {
+          setAllProposals(b.data.proposals as KetuaRawProposal[]);
         }
-
-        const perProdi: Array<{ programStudi: string; jumlah: number }> = b1.data.perProdi ?? [];
-        const perJenis: Array<{ jenis: string; jumlah: number }> = b1.data.perJenis ?? [];
-        const warna = ["#026BB0", "#176443", "#704B00", "#043975"];
-
-        setData({
-          kpi: {
-            totalUsulan: total,
-            totalSubtext: perJenis.map(p => `${p.jumlah} ${p.jenis}`).join(" · ") || "—",
-            lolos,
-            lolosSubtext: total ? `Tingkat kelulusan ${((lolos / total) * 100).toFixed(1)}%` : "—",
-            proses: review + revisi + menunggu,
-            prosesSubtext: "Tahap telaah reviewer & revisi",
-            ditolak,
-            ditolakSubtext: "Tidak lolos seleksi",
-            dosen: dosenUnik.size,
-            dosenSubtext: "Pengusul unik pada periode berjalan",
-          },
-          budget: {
-            terserap: rupiah(totalDana),
-            paguTotal: rupiah(totalDana),
-            persentase: totalDana ? "100%" : "0%",
-          },
-          prodiStats: perProdi.map((p, i) => ({
-            prodi: p.programStudi,
-            total: p.jumlah,
-            persentase: total ? Math.round((p.jumlah / total) * 1000) / 10 : 0,
-            detail: `${p.jumlah} usulan terdaftar`,
-            color: warna[i % warna.length],
-          })),
-          activityStats: perJenis.map((p, i) => ({
-            kategori: p.jenis,
-            total: p.jumlah,
-            anggaran: "—",
-            persentase: total ? Math.round((p.jumlah / total) * 1000) / 10 : 0,
-            color: warna[i % warna.length],
-          })),
-          priorityProposals: daftar,
-        });
-      } catch { /* tetap data awal */ }
+      } catch {
+        /* biarkan state netral */
+      } finally {
+        if (!batal) setLoading(false);
+      }
     })();
     return () => { batal = true; };
   }, []);
 
-  const { kpi, budget, prodiStats, activityStats, priorityProposals } =
+  const data = React.useMemo(() => {
+    const props = selectedPeriode === "all"
+      ? allProposals
+      : allProposals.filter((p) => p.periodeId === selectedPeriode);
+
+    const total = props.length;
+    const countStatus = (list: string[]) => props.filter(p => list.includes(p.status ?? "")).length;
+    const lolos = countStatus(["LOLOS", "MENUNGGU_SK_ST", "SELESAI"]);
+    const ditolak = countStatus(["DITOLAK"]);
+    const revisi = countStatus(["PERLU_REVISI"]);
+    const review = countStatus(["MENUNGGU_REVIEW", "PERLU_KEPUTUSAN"]);
+    const menunggu = countStatus(["MENUNGGU_VERIFIKASI_KAPRODI", "MENUNGGU_VERIFIKASI_ADMIN"]);
+
+    let totalDana = 0;
+    const dosenUnik = new Set<string>();
+    const prodiMap = new Map<string, number>();
+    const jenisMap = new Map<string, { jumlah: number; dana: number }>();
+
+    for (const p of props) {
+      const ang = Number(p.anggaran ?? 0);
+      const nominal = Number.isFinite(ang) && ang > 0 ? ang : 0;
+      totalDana += nominal;
+      if (p.dosen?.nidn) dosenUnik.add(p.dosen.nidn);
+      else if (p.dosen?.nama) dosenUnik.add(p.dosen.nama);
+
+      const prodiNama = p.programStudi?.nama ?? "Lainnya";
+      prodiMap.set(prodiNama, (prodiMap.get(prodiNama) ?? 0) + 1);
+
+      const jenisNama = p.jenis ?? "PENELITIAN";
+      const cur = jenisMap.get(jenisNama) ?? { jumlah: 0, dana: 0 };
+      jenisMap.set(jenisNama, { jumlah: cur.jumlah + 1, dana: cur.dana + nominal });
+    }
+
+    const daftar = props
+      .filter((p) => ["LOLOS", "MENUNGGU_SK_ST", "SELESAI"].includes(p.status ?? ""))
+      .slice(0, 5)
+      .map(p => {
+        const ang = Number(p.anggaran ?? 0);
+        return {
+          id: p.id,
+          code: p.id.slice(0, 8).toUpperCase(),
+          skema: p.jenis ?? "PENELITIAN",
+          judul: p.judul ?? "",
+          ketua: p.dosen?.nama ?? "—",
+          prodi: p.programStudi?.nama ?? "—",
+          status: p.status ?? "",
+          statusNote: tgl(p.createdAt),
+          pagu: Number.isFinite(ang) && ang > 0 ? rupiah(ang) : "—",
+        };
+      });
+
+    const perProdi = Array.from(prodiMap.entries()).map(([programStudi, jumlah]) => ({ programStudi, jumlah }));
+    const perJenis = Array.from(jenisMap.entries()).map(([jenis, v]) => ({ jenis, jumlah: v.jumlah, dana: v.dana }));
+    const warna = ["#026BB0", "#176443", "#704B00", "#043975"];
+
+    const teratas = [...perJenis].sort((a, b) => b.dana - a.dana || b.jumlah - a.jumlah)[0];
+    const rasioTerbesar = teratas
+      ? totalDana > 0
+        ? `${teratas.jenis} (${((teratas.dana / totalDana) * 100).toFixed(1)}%)`
+        : `${teratas.jenis} (${total ? ((teratas.jumlah / total) * 100).toFixed(1) : "0"}%)`
+      : "—";
+
+    const subDefault = loading ? "Memuat…" : "Belum ada data";
+
+    return {
+      kpi: {
+        totalUsulan: total,
+        totalSubtext: perJenis.map(p => `${p.jumlah} ${p.jenis}`).join(" · ") || subDefault,
+        lolos,
+        lolosSubtext: total ? `Tingkat kelulusan ${((lolos / total) * 100).toFixed(1)}%` : subDefault,
+        proses: review + revisi + menunggu,
+        prosesSubtext: loading ? "Memuat…" : "Tahap verifikasi, review & revisi",
+        ditolak,
+        ditolakSubtext: loading ? "Memuat…" : "Tidak lolos seleksi",
+        dosen: dosenUnik.size,
+        dosenSubtext: loading ? "Memuat…" : "Pengusul unik pada periode dipilih",
+      },
+      budget: {
+        terserap: rupiah(totalDana),
+        paguTotal: rupiah(totalDana),
+        persentase: totalDana ? "100%" : "0%",
+      },
+      prodiStats: perProdi.map((p, i) => ({
+        prodi: p.programStudi,
+        total: p.jumlah,
+        persentase: total ? Math.round((p.jumlah / total) * 1000) / 10 : 0,
+        detail: `${p.jumlah} usulan terdaftar`,
+        color: warna[i % warna.length],
+      })),
+      activityStats: perJenis.map((p, i) => ({
+        kategori: p.jenis,
+        total: p.jumlah,
+        anggaran: p.dana ? rupiah(p.dana) : "—",
+        persentase: total ? Math.round((p.jumlah / total) * 1000) / 10 : 0,
+        color: warna[i % warna.length],
+      })),
+      priorityProposals: daftar,
+      rasioTerbesar,
+    };
+  }, [allProposals, selectedPeriode, loading]);
+
+  const { kpi, budget, prodiStats, activityStats, priorityProposals, rasioTerbesar } =
     data;
 
   return (
@@ -149,10 +190,11 @@ const [data, setData] = React.useState(KETUA_NETRAL);
           </div>
           <div>
             <span className="font-bold text-[#176443] text-sm block">
-              Progres Seleksi Hibah Internal 2026 Berjalan 88%
+              Progres Seleksi Hibah Internal{" "}
+              {kpi.totalUsulan ? `${Math.round(((kpi.lolos + kpi.ditolak) / kpi.totalUsulan) * 100)}%` : "0%"}
             </span>
             <p className="text-xs text-[#172B43] mt-0.5">
-              Sebanyak <strong>16 usulan</strong> telah selesai dinilai oleh reviewer dan siap untuk penerbitan Surat Tugas (ST).
+              Sebanyak <strong>{kpi.lolos} usulan</strong> lolos seleksi dan siap atau telah diterbitkan Surat Tugas (ST).
             </p>
           </div>
         </div>
@@ -191,17 +233,18 @@ const [data, setData] = React.useState(KETUA_NETRAL);
             Periode Tahun Anggaran:
           </span>
           {[
-            { id: "2026", label: "T.A. 2025/2026" },
-            { id: "2025", label: "T.A. 2024/2025" },
-            { id: "2024", label: "T.A. 2023/2024" },
-            { id: "all", label: "Semua Tahun" },
+            ...periodeList.map((pd) => ({
+              id: pd.id,
+              label: pd.isActive ? `${pd.nama} (Aktif)` : pd.nama,
+            })),
+            { id: "all", label: "Semua Periode" },
           ].map((item) => (
             <button
               key={item.id}
               type="button"
-              onClick={() => setSelectedYear(item.id)}
+              onClick={() => setSelectedPeriode(item.id)}
               className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
-                selectedYear === item.id
+                selectedPeriode === item.id
                   ? "bg-[#043975] text-white"
                   : "bg-slate-100 text-[#52647A] hover:bg-slate-200"
               }`}
@@ -381,7 +424,7 @@ const [data, setData] = React.useState(KETUA_NETRAL);
 
             <div className="pt-3 border-t border-[#E4E9F0] flex items-center justify-between text-xs text-[#52647A]">
               <span>Rasio Pendanaan Terbesar</span>
-              <strong className="text-[#043975]">Skema Penelitian Riset (62.5%)</strong>
+              <strong className="text-[#043975]">{rasioTerbesar}</strong>
             </div>
           </div>
         </div>
@@ -419,37 +462,45 @@ const [data, setData] = React.useState(KETUA_NETRAL);
               </tr>
             </thead>
             <tbody className="divide-y divide-[#E4E9F0] text-[#172B43]">
-              {priorityProposals.map((prop) => (
-                <tr key={prop.id} className="hover:bg-[#F8FAFD] transition-colors">
-                  <td className="py-3 px-4 whitespace-nowrap">
-                    <strong className="text-[#043975] font-mono text-xs block">
-                      {prop.id}
-                    </strong>
-                    <span className="text-[11px] text-[#52647A]">{prop.skema}</span>
-                  </td>
-                  <td className="py-3 px-4">
-                    <div className="font-bold text-[#172B43] leading-snug">
-                      {prop.judul}
-                    </div>
-                    <div className="text-[11px] text-[#52647A] mt-0.5">
-                      Ketua: {prop.ketua} · {prop.target}
-                    </div>
-                  </td>
-                  <td className="py-3 px-4 text-[#52647A]">{prop.prodi}</td>
-                  <td className="py-3 px-4 whitespace-nowrap">
-                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-bold bg-[#EAF5EF] text-[#176443] border border-[#9AD4BA]">
-                      <CheckCircle2 className="w-3 h-3" />
-                      {prop.status}
-                    </span>
-                    <span className="block text-[10px] text-[#64748B] mt-0.5">
-                      {prop.statusNote}
-                    </span>
-                  </td>
-                  <td className="py-3 px-4 text-right whitespace-nowrap font-bold text-[#043975] text-xs">
-                    {prop.pagu}
+              {priorityProposals.length === 0 ? (
+                <tr>
+                  <td colSpan={5} className="py-8 px-4 text-center text-xs text-[#52647A]">
+                    Belum ada usulan berstatus lolos pada periode ini.
                   </td>
                 </tr>
-              ))}
+              ) : (
+                priorityProposals.map((prop) => (
+                  <tr key={prop.id} className="hover:bg-[#F8FAFD] transition-colors">
+                    <td className="py-3 px-4 whitespace-nowrap">
+                      <strong className="text-[#043975] font-mono text-xs block">
+                        {prop.code}
+                      </strong>
+                      <span className="text-[11px] text-[#52647A]">{prop.skema}</span>
+                    </td>
+                    <td className="py-3 px-4">
+                      <div className="font-bold text-[#172B43] leading-snug">
+                        {prop.judul}
+                      </div>
+                      <div className="text-[11px] text-[#52647A] mt-0.5">
+                        Ketua: {prop.ketua}
+                      </div>
+                    </td>
+                    <td className="py-3 px-4 text-[#52647A]">{prop.prodi}</td>
+                    <td className="py-3 px-4 whitespace-nowrap">
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-bold bg-[#EAF5EF] text-[#176443] border border-[#9AD4BA]">
+                        <CheckCircle2 className="w-3 h-3" />
+                        {prop.status}
+                      </span>
+                      <span className="block text-[10px] text-[#64748B] mt-0.5">
+                        {prop.statusNote}
+                      </span>
+                    </td>
+                    <td className="py-3 px-4 text-right whitespace-nowrap font-bold text-[#043975] text-xs">
+                      {prop.pagu}
+                    </td>
+                  </tr>
+                ))
+              )}
             </tbody>
           </table>
         </div>

@@ -29,95 +29,217 @@ function formatTanggal(iso?: string): string {
 }
 
 const VARIAN: Record<string, ProposalDetail["statusVariant"]> = {
-  DRAFT: "warning", PERLU_REVISI: "warning", MENUNGGU_KAPRODI: "info",
-  DITERIMA_KAPRODI: "success", PERLU_KEPUTUSAN: "info", DITOLAK: "danger",
+  DRAFT: "warning",
+  PERLU_REVISI: "warning",
+  MENUNGGU_VERIFIKASI_KAPRODI: "info",
+  MENUNGGU_KAPRODI: "info",
+  MENUNGGU_VERIFIKASI_ADMIN: "info",
+  DITERIMA_KAPRODI: "success",
+  MENUNGGU_REVIEW: "info",
+  PERLU_KEPUTUSAN: "info",
+  MENUNGGU_SK_ST: "success",
+  LOLOS: "success",
+  DITOLAK: "danger",
   SELESAI: "success",
 };
 
 const TEKS: Record<string, string> = {
-  DRAFT: "Masih Draf", PERLU_REVISI: "Perlu Revisi",
-  MENUNGGU_KAPRODI: "Menunggu Kaprodi", DITERIMA_KAPRODI: "Diterima Kaprodi",
-  PERLU_KEPUTUSAN: "Perlu Keputusan", DITOLAK: "Ditolak", SELESAI: "Selesai",
+  DRAFT: "Masih Draf",
+  PERLU_REVISI: "Perlu Revisi",
+  MENUNGGU_VERIFIKASI_KAPRODI: "Menunggu Verifikasi Kaprodi",
+  MENUNGGU_KAPRODI: "Menunggu Verifikasi Kaprodi",
+  MENUNGGU_VERIFIKASI_ADMIN: "Menunggu Verifikasi Admin",
+  DITERIMA_KAPRODI: "Diterima Kaprodi",
+  MENUNGGU_REVIEW: "Sedang Ditinjau Reviewer",
+  PERLU_KEPUTUSAN: "Menunggu Keputusan LPPM",
+  MENUNGGU_SK_ST: "Menunggu SK / Surat Tugas",
+  LOLOS: "Lolos / Didanai",
+  DITOLAK: "Ditolak",
+  SELESAI: "Selesai",
+};
+
+const POS_TAHAP: Record<string, number> = {
+  DRAFT: 0,
+  MENUNGGU_VERIFIKASI_KAPRODI: 1,
+  MENUNGGU_KAPRODI: 1,
+  MENUNGGU_VERIFIKASI_ADMIN: 2,
+  DITERIMA_KAPRODI: 2,
+  PERLU_REVISI: 2,
+  MENUNGGU_REVIEW: 3,
+  PERLU_KEPUTUSAN: 4,
+  DITOLAK: 4,
+  MENUNGGU_SK_ST: 5,
+  LOLOS: 6,
+  SELESAI: 6,
 };
 
 const TAHAP = ["Pengajuan Usulan", "Verifikasi Kaprodi", "Verifikasi Admin",
   "Peninjauan Reviewer", "Keputusan LPPM", "Penerbitan SK/ST"];
 
 export function ProposalDetailView({ id }: ProposalDetailViewProps) {
-  const [proposal, setProposal] = React.useState<ProposalDetail>({
+  const [proposal, setProposal] = React.useState<ProposalDetail>(() => ({
     ...DEFAULT_PROPOSAL_DETAIL,
-    code: decodeURIComponent(id) || DEFAULT_PROPOSAL_DETAIL.code,
-  });
+    code: decodeURIComponent(id) || "—",
+    statusText: "Memuat...",
+    statusVariant: "info",
+    deadlineText: "—",
+    title: "Memuat rincian usulan...",
+    scheme: "—",
+    submitDate: "—",
+    budget: "—",
+    driveLink: "",
+    canRevise: false,
+    stepperSteps: TAHAP.map((nama, i) => ({
+      order: `Tahap ${i + 1}`,
+      name: nama,
+      meta: "Menunggu",
+      state: "pending" as const,
+    })),
+    reviewerNotes: [],
+    auditTrail: [],
+    metadata: {
+      ketua: "—",
+      anggotaDosen: "—",
+      mahasiswa: "—",
+      prodi: "—",
+      bidangFokus: "—",
+      durasi: "—",
+      pagu: "—",
+      targetLuaran: "—",
+    },
+  }));
 
   React.useEffect(() => {
     let batal = false;
     (async () => {
       try {
         const kode = decodeURIComponent(id);
-        const [r1, r2, r3] = await Promise.all([
+        const [r1, r2, r3, r4] = await Promise.all([
           fetch(`/api/proposal/${kode}`),
           fetch(`/api/proposal/${kode}/anggota`),
           fetch(`/api/proposal/${kode}/riwayat`),
+          fetch(`/api/proposal/${kode}/catatan-review`),
         ]);
-        const [b1, b2, b3] = await Promise.all([r1.json(), r2.json(), r3.json()]);
+        const [b1, b2, b3, b4] = await Promise.all([
+          r1.json(),
+          r2.json(),
+          r3.json(),
+          r4.json().catch(() => null),
+        ]);
         const p = b1?.data?.proposal;
         if (batal || !p) return;
 
-        const idx = Math.max(0, TAHAP.findIndex((t) =>
-          t.startsWith("Pengajuan") ? false : false) );
-        void idx;
-        const urut = ["DRAFT", "MENUNGGU_KAPRODI", "DITERIMA_KAPRODI",
-          "PERLU_KEPUTUSAN", "DITOLAK", "SELESAI"];
-        const pos = urut.indexOf(p.status);
-        const langkah = TAHAP.map((nama, i) => ({
-          order: `Tahap ${i + 1}`,
-          name: nama,
-          meta: i < 2 ? "Selesai" : i === 2 ? (TEKS[p.status] ?? p.status) : "Menunggu",
-          state: (i < 2 ? "completed" : i === 2 ? "current" : "pending") as
-            "completed" | "current" | "pending",
-        }));
-        void pos;
-
-        const anggota = Array.isArray(b2?.data?.anggota) ? b2.data.anggota : [];
-        const ketua = anggota.find((a: { peran?: string; nama?: string }) =>
-          (a.peran ?? "").toUpperCase().includes("KETUA"))?.nama ?? "—";
-        const dosen = anggota.filter((a: { peran?: string }) =>
-          (a.peran ?? "").toUpperCase().includes("DOSEN")).map((a: { nama?: string }) => a.nama).join(", ");
-        const mhs = anggota.filter((a: { peran?: string }) =>
-          (a.peran ?? "").toUpperCase().includes("MAHASISWA")).map((a: { nama?: string }) => a.nama).join(", ");
+        const catatanRaw = Array.isArray(b4?.data?.catatan) ? b4.data.catatan : [];
+        const VARIAN_REKOM: Record<string, "success" | "warning" | "danger" | "info"> = {
+          TERIMA: "success",
+          REVISI: "warning",
+          TOLAK: "danger",
+        };
+        const reviewerNotes = catatanRaw.map((c: {
+          urutan?: number; skor?: number | null; rekomendasi?: string | null;
+          catatan?: string | null; tanggal?: string | null;
+        }) => {
+          const rekom = String(c.rekomendasi ?? "MENUNGGU").toUpperCase();
+          return {
+            id: `rev-${c.urutan ?? Math.random()}`,
+            reviewerTag: `Reviewer ${c.urutan ?? "—"}`,
+            statusText: c.skor != null ? `${rekom} · Skor ${c.skor}` : rekom,
+            statusVariant: VARIAN_REKOM[rekom] ?? "info",
+            title: c.tanggal ? `Evaluasi ${formatTanggal(c.tanggal)}` : "Catatan Evaluasi",
+            comment: c.catatan?.trim() || "(Tidak ada catatan tertulis)",
+          };
+        });
 
         const riwayat = Array.isArray(b3?.data?.riwayat) ? b3.data.riwayat : [];
+        const pos = POS_TAHAP[p.status] ?? 0;
+        const skStTerbit = Boolean(p.nomorSt || p.nomorSk) ||
+          riwayat.some((r: { aksi?: string }) => r.aksi === "generate_sk" || r.aksi === "generate_st");
+        const labelStatus = TEKS[p.status] ?? String(p.status ?? "—").replaceAll("_", " ");
+        const langkah = TAHAP.map((nama, i) => {
+          if (pos === 6 && p.status === "LOLOS" && !skStTerbit && i === 5) {
+            return {
+              order: `Tahap ${i + 1}`,
+              name: nama,
+              meta: "Menunggu SK/ST",
+              state: "current" as const,
+            };
+          }
+          if (i < pos) {
+            return { order: `Tahap ${i + 1}`, name: nama, meta: "Selesai", state: "completed" as const };
+          }
+          if (i === pos) {
+            return {
+              order: `Tahap ${i + 1}`,
+              name: nama,
+              meta: labelStatus,
+              state: "current" as const,
+              highlight: p.status === "PERLU_REVISI" || p.status === "DITOLAK",
+            };
+          }
+          return { order: `Tahap ${i + 1}`, name: nama, meta: "Menunggu", state: "pending" as const };
+        });
+
+        const anggota = Array.isArray(b2?.data?.anggota) ? b2.data.anggota : [];
+        const ketua = p.dosen?.nama ?? "—";
+        const dosen = anggota
+          .filter((a: { userId?: string; peran?: string }) => {
+            const peran = (a.peran ?? "").toUpperCase();
+            return a.userId !== p.dosenId && !peran.includes("KETUA") && !peran.includes("MAHASISWA");
+          })
+          .map((a: { user?: { nama?: string }; nama?: string }) => a.user?.nama ?? a.nama)
+          .filter(Boolean)
+          .join(", ");
+        const mhs = anggota
+          .filter((a: { peran?: string }) => (a.peran ?? "").toUpperCase().includes("MAHASISWA"))
+          .map((a: { user?: { nama?: string }; nama?: string }) => a.user?.nama ?? a.nama)
+          .filter(Boolean)
+          .join(", ");
+        const extra = p.fieldTambahan && typeof p.fieldTambahan === "object" ? p.fieldTambahan : {};
+        const drive = String(extra["Tautan Drive"] ?? extra["tautanDrive"] ?? extra["driveLink"] ?? "");
 
         setProposal({
-          code: p.id ?? kode,
-          statusText: TEKS[p.status] ?? p.status,
+          code: String(p.id).slice(0, 8).toUpperCase(),
+          statusText: labelStatus,
           statusVariant: VARIAN[p.status] ?? "info",
           deadlineText: p.status === "PERLU_REVISI"
-            ? "Batas perbaikan menyusul"
+            ? "Menunggu perbaikan pengusul"
             : `Diajukan ${formatTanggal(p.createdAt)}`,
           title: p.judul ?? "",
           scheme: p.jenis ?? "—",
           submitDate: formatTanggal(p.createdAt),
           budget: p.anggaran ? `Rp ${Number(p.anggaran).toLocaleString("id-ID")}` : "Belum ada pagu",
-          driveLink: "",
+          driveLink: drive,
           canRevise: p.status === "PERLU_REVISI",
           stepperSteps: langkah,
-          reviewerNotes: [],
-          auditTrail: riwayat.map((r: { id?: string; aksi?: string; keterangan?: string; status?: string; alasan?: string; dibuatPada?: string }) => ({
+          reviewerNotes,
+          auditTrail: riwayat.map((r: {
+            id?: string;
+            aksi?: string;
+            keterangan?: string | null;
+            status?: string;
+            alasan?: string;
+            waktu?: string;
+            dibuatPada?: string;
+            oleh?: { nama?: string } | null;
+          }) => ({
             id: r.id ?? String(Math.random()),
             dotColor: "blue" as const,
-            title: r.aksi ?? r.status ?? "Tindakan",
-            desc: [r.keterangan ?? r.alasan ?? "", r.dibuatPada ? formatTanggal(r.dibuatPada) : ""].filter(Boolean).join(" · "),
+            title: (r.aksi ?? r.status ?? "Tindakan").replaceAll("_", " "),
+            desc: [
+              r.keterangan ?? r.alasan ?? "",
+              r.oleh?.nama ? `Oleh: ${r.oleh.nama}` : "",
+              r.waktu || r.dibuatPada ? formatTanggal(r.waktu ?? r.dibuatPada) : "",
+            ].filter(Boolean).join(" · "),
           })),
           metadata: {
             ketua,
             anggotaDosen: dosen || "—",
             mahasiswa: mhs || "—",
             prodi: b1?.data?.proposal?.programStudi?.nama ?? "—",
-            bidangFokus: "—",
-            durasi: "—",
+            bidangFokus: String(extra["Bidang Fokus"] ?? extra["Bidang Riset"] ?? extra["bidangFokus"] ?? "—"),
+            durasi: String(extra["Durasi"] ?? extra["durasi"] ?? "—"),
             pagu: p.anggaran ? `Rp ${Number(p.anggaran).toLocaleString("id-ID")}` : "—",
-            targetLuaran: "—",
+            targetLuaran: String(extra["Target Luaran"] ?? extra["targetLuaran"] ?? "—"),
           },
         });
       } catch {
@@ -184,7 +306,7 @@ export function ProposalDetailView({ id }: ProposalDetailViewProps) {
         <div className="flex flex-col gap-2.5 w-full sm:w-auto shrink-0 min-w-[220px]">
           {proposal.canRevise && (
             <Link
-              href="/dosen/revisi"
+              href={`/dosen/revisi?id=${encodeURIComponent(id)}`}
               className="inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-[#043975] hover:bg-[#032B59] text-white text-xs font-bold rounded-lg transition-colors shadow-xs w-full"
             >
               <Edit3 className="w-3.5 h-3.5" />
@@ -192,20 +314,29 @@ export function ProposalDetailView({ id }: ProposalDetailViewProps) {
             </Link>
           )}
 
-          <a
-            href={proposal.driveLink}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex items-center justify-center gap-2 px-4 py-2.5 border border-[#043975] text-[#043975] hover:bg-[#EAF3FA] text-xs font-semibold rounded-lg transition-colors w-full"
-          >
-            <ExternalLink className="w-3.5 h-3.5" />
-            <span>Buka Tautan Google Drive</span>
-          </a>
+          {proposal.driveLink ? (
+            <a
+              href={proposal.driveLink}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center justify-center gap-2 px-4 py-2.5 border border-[#043975] text-[#043975] hover:bg-[#EAF3FA] text-xs font-semibold rounded-lg transition-colors w-full"
+            >
+              <ExternalLink className="w-3.5 h-3.5" />
+              <span>Buka Tautan Google Drive</span>
+            </a>
+          ) : (
+            <span className="inline-flex items-center justify-center px-4 py-2.5 border border-[#C9D3DF] bg-[#F8FAFC] text-[#64748B] text-xs font-medium rounded-lg w-full">
+              Tautan berkas belum tersedia
+            </span>
+          )}
         </div>
       </section>
 
       {/* Alur Progres Siklus Usulan (Connected Progress Stepper) */}
-      <ProposalProgressStepper steps={proposal.stepperSteps} />
+      <ProposalProgressStepper
+        steps={proposal.stepperSteps}
+        subtitle={`Status saat ini: ${proposal.statusText}`}
+      />
 
       {/* Grid 2 Kolom: Catatan Evaluasi Reviewer & Personalia */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
@@ -223,37 +354,45 @@ export function ProposalDetailView({ id }: ProposalDetailViewProps) {
             </div>
 
             <div className="p-6 flex flex-col gap-4">
-              {proposal.reviewerNotes.map((note) => (
-                <div
-                  key={note.id}
-                  className="border border-[#E4E9F0] rounded-xl p-4 bg-[#F4F6F9] flex flex-col gap-2.5"
-                >
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                    <span className="text-[12px] font-bold text-[#043975]">
-                      {note.reviewerTag}
-                    </span>
-                    <StatusBadge variant={note.statusVariant}>
-                      {note.statusText}
-                    </StatusBadge>
-                  </div>
+              {proposal.reviewerNotes.length === 0 ? (
+                <p className="text-xs text-[#52647A]">
+                  Belum ada catatan evaluasi reviewer untuk proposal ini.
+                </p>
+              ) : (
+                proposal.reviewerNotes.map((note) => (
+                  <div
+                    key={note.id}
+                    className="border border-[#E4E9F0] rounded-xl p-4 bg-[#F4F6F9] flex flex-col gap-2.5"
+                  >
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                      <span className="text-[12px] font-bold text-[#043975]">
+                        {note.reviewerTag}
+                      </span>
+                      <StatusBadge variant={note.statusVariant}>
+                        {note.statusText}
+                      </StatusBadge>
+                    </div>
 
-                  <div className="text-[13px] text-[#172B43] leading-relaxed bg-white p-3.5 rounded-lg border border-[#C9D3DF]">
-                    <strong className="block mb-1 text-[#043975]">
-                      {note.title}
-                    </strong>
-                    {note.comment}
+                    <div className="text-[13px] text-[#172B43] leading-relaxed bg-white p-3.5 rounded-lg border border-[#C9D3DF]">
+                      <strong className="block mb-1 text-[#043975]">
+                        {note.title}
+                      </strong>
+                      {note.comment}
+                    </div>
                   </div>
+                ))
+              )}
+
+              {proposal.canRevise && (
+                <div className="flex justify-end pt-2">
+                  <Link
+                    href={`/dosen/revisi?id=${encodeURIComponent(id)}`}
+                    className="px-4 py-2 bg-[#043975] hover:bg-[#032B59] text-white text-xs font-semibold rounded-lg transition-colors shadow-xs"
+                  >
+                    Unggah Naskah Revisi
+                  </Link>
                 </div>
-              ))}
-
-              <div className="flex justify-end pt-2">
-                <Link
-                  href="/dosen/revisi"
-                  className="px-4 py-2 bg-[#043975] hover:bg-[#032B59] text-white text-xs font-semibold rounded-lg transition-colors shadow-xs"
-                >
-                  Unggah Naskah Revisi
-                </Link>
-              </div>
+              )}
             </div>
           </div>
 
@@ -363,14 +502,20 @@ export function ProposalDetailView({ id }: ProposalDetailViewProps) {
               <span className="text-[12px] font-bold text-[#043975]">
                 Tautan Google Drive Dokumen:
               </span>
-              <a
-                href={proposal.driveLink}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="text-[12px] text-[#0384D6] hover:underline break-all"
-              >
-                {proposal.driveLink}
-              </a>
+              {proposal.driveLink ? (
+                <a
+                  href={proposal.driveLink}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-[12px] text-[#0384D6] hover:underline break-all"
+                >
+                  {proposal.driveLink}
+                </a>
+              ) : (
+                <span className="text-[12px] text-[#64748B]">
+                  Tautan berkas belum tersedia
+                </span>
+              )}
             </div>
           </div>
         </div>

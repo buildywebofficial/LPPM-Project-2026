@@ -12,7 +12,7 @@ export async function GET() {
     where: { id: session.sub },
     select: {
       id: true, nidn: true, nama: true, status: true,
-      programStudi: { select: { kode: true, nama: true } },
+      programStudi: { select: { id: true, kode: true, nama: true } },
       roles: { select: { role: true } },
     },
   });

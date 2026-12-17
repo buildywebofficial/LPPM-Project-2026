@@ -14,9 +14,7 @@ import {
   Search,
 } from "lucide-react";
 import {
-  REVIEWER_METRICS,
-  REVIEWER_DASHBOARD_TASKS,
-  ReviewerTaskItem,
+  type ReviewerTaskItem,
 } from "@/lib/data/reviewer-dashboard-data";
 
 function tgl(iso?: string | null): string {
@@ -31,8 +29,8 @@ const PETA_TUGAS: Record<string, ReviewerTaskItem["status"]> = {
   MENUNGGU_REVIEW: "menunggu",
   PERLU_KEPUTUSAN: "proses",
   PERLU_REVISI: "revisi",
+  MENUNGGU_SK_ST: "selesai",
   LOLOS: "selesai",
-  DITERIMA_KAPRODI: "selesai",
   SELESAI: "selesai",
   DITOLAK: "ditolak",
 };
@@ -47,20 +45,35 @@ const LABEL_TUGAS: Record<string, string> = {
 
 export function ReviewerDashboardView() {
   const [activeTab, setActiveTab] = useState<"all" | "Penelitian" | "Pengabdian" | "KKN">("all");
-  const [tasks, setTasks] = useState<ReviewerTaskItem[]>(REVIEWER_DASHBOARD_TASKS);
-  const [metrics, setMetrics] = useState(REVIEWER_METRICS);
+  const [tasks, setTasks] = useState<ReviewerTaskItem[]>([]);
+  const [periodeAktif, setPeriodeAktif] = useState<string>("Periode Berjalan");
+  const [metrics, setMetrics] = useState({
+    totalAssigned: "0",
+    inReview: "0",
+    completed: "0",
+    needRevision: "0",
+    rejected: "0",
+  });
 
   // Data asli dari backend (tugas reviewer = proposal pada tahap review/keputusan/revisi)
   useEffect(() => {
     let batal = false;
     (async () => {
       try {
-        const r = await fetch("/api/proposal?per=100");
-        const b = await r.json();
-        if (batal || b?.status !== "success" || !Array.isArray(b.data?.proposals)) return;
+        const [r, rPd] = await Promise.all([
+          fetch("/api/proposal?per=100"),
+          fetch("/api/rekap/periode"),
+        ]);
+        const [b, bPd] = await Promise.all([r.json(), rPd.json()]);
+        if (batal) return;
+        const aktifPd = Array.isArray(bPd?.data?.periode)
+          ? bPd.data.periode.find((pd: { isActive?: boolean; nama?: string }) => pd.isActive)?.nama
+          : undefined;
+        if (aktifPd) setPeriodeAktif(aktifPd);
+        if (b?.status !== "success" || !Array.isArray(b.data?.proposals)) return;
         const hasil: ReviewerTaskItem[] = [];
         for (const p of b.data.proposals as Array<{
-          id: string; jenis?: string; judul?: string; anggaran?: number | null;
+          id: string; jenis?: string; judul?: string; anggaran?: number | string | null;
           status?: string; createdAt?: string;
           dosen?: { nama?: string }; programStudi?: { nama?: string };
         }>) {
@@ -68,6 +81,7 @@ export function ReviewerDashboardView() {
           if (!st) continue; // bukan tahap reviewer
           const kategori = p.jenis === "PENGABDIAN" ? "Pengabdian" as const
             : p.jenis === "KKN" ? "KKN" as const : "Penelitian" as const;
+          const nominal = Number(p.anggaran ?? 0);
           hasil.push({
             id: p.id,
             code: p.id.slice(0, 8).toUpperCase(),
@@ -75,13 +89,13 @@ export function ReviewerDashboardView() {
             title: p.judul ?? "",
             author: p.dosen?.nama ?? "—",
             prodi: p.programStudi?.nama ?? "—",
-            budget: typeof p.anggaran === "number" ? `Rp ${p.anggaran.toLocaleString("id-ID")}` : "—",
-            deadline: "—",
+            budget: Number.isFinite(nominal) && nominal > 0 ? `Rp ${nominal.toLocaleString("id-ID")}` : "—",
+            deadline: tgl(p.createdAt),
             daysLeft: "—",
             status: st,
             statusLabel: LABEL_TUGAS[st] ?? st,
             category: kategori,
-            actionText: "Buka",
+            actionText: st === "menunggu" ? "Nilai" : "Lihat",
             actionHref: `/reviewer/penilaian/${p.id}`,
           });
         }
@@ -97,6 +111,18 @@ export function ReviewerDashboardView() {
     })();
     return () => { batal = true; };
   }, []);
+
+  const menungguCount = useMemo(
+    () => tasks.filter((t) => t.status === "menunggu").length,
+    [tasks]
+  );
+
+  const tabCounts = useMemo(() => ({
+    all: tasks.length,
+    Penelitian: tasks.filter((t) => t.category === "Penelitian").length,
+    Pengabdian: tasks.filter((t) => t.category === "Pengabdian").length,
+    KKN: tasks.filter((t) => t.category === "KKN").length,
+  }), [tasks]);
 
   const filteredTasks = useMemo(() => {
     if (activeTab === "all") return tasks;
@@ -125,26 +151,28 @@ export function ReviewerDashboardView() {
         </p>
       </div>
 
-      {/* 1. Alert Banner Batas Waktu Review */}
-      <div className="bg-[#FFF5D6] border border-[#F5D075] rounded-xl p-4 sm:p-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 shadow-xs">
-        <div className="flex items-start gap-3">
-          <AlertTriangle className="w-5 h-5 text-[#704B00] shrink-0 mt-0.5" />
-          <div className="text-xs sm:text-sm text-[#704B00] leading-relaxed">
-            <strong className="font-bold block mb-0.5">
-              Tenggat Waktu Penilaian Proposal Tahap I
-            </strong>
-            Ada <strong>{tasks.length} usulan proposal</strong> yang menunggu penilaian substantif Anda.
+      {/* 1. Alert Banner Batas Waktu Review — hanya tampil bila ada proposal menunggu penilaian */}
+      {menungguCount > 0 && (
+        <div className="bg-[#FFF5D6] border border-[#F5D075] rounded-xl p-4 sm:p-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 shadow-xs">
+          <div className="flex items-start gap-3">
+            <AlertTriangle className="w-5 h-5 text-[#704B00] shrink-0 mt-0.5" />
+            <div className="text-xs sm:text-sm text-[#704B00] leading-relaxed">
+              <strong className="font-bold block mb-0.5">
+                Antrean Penilaian Proposal Menunggu Telaah
+              </strong>
+              Ada <strong>{menungguCount} usulan proposal</strong> yang menunggu penilaian substantif Anda.
+            </div>
           </div>
-        </div>
 
-        <Link
-          href="/reviewer/tugas"
-          className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold rounded-md bg-[#043975] text-white hover:bg-[#032B59] transition-colors shrink-0 shadow-xs"
-        >
-          <span>Lihat Usulan</span>
-          <ArrowRight className="w-3.5 h-3.5" />
-        </Link>
-      </div>
+          <Link
+            href="/reviewer/tugas"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold rounded-md bg-[#043975] text-white hover:bg-[#032B59] transition-colors shrink-0 shadow-xs"
+          >
+            <span>Lihat Usulan</span>
+            <ArrowRight className="w-3.5 h-3.5" />
+          </Link>
+        </div>
+      )}
 
       {/* 2. Ringkasan 5 Metrik Reviewer */}
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3.5">
@@ -155,7 +183,7 @@ export function ReviewerDashboardView() {
           <span className="text-2xl sm:text-3xl font-bold text-[#043975]">
             {metrics.totalAssigned}
           </span>
-          <span className="text-[11px] text-[#64748B]">Periode Hibah 2026</span>
+          <span className="text-[11px] text-[#64748B]">{periodeAktif}</span>
         </div>
 
         <div className="bg-white border border-[#C9D3DF] rounded-xl p-4 shadow-xs flex flex-col gap-1">
@@ -234,7 +262,7 @@ export function ReviewerDashboardView() {
                 : "bg-white text-[#52647A] border-[#C9D3DF] hover:bg-[#EAF3FA] hover:text-[#043975] hover:border-[#0384D6]"
             }`}
           >
-            Semua (3)
+            Semua ({tabCounts.all})
           </button>
           <button
             type="button"
@@ -245,7 +273,7 @@ export function ReviewerDashboardView() {
                 : "bg-white text-[#52647A] border-[#C9D3DF] hover:bg-[#EAF3FA] hover:text-[#043975] hover:border-[#0384D6]"
             }`}
           >
-            Penelitian (2)
+            Penelitian ({tabCounts.Penelitian})
           </button>
           <button
             type="button"
@@ -256,7 +284,7 @@ export function ReviewerDashboardView() {
                 : "bg-white text-[#52647A] border-[#C9D3DF] hover:bg-[#EAF3FA] hover:text-[#043975] hover:border-[#0384D6]"
             }`}
           >
-            Pengabdian Masyarakat (1)
+            Pengabdian Masyarakat ({tabCounts.Pengabdian})
           </button>
           <button
             type="button"
@@ -267,7 +295,7 @@ export function ReviewerDashboardView() {
                 : "bg-white text-[#52647A] border-[#C9D3DF] hover:bg-[#EAF3FA] hover:text-[#043975] hover:border-[#0384D6]"
             }`}
           >
-            KKN Tematik (0)
+            KKN Tematik ({tabCounts.KKN})
           </button>
         </div>
 
@@ -357,16 +385,19 @@ export function ReviewerDashboardView() {
                   </td>
 
                   <td className="py-4 px-5 align-middle whitespace-nowrap">
-                    {task.status === "menunggu" && (
-                      <span className="text-xs font-bold text-[#854D0E] tracking-[0.3px] inline-block">
-                        {task.statusLabel}
-                      </span>
-                    )}
-                    {task.status === "proses" && (
-                      <span className="text-xs font-bold text-[#0384D6] tracking-[0.3px] inline-block">
-                        {task.statusLabel}
-                      </span>
-                    )}
+                    <span
+                      className={`text-xs font-bold tracking-[0.3px] inline-block ${
+                        task.status === "menunggu"
+                          ? "text-[#854D0E]"
+                          : task.status === "proses"
+                          ? "text-[#0384D6]"
+                          : task.status === "selesai"
+                          ? "text-[#166534]"
+                          : "text-[#B42318]"
+                      }`}
+                    >
+                      {task.statusLabel}
+                    </span>
                   </td>
 
                   <td className="py-4 px-5 align-middle text-center whitespace-nowrap">
