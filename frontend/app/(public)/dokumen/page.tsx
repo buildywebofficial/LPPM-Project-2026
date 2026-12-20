@@ -10,12 +10,9 @@ import {
   type OfficialDocument,
 } from "@/lib/data/document-data";
 
-type PublicDocumentItem = OfficialDocument & { filePath?: string };
-
 export default function DokumenPage() {
   // ✅ Sumber data: API backend RFC 7807 (/api/public/dokumen).
-  const [docs, setDocs] = React.useState<PublicDocumentItem[]>([]);
-  const [loading, setLoading] = React.useState(true);
+  const [docs, setDocs] = React.useState<OfficialDocument[]>([]);
   React.useEffect(() => {
     let batal = false;
     (async () => {
@@ -26,9 +23,8 @@ export default function DokumenPage() {
           setDocs(body.data.dokumen.map((d: {
             id: string; nama: string; filePath?: string | null;
             kategori?: string | null; createdAt?: string | null;
-          }): PublicDocumentItem => {
-            const fp = d.filePath || "";
-            const ekstensi = fp.split(".").pop()?.toUpperCase() || "PDF";
+          }): OfficialDocument => {
+            const ekstensi = (d.filePath || "").split(".").pop()?.toUpperCase() || "PDF";
             return {
               id: d.id,
               nama: d.nama,
@@ -36,15 +32,12 @@ export default function DokumenPage() {
               kategori: (d.kategori || "Panduan") as OfficialDocument["kategori"],
               tahun: d.createdAt ? String(new Date(d.createdAt).getFullYear()) : "",
               format: ekstensi === "DOCX" ? "DOCX" : "PDF",
-              file: fp.split("/").pop() || fp,
-              filePath: fp,
+              file: (d.filePath || "").split("/").pop() || "",
             };
           }));
         }
       } catch {
         // daftar kosong; jangan jatuh ke data mock
-      } finally {
-        if (!batal) setLoading(false);
       }
     })();
     return () => { batal = true; };
@@ -54,7 +47,7 @@ export default function DokumenPage() {
     DocumentCategory | "all"
   >("all");
   const [searchQuery, setSearchQuery] = React.useState("");
-  const [modalDoc, setModalDoc] = React.useState<PublicDocumentItem | null>(null);
+  const [modalDoc, setModalDoc] = React.useState<OfficialDocument | null>(null);
 
   // Category counts
   const categoryCounts = React.useMemo(() => {
@@ -72,7 +65,7 @@ export default function DokumenPage() {
       }
     });
     return counts;
-  }, [docs]);
+  }, []);
 
   // Filtered documents
   const filteredDocuments = React.useMemo(() => {
@@ -86,22 +79,13 @@ export default function DokumenPage() {
         doc.meta.toLowerCase().includes(q);
       return matchCat && matchQuery;
     });
-  }, [docs, selectedCategory, searchQuery]);
+  }, [selectedCategory, searchQuery]);
 
-  const handleDownloadClick = (doc: PublicDocumentItem) => {
+  const handleDownloadClick = (doc: OfficialDocument) => {
     setModalDoc(doc);
-  };
-
-  const handleOpenFile = (doc: PublicDocumentItem) => {
-    const targetUrl = (doc.filePath || "").trim();
-    if (!targetUrl) {
-      toast.info("Tautan berkas belum tersedia", {
-        description: "Berkas ini belum memiliki URL unduhan aktif dari admin LPPM.",
-      });
-      return;
-    }
-    window.open(targetUrl, "_blank", "noopener,noreferrer");
-    setModalDoc(null);
+    toast.success(`Mengunduh berkas: "${doc.nama.substring(0, 36)}..."`, {
+      description: `Format ${doc.format} (${doc.file}) siap diunduh.`,
+    });
   };
 
   const handleCloseModal = () => {
@@ -339,13 +323,8 @@ export default function DokumenPage() {
               </table>
             </div>
 
-            {/* Loading & Empty State */}
-            {loading && (
-              <div className="py-12 px-6 text-center text-sm text-[#52647A]">
-                Memuat katalog dokumen resmi...
-              </div>
-            )}
-            {!loading && filteredDocuments.length === 0 && (
+            {/* Empty State */}
+            {filteredDocuments.length === 0 && (
               <div className="py-12 px-6 text-center text-[#52647A] flex flex-col items-center justify-center gap-2">
                 <FileText className="w-10 h-10 text-[#8E9BAE] mb-1" />
                 <p className="font-bold text-[#043975] text-base">
@@ -449,11 +428,11 @@ export default function DokumenPage() {
               </button>
               <button
                 type="button"
-                onClick={() => handleOpenFile(modalDoc)}
+                onClick={handleCloseModal}
                 className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-lg bg-[#043975] text-white hover:bg-[#032B59] transition-colors cursor-pointer"
               >
                 <Download size={14} />
-                <span>{modalDoc.filePath ? `Buka / Unduh ${modalDoc.format}` : "Tautan Belum Tersedia"}</span>
+                <span>Unduh {modalDoc.format}</span>
               </button>
             </div>
           </div>

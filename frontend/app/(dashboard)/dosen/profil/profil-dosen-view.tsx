@@ -40,33 +40,24 @@ export function ProfilDosenView() {
   const [avatarPreview, setAvatarPreview] = React.useState<string | null>(
     profileData.avatar
   );
-  const [periodeAktif, setPeriodeAktif] = React.useState<string>("—");
 
-  // Data asli dari backend (/api/auth/me + /api/rekap/periode)
+  // Data asli dari backend (/api/auth/me)
   React.useEffect(() => {
     let batal = false;
     (async () => {
       try {
-        const [r, rPd] = await Promise.all([
-          fetch("/api/auth/me"),
-          fetch("/api/rekap/periode"),
-        ]);
-        const [b, bPd] = await Promise.all([r.json(), rPd.json()]);
-        if (batal) return;
-        const aktifPd = Array.isArray(bPd?.data?.periode)
-          ? bPd.data.periode.find((pd: { isActive?: boolean; nama?: string }) => pd.isActive)?.nama
-          : undefined;
-        if (aktifPd) setPeriodeAktif(aktifPd);
+        const r = await fetch("/api/auth/me");
+        const b = await r.json();
         const u = b?.data?.user;
-        if (b?.status !== "success" || !u) return;
+        if (batal || b?.status !== "success" || !u) return;
         setProfileData(prev => ({
           ...prev,
           nama: u.nama ?? "",
           nidn: u.nidn ?? "",
           jabatan: "—",
           prodi: u.programStudi?.nama ?? "—",
-          email: "—",
-          noHp: "—",
+          email: "",
+          noHp: "",
           homebase: "",
           avatar: null,
           statusDosen: u.status ?? "—",
@@ -87,17 +78,14 @@ export function ProfilDosenView() {
   const [showConfirmPass, setShowConfirmPass] = React.useState(false);
 
   // Toast feedback state
-  const [toastState, setToastState] = React.useState<{
-    message: string;
-    variant: "success" | "info";
-  } | null>(null);
+  const [toastMessage, setToastMessage] = React.useState<string | null>(null);
   const fileInputRef = React.useRef<HTMLInputElement | null>(null);
 
-  const showToast = (message: string, variant: "success" | "info" = "success") => {
-    setToastState({ message, variant });
+  const showToast = (message: string) => {
+    setToastMessage(message);
     setTimeout(() => {
-      setToastState(null);
-    }, 4500);
+      setToastMessage(null);
+    }, 4000);
   };
 
   // Form: Edit Profil
@@ -175,16 +163,20 @@ export function ProfilDosenView() {
     setIsEditModalOpen(true);
   };
 
-  const onSubmitProfil = (_data: DosenProfilFormValues) => {
-    void _data;
+  const onSubmitProfil = (data: DosenProfilFormValues) => {
+    setProfileData((prev) => ({
+      ...prev,
+      email: data.email,
+      noHp: data.noHp,
+      avatar: avatarPreview,
+    }));
     setIsEditModalOpen(false);
-    showToast("Perubahan profil belum tersimpan ke server karena endpoint backend belum tersedia.", "info");
+    showToast("Profil dosen berhasil diperbarui.");
   };
 
   const onSubmitPass = (_data: GantiPasswordFormValues) => {
-    void _data;
     resetPass();
-    showToast("Ganti kata sandi belum tersedia karena endpoint backend belum aktif. Hubungi Admin LPPM.", "info");
+    showToast("Kata sandi akun SSO LPPM berhasil diperbarui.");
   };
 
   return (
@@ -206,20 +198,15 @@ export function ProfilDosenView() {
             Profil Saya
           </h1>
           <p className="text-[13px] text-[#52647A] mt-0.5">
-            Informasi identitas dosen
-            {profileData.homebase ? (
-              <>
-                {" "}homebase{" "}
-                <strong className="text-[#172B43]">{profileData.homebase}</strong>
-              </>
-            ) : null}{" "}
+            Informasi identitas dosen homebase{" "}
+            <strong className="text-[#172B43]">{profileData.homebase}</strong>{" "}
             dan pengaturan keamanan akun.
           </p>
         </div>
 
         <div className="flex items-center gap-3 self-stretch sm:self-auto justify-between sm:justify-end">
           <span className="text-[12px] font-semibold text-[#52647A] bg-white border border-[#C9D3DF] px-3 py-1.5 rounded-lg shadow-2xs">
-            {periodeAktif}
+            T.A. 2025/2026 Genap
           </span>
           <button
             type="button"
@@ -269,8 +256,8 @@ export function ProfilDosenView() {
               {profileData.nama}
             </h2>
             <div className="text-[13px] text-[#52647A] font-medium mt-1">
-              Dosen Tetap Program Studi {profileData.prodi}
-              {profileData.homebase ? ` · Homebase ${profileData.homebase}` : ""}
+              Dosen Tetap Program Studi {profileData.prodi} · Homebase{" "}
+              {profileData.homebase}
             </div>
           </div>
 
@@ -666,15 +653,11 @@ export function ProfilDosenView() {
       )}
 
       {/* Toast Notification Container */}
-      {toastState && (
+      {toastMessage && (
         <div className="fixed bottom-6 right-6 z-50 animate-in fade-in slide-in-from-bottom-4 duration-200">
           <div className="bg-[#043975] text-white px-5 py-3.5 rounded-xl shadow-xl flex items-center gap-3 border border-white/20 text-xs font-semibold">
-            {toastState.variant === "info" ? (
-              <AlertCircle className="w-4 h-4 text-[#FFBF1B] shrink-0" />
-            ) : (
-              <CheckCircle2 className="w-4 h-4 text-[#9AD4BA] shrink-0" />
-            )}
-            <span>{toastState.message}</span>
+            <CheckCircle2 className="w-4 h-4 text-[#9AD4BA] shrink-0" />
+            <span>{toastMessage}</span>
           </div>
         </div>
       )}

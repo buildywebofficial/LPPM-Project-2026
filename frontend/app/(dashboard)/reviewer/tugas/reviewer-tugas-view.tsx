@@ -4,7 +4,6 @@ import * as React from "react";
 import Link from "next/link";
 import { Search, FileText, ArrowUpDown, FilterX, RotateCcw } from "lucide-react";
 import {
-  REVIEWER_ASSIGNMENTS,
   type ReviewerAssignmentItem,
 } from "@/lib/data/reviewer-tugas-data";
 
@@ -20,8 +19,8 @@ const PETA_STATUS: Record<string, "menunggu" | "proses" | "selesai"> = {
   MENUNGGU_REVIEW: "menunggu",
   PERLU_KEPUTUSAN: "proses",
   PERLU_REVISI: "menunggu",
-  MENUNGGU_SK_ST: "selesai",
   LOLOS: "selesai",
+  DITERIMA_KAPRODI: "selesai",
   SELESAI: "selesai",
   DITOLAK: "selesai",
 };
@@ -52,44 +51,15 @@ export function ReviewerTugasView() {
         const b = await r.json();
         if (batal || b?.status !== "success" || !Array.isArray(b.data?.proposals)) return;
         const hasil: ReviewerAssignmentItem[] = [];
-        const statusNilaiSaya = new Map<string, boolean>();
-        const aktifReview = (b.data.proposals as Array<{ id: string; status?: string }>).filter(
-          (p) => p.status === "MENUNGGU_REVIEW"
-        );
-        if (aktifReview.length > 0) {
-          await Promise.all(
-            aktifReview.map(async (p) => {
-              try {
-                const rr = await fetch(`/api/proposal/${p.id}/review`);
-                const br = await rr.json();
-                if (
-                  br?.status === "success" &&
-                  Boolean(br.data?.nilaiSaya?.rekomendasi || br.data?.nilaiSaya?.skor != null)
-                ) {
-                  statusNilaiSaya.set(p.id, true);
-                }
-              } catch { /* abaikan */ }
-            })
-          );
-        }
-        if (batal) return;
-
         for (const p of b.data.proposals as Array<{
-          id: string; jenis?: string; judul?: string; anggaran?: number | string | null;
+          id: string; jenis?: string; judul?: string; anggaran?: number | null;
           status?: string; createdAt?: string;
           dosen?: { nama?: string }; programStudi?: { nama?: string };
-          fieldTambahan?: Record<string, unknown> | null;
-          _count?: { anggota?: number };
         }>) {
-          const baseStatus = PETA_STATUS[p.status ?? ""];
-          if (!baseStatus || p.status === "DITOLAK" || p.status === "SELESAI") continue;
-          const sudahNilaiSaya = p.status === "MENUNGGU_REVIEW" && statusNilaiSaya.get(p.id) === true;
-          const st = sudahNilaiSaya ? "proses" : baseStatus;
+          const st = PETA_STATUS[p.status ?? ""];
+          if (!st || p.status === "DITOLAK" || p.status === "SELESAI") continue;
           const kegiatan = p.jenis === "PENGABDIAN" ? "Pengabdian" as const
             : p.jenis === "KKN" ? "KKN" as const : "Penelitian" as const;
-          const extra = p.fieldTambahan && typeof p.fieldTambahan === "object" ? p.fieldTambahan : {};
-          const driveUrl = String(extra["Tautan Drive"] ?? extra["tautanDrive"] ?? extra["driveLink"] ?? "");
-          const nominal = Number(p.anggaran ?? 0);
           hasil.push({
             id: p.id,
             code: p.id.slice(0, 8).toUpperCase(),
@@ -99,16 +69,16 @@ export function ReviewerTugasView() {
             title: p.judul ?? "",
             leader: p.dosen?.nama ?? "—",
             prodi: p.programStudi?.nama ?? "—",
-            membersInfo: p._count?.anggota ? `${p._count.anggota} anggota` : "",
-            proposalPdfUrl: driveUrl,
-            budget: Number.isFinite(nominal) && nominal > 0 ? `Rp ${nominal.toLocaleString("id-ID")}` : "—",
+            membersInfo: "",
+            proposalPdfUrl: "",
+            budget: typeof p.anggaran === "number" ? `Rp ${p.anggaran.toLocaleString("id-ID")}` : "—",
             budgetSource: "",
             deadlineDate: "—",
             daysRemaining: "—",
             status: st,
-            statusLabel: sudahNilaiSaya ? "Menunggu Reviewer Lain" : (LABEL[st] ?? st),
+            statusLabel: LABEL[st] ?? st,
             kegiatan,
-            actionText: st === "menunggu" ? "Nilai Usulan" : sudahNilaiSaya ? "Lihat Penilaian" : "Lihat Detail",
+            actionText: "Buka",
             actionHref: `/reviewer/penilaian/${p.id}`,
           });
         }
@@ -343,26 +313,18 @@ export function ReviewerTugasView() {
                       <div className="text-xs text-[#52647A] mb-1.5">
                         Ketua Pengusul:{" "}
                         <strong className="text-[#172B43]">{task.leader}</strong> ·{" "}
-                        {task.prodi}
-                        {task.membersInfo ? ` · ${task.membersInfo}` : ""}
+                        {task.prodi} · Anggota: {task.membersInfo}
                       </div>
                       <div>
-                        {task.proposalPdfUrl ? (
-                          <a
-                            href={task.proposalPdfUrl}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="text-xs font-medium text-[#0384D6] hover:text-[#026BB0] hover:underline inline-flex items-center gap-1.5"
-                          >
-                            <FileText className="w-3.5 h-3.5 shrink-0" />
-                            <span>Unduh / Buka Naskah Proposal Lengkap (PDF)</span>
-                          </a>
-                        ) : (
-                          <span className="text-xs text-[#64748B] inline-flex items-center gap-1.5">
-                            <FileText className="w-3.5 h-3.5 shrink-0" />
-                            <span>Tautan naskah belum tersedia</span>
-                          </span>
-                        )}
+                        <a
+                          href={task.proposalPdfUrl}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="text-xs font-medium text-[#0384D6] hover:text-[#026BB0] hover:underline inline-flex items-center gap-1.5"
+                        >
+                          <FileText className="w-3.5 h-3.5 shrink-0" />
+                          <span>Unduh / Buka Naskah Proposal Lengkap (PDF)</span>
+                        </a>
                       </div>
                     </td>
 

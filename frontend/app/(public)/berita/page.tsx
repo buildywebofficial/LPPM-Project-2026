@@ -67,7 +67,6 @@ function petakanBerita(b: {
 
 export default function BeritaPengumumanPage() {
   const [news, setNews] = React.useState<NewsArticle[]>([]);
-  const [loading, setLoading] = React.useState(true);
   const [activeFilter, setActiveFilter] = React.useState<FilterType>("all");
   const [searchQuery, setSearchQuery] = React.useState("");
   const [currentPage, setCurrentPage] = React.useState<number>(1);
@@ -86,8 +85,6 @@ export default function BeritaPengumumanPage() {
         }
       } catch {
         // biarkan daftar kosong; jangan jatuh ke data mock
-      } finally {
-        if (!batal) setLoading(false);
       }
     })();
     return () => { batal = true; };
@@ -162,13 +159,10 @@ export default function BeritaPengumumanPage() {
   });
 
   // Pagination for News
-  const PAGE_SIZE = 6;
   const isFiltering = query !== "" || activeFilter !== "all";
-  const totalPages = Math.max(1, Math.ceil(matchingNews.length / PAGE_SIZE));
-  const safePage = Math.min(currentPage, totalPages);
   const displayedNews = isFiltering
     ? matchingNews
-    : matchingNews.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE);
+    : matchingNews.filter((item) => item.page === currentPage);
 
   const totalMatches = filteredAnnouncements.length + matchingNews.length;
 
@@ -260,15 +254,8 @@ export default function BeritaPengumumanPage() {
 
       {/* 3. Main Content Portal */}
       <main className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-12 py-10 sm:py-14 w-full flex-1 flex flex-col gap-12 sm:gap-14">
-        {/* Loading State */}
-        {loading && (
-          <div className="bg-white border border-[#C9D3DF] rounded-2xl p-10 text-center text-sm text-[#52647A] shadow-sm">
-            Memuat berita dan pengumuman resmi...
-          </div>
-        )}
-
         {/* Empty State Result */}
-        {!loading && totalMatches === 0 && (
+        {totalMatches === 0 && (
           <div className="bg-white border border-[#C9D3DF] rounded-2xl p-10 sm:p-14 text-center flex flex-col items-center justify-center gap-3 shadow-sm">
             <div className="w-14 h-14 rounded-xl bg-[#EAF3FA] text-[#52647A] flex items-center justify-center mb-1">
               <Search className="w-7 h-7 text-[#043975]" />
@@ -296,7 +283,7 @@ export default function BeritaPengumumanPage() {
           <section id="pengumuman-resmi" className="scroll-mt-36">
             <div className="border-b-2 border-[#C9D3DF] pb-3 mb-6">
               <h2 className="text-xl sm:text-2xl font-bold text-[#043975]">
-                Pengumuman Resmi Hibah &amp; Kebijakan
+                Pengumuman Resmi Hibah &amp; Kebijakan 2026
               </h2>
               <p className="text-xs sm:text-sm text-[#52647A] mt-1.5 max-w-2xl">
                 Instruksi operasional, pembukaan skema hibah, dan ketetapan batas
@@ -441,37 +428,46 @@ export default function BeritaPengumumanPage() {
             </div>
 
             {/* Pagination Controls */}
-            {!isFiltering && totalPages > 1 && (
+            {!isFiltering && matchingNews.length > 3 && (
               <nav
                 className="flex items-center justify-center gap-2 mt-8"
                 aria-label="Navigasi Halaman Arsip Berita"
               >
-                {Array.from({ length: totalPages }, (_, idx) => idx + 1).map((pageNum) => (
-                  <button
-                    key={pageNum}
-                    type="button"
-                    onClick={() => setCurrentPage(pageNum)}
-                    className={`w-9 h-9 text-xs font-semibold rounded-lg border flex items-center justify-center transition-all cursor-pointer ${
-                      safePage === pageNum
-                        ? "bg-[#043975] text-white border-[#043975]"
-                        : "bg-white text-[#172B43] border-[#C9D3DF] hover:bg-[#EAF3FA] hover:border-[#043975]"
-                    }`}
-                    aria-current={safePage === pageNum ? "page" : undefined}
-                  >
-                    {pageNum}
-                  </button>
-                ))}
-                {safePage < totalPages && (
-                  <button
-                    type="button"
-                    onClick={() => setCurrentPage((prev) => Math.min(totalPages, prev + 1))}
-                    className="px-3.5 h-9 text-xs font-semibold rounded-lg border border-[#C9D3DF] bg-white text-[#172B43] hover:bg-[#EAF3FA] hover:border-[#043975] flex items-center gap-1.5 transition-all cursor-pointer"
-                    aria-label="Halaman Berikutnya"
-                  >
-                    <span>Berikutnya</span>
-                    <ChevronRight className="w-3.5 h-3.5" />
-                  </button>
-                )}
+                <button
+                  type="button"
+                  onClick={() => setCurrentPage(1)}
+                  className={`w-9 h-9 text-xs font-semibold rounded-lg border flex items-center justify-center transition-all cursor-pointer ${
+                    currentPage === 1
+                      ? "bg-[#043975] text-white border-[#043975]"
+                      : "bg-white text-[#172B43] border-[#C9D3DF] hover:bg-[#EAF3FA] hover:border-[#043975]"
+                  }`}
+                  aria-current={currentPage === 1 ? "page" : undefined}
+                >
+                  1
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setCurrentPage(2)}
+                  className={`w-9 h-9 text-xs font-semibold rounded-lg border flex items-center justify-center transition-all cursor-pointer ${
+                    currentPage === 2
+                      ? "bg-[#043975] text-white border-[#043975]"
+                      : "bg-white text-[#172B43] border-[#C9D3DF] hover:bg-[#EAF3FA] hover:border-[#043975]"
+                  }`}
+                  aria-current={currentPage === 2 ? "page" : undefined}
+                >
+                  2
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setCurrentPage((prev) => (prev === 1 ? 2 : 1))
+                  }
+                  className="px-3.5 h-9 text-xs font-semibold rounded-lg border border-[#C9D3DF] bg-white text-[#172B43] hover:bg-[#EAF3FA] hover:border-[#043975] flex items-center gap-1.5 transition-all cursor-pointer"
+                  aria-label="Halaman Berikutnya"
+                >
+                  <span>Berikutnya</span>
+                  <ChevronRight className="w-3.5 h-3.5" />
+                </button>
               </nav>
             )}
           </section>
@@ -519,13 +515,6 @@ export default function BeritaPengumumanPage() {
 
             {/* Modal Actions */}
             <div className="flex justify-end gap-2.5">
-              <Link
-                href={`/berita/${selectedAnnouncement.id}`}
-                className="inline-flex items-center gap-1.5 text-xs font-semibold px-4 py-2 rounded-lg bg-[#043975] text-white hover:bg-[#032B59] transition-colors"
-              >
-                <span>Buka Naskah Lengkap</span>
-                <ChevronRight className="w-3.5 h-3.5" />
-              </Link>
               <button
                 type="button"
                 onClick={() => setSelectedAnnouncement(null)}

@@ -64,14 +64,14 @@ export const DEFAULT_PROPOSAL_DETAIL: ProposalDetail = {
   reviewerNotes: [],
   auditTrail: [],
   metadata: {
-    ketua: "Dr. Bambang Irawan, M.Kom. (NIDN: 0714087101)",
-    anggotaDosen: "Rina Wulandari, S.Kom., M.T. (NIDN: 0725038402)",
-    mahasiswa: "Dimas Prasetyo, Fitri Ayu Ningsih (TI)",
-    prodi: "S1 Teknik Informatika",
-    bidangFokus: "Sistem Cerdas & Pengolahan Citra",
-    durasi: "8 Bulan (1 Apr 2026 – 30 Nov 2026)",
-    pagu: "Rp 14.500.000",
-    targetLuaran: "Jurnal SINTA 3 + Hak Cipta Perangkat Lunak",
+    ketua: "—",
+    anggotaDosen: "—",
+    mahasiswa: "—",
+    prodi: "—",
+    bidangFokus: "—",
+    durasi: "—",
+    pagu: "—",
+    targetLuaran: "—",
   },
 };
 

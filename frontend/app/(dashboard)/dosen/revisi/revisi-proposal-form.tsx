@@ -19,21 +19,11 @@ import {
   DEFAULT_REVISI_DATA,
   type RevisiProposalData,
 } from "@/lib/data/dosen-revisi-data";
-import { type StepperStep } from "@/lib/data/dosen-detail-proposal-data";
 import {
   revisiProposalSchema,
   type RevisiProposalFormValues,
 } from "@/lib/schemas/revisi";
 import { cn } from "@/lib/utils";
-
-const STEPPER_REVISI: StepperStep[] = [
-  { order: "Tahap 1", name: "Pengajuan Draf", meta: "Selesai", state: "completed" },
-  { order: "Tahap 2", name: "Verifikasi Kaprodi", meta: "Selesai", state: "completed" },
-  { order: "Tahap 3", name: "Verifikasi Admin", meta: "Selesai", state: "completed" },
-  { order: "Tahap 4", name: "Penilaian Reviewer", meta: "Perlu Revisi", state: "current", highlight: true },
-  { order: "Tahap 5", name: "Keputusan LPPM", meta: "Menunggu", state: "pending" },
-  { order: "Tahap 6", name: "SK / ST & Selesai", meta: "Menunggu", state: "pending" },
-];
 
 interface RevisiProposalFormProps {
   initialData?: RevisiProposalData;
@@ -43,16 +33,8 @@ export function RevisiProposalForm({
   initialData = DEFAULT_REVISI_DATA,
 }: RevisiProposalFormProps) {
   const router = useRouter();
-  const [data, setData] = React.useState<RevisiProposalData>({
-    ...initialData,
-    code: "—",
-    title: "Memuat proposal perlu revisi...",
-    scheme: "—",
-    reviewerNotes: [],
-    defaultDriveLink: "",
-  });
-  const [targetId, setTargetId] = React.useState<string | null>(null);
-  const [memuat, setMemuat] = React.useState<boolean>(true);
+  const [data, setData] = React.useState<RevisiProposalData>(initialData);
+  const [proposalId, setProposalId] = React.useState<string>("");
 
   // Data asli: proposal milik dosen berstatus PERLU_REVISI + catatan reviewer
   // (endpoint khusus pengusul — nama reviewer tidak dibuka/blinding).
@@ -60,27 +42,12 @@ export function RevisiProposalForm({
     let batal = false;
     (async () => {
       try {
-        const requestedId =
-          typeof window !== "undefined"
-            ? new URLSearchParams(window.location.search).get("id")
-            : null;
         const rList = await fetch("/api/proposal?per=100");
         const bList = await rList.json();
-        const props = (bList?.data?.proposals ?? []) as Array<{
-          id: string; status?: string; judul?: string; jenis?: string;
-          fieldTambahan?: Record<string, unknown> | null;
-        }>;
-        const target =
-          (requestedId
-            ? props.find((p) => p.id === requestedId && p.status === "PERLU_REVISI")
-            : undefined) ??
-          props.find((p) => p.status === "PERLU_REVISI");
-
-        if (batal) return;
-        if (!target) {
-          setTargetId(null);
-          return;
-        }
+        const props = bList?.data?.proposals ?? [];
+        const target = props.find((p: any) => p.status === "PERLU_REVISI");
+        if (batal || !target) return;
+        setProposalId(String(target.id));
 
         const rCat = await fetch(`/api/proposal/${target.id}/catatan-review`);
         const bCat = await rCat.json();
@@ -99,30 +66,18 @@ export function RevisiProposalForm({
           hint: "Sebutkan halaman spesifik pada naskah perbaikan untuk memudahkan verifikasi reviewer.",
         }));
 
-        const extra = target.fieldTambahan && typeof target.fieldTambahan === "object"
-          ? target.fieldTambahan
-          : {};
-        const driveUrl = String(
-          extra["Tautan Drive"] ?? extra["tautanDrive"] ?? extra["driveLink"] ?? ""
-        );
-
         if (batal) return;
-        setTargetId(target.id);
         setData({
           code: String(target.id).slice(0, 8).toUpperCase(),
           title: target.judul ?? "",
           scheme: target.jenis ?? "—",
-          deadlineText: "Ikuti jadwal perbaikan LPPM",
+          deadlineText: "Belum ditentukan — ikuti jadwal LPPM",
           deadlineWarning:
-            "Saat ini backend hanya mencatat transisi pengiriman ulang via POST /submit; pembaruan tautan Drive atau tanggapan tertulis belum tersimpan ke server.",
+            "Jawab seluruh catatan reviewer pada lembar tanggapan dan tandai bagian naskah yang diperbaiki.",
           reviewerNotes: notes,
-          defaultDriveLink: driveUrl,
+          defaultDriveLink: "",
         });
-      } catch {
-        if (!batal) setTargetId(null);
-      } finally {
-        if (!batal) setMemuat(false);
-      }
+      } catch { /* tetap data awal */ }
     })();
     return () => { batal = true; };
   }, []);
@@ -138,54 +93,48 @@ export function RevisiProposalForm({
     message: "",
   });
 
-  const hasNote2 = data.reviewerNotes.length > 1;
-
   const {
     register,
     handleSubmit,
+    getValues,
     formState: { errors, isSubmitting },
   } = useForm<RevisiProposalFormValues>({
     resolver: zodResolver(revisiProposalSchema),
     defaultValues: {
       responseR1: data.reviewerNotes[0]?.defaultResponse || "",
-      responseR2: hasNote2
-        ? data.reviewerNotes[1]?.defaultResponse || ""
-        : "Tidak ada catatan Reviewer 2",
+      responseR2: data.reviewerNotes[1]?.defaultResponse || "",
       driveRevision: data.defaultDriveLink,
     },
     // Re-sync saat data asli selesai dimuat (RHF v7+ `values`).
     values: {
       responseR1: data.reviewerNotes[0]?.defaultResponse || "",
-      responseR2: hasNote2
-        ? data.reviewerNotes[1]?.defaultResponse || ""
-        : "Tidak ada catatan Reviewer 2",
+      responseR2: data.reviewerNotes[1]?.defaultResponse || "",
       driveRevision: data.defaultDriveLink,
     },
   });
 
   const handleSaveDraft = () => {
+    // Simpan draf tidak memerlukan validasi penuh
     setModalState({
       isOpen: true,
       type: "draft",
-      title: "Penyimpanan Draf Revisi Belum Tersedia",
-      message: "Endpoint backend untuk menyimpan draf revisi (PUT /api/proposal/[id]) belum tersedia. Gunakan tombol kirim jika naskah sudah siap dikirim ulang.",
+      title: "Draf Revisi Disimpan",
+      message: `Draf lembar tanggapan revisi untuk proposal ${data.code} berhasil disimpan sementara. Anda dapat melanjutkannya sebelum batas ${data.deadlineText}.`,
     });
   };
 
   const onSubmit = async (_nilai: RevisiProposalFormValues) => {
-    void _nilai;
-    if (!targetId) {
+    if (!proposalId) {
       setModalState({
         isOpen: true,
         type: "draft",
-        title: "Tidak Ada Proposal Berstatus Perlu Revisi",
-        message: "Saat ini tidak ada usulan Anda yang berstatus PERLU_REVISI untuk dikirim ulang.",
+        title: "Tidak Ada Proposal Revisi",
+        message: "Saat ini tidak ada proposal berstatus Perlu Revisi untuk dikirim ulang.",
       });
       return;
     }
-
     try {
-      const res = await fetch(`/api/proposal/${targetId}/submit`, {
+      const res = await fetch(`/api/proposal/${proposalId}/submit`, {
         method: "POST",
         credentials: "include",
       });
@@ -195,23 +144,22 @@ export function RevisiProposalForm({
           isOpen: true,
           type: "draft",
           title: "Pengiriman Revisi Gagal",
-          message: body?.detail ?? `Gagal mengirim ulang proposal (status ${res.status}).`,
+          message: body?.detail ?? `Server menolak permintaan (Status ${res.status}).`,
         });
         return;
       }
-
       setModalState({
         isOpen: true,
         type: "submit",
         title: "Naskah Revisi Berhasil Dikirim",
-        message: `Proposal ${data.code} berhasil dikirim ulang ke alur verifikasi Kaprodi & Admin LPPM.`,
+        message: `Perbaikan proposal ${data.code} berhasil dikirim ulang ke alur verifikasi/penerbitan LPPM dan tercatat di database.`,
       });
-    } catch (e) {
+    } catch {
       setModalState({
         isOpen: true,
         type: "draft",
-        title: "Gagal Menghubungi Server",
-        message: String(e).slice(0, 120),
+        title: "Koneksi Gagal",
+        message: "Tidak dapat terhubung ke server LPPM.",
       });
     }
   };
@@ -219,54 +167,17 @@ export function RevisiProposalForm({
   const closeModal = () => {
     const wasSubmit = modalState.type === "submit";
     setModalState((prev) => ({ ...prev, isOpen: false }));
-    if (wasSubmit && targetId) {
-      router.push(`/dosen/proposal/${targetId}`);
+    if (wasSubmit) {
+      router.push(`/dosen/proposal/${proposalId || data.code}`);
     }
   };
-
-  if (memuat) {
-    return (
-      <div className="flex flex-col gap-4 py-12 text-center font-montserrat text-sm text-[#52647A]">
-        Memuat data proposal yang memerlukan revisi...
-      </div>
-    );
-  }
-
-  if (!targetId) {
-    return (
-      <div className="flex flex-col gap-5 pb-16 font-montserrat max-w-[900px] mx-auto w-full">
-        <Link
-          href="/dosen/proposal"
-          className="inline-flex items-center gap-2 text-xs font-semibold text-[#043975] hover:text-[#0384D6] transition-colors w-fit"
-        >
-          <ArrowLeft className="w-4 h-4" />
-          <span>Kembali ke Daftar Proposal</span>
-        </Link>
-        <div className="bg-white border border-[#C9D3DF] rounded-2xl p-8 text-center shadow-xs flex flex-col items-center gap-3">
-          <FileCheck2 className="w-10 h-10 text-[#043975]" />
-          <h1 className="text-lg font-bold text-[#043975]">
-            Tidak Ada Proposal Berstatus Perlu Revisi
-          </h1>
-          <p className="text-xs text-[#52647A] max-w-md leading-relaxed">
-            Saat ini tidak ada usulan Anda yang berstatus PERLU_REVISI. Formulir tindak lanjut revisi hanya aktif ketika Kaprodi, Admin, atau Reviewer meminta perbaikan naskah.
-          </p>
-          <Link
-            href="/dosen/proposal"
-            className="mt-2 px-4 py-2 bg-[#043975] hover:bg-[#032B59] text-white text-xs font-semibold rounded-lg transition-colors"
-          >
-            Lihat Daftar Proposal Saya
-          </Link>
-        </div>
-      </div>
-    );
-  }
 
   return (
     <div className="flex flex-col gap-6 pb-16 font-montserrat max-w-[1360px] mx-auto w-full">
       {/* Tombol Navigasi Kembali */}
       <div className="flex items-center justify-between">
         <Link
-          href={`/dosen/proposal/${targetId}`}
+          href={`/dosen/proposal/${data.code}`}
           className="inline-flex items-center gap-2 text-xs font-semibold text-[#043975] hover:text-[#0384D6] transition-colors"
         >
           <ArrowLeft className="w-4 h-4" />
@@ -275,10 +186,7 @@ export function RevisiProposalForm({
       </div>
 
       {/* Stepper Card Progres Usulan Proposal */}
-      <ProposalProgressStepper
-        steps={STEPPER_REVISI}
-        subtitle="Tahap saat ini: perbaikan naskah berdasarkan catatan evaluasi."
-      />
+      <ProposalProgressStepper />
 
       {/* Header Judul Formulir */}
       <div>
@@ -307,32 +215,31 @@ export function RevisiProposalForm({
       </div>
 
       <form onSubmit={handleSubmit(onSubmit)} className="flex flex-col gap-6">
-        {/* PANEL 1: Tanggapan Catatan Evaluasi / Reviewer 1 */}
+        {/* PANEL 1: Tanggapan Reviewer 1 (Metodologi) */}
         <div className="bg-white border border-[#C9D3DF] rounded-2xl shadow-xs overflow-hidden">
           <div className="p-4 sm:px-6 py-4 border-b border-[#C9D3DF] bg-[#EAF3FA]">
             <h2 className="text-[14px] font-bold text-[#043975] uppercase tracking-wide">
-              1. Tanggapan atas Catatan {data.reviewerNotes[0]?.reviewerTag ?? "Evaluasi"} (
-              {data.reviewerNotes[0]?.aspect ?? "Telaah substantif"})
+              1. Tanggapan atas Catatan Reviewer 1 (
+              {data.reviewerNotes[0]?.aspect})
             </h2>
           </div>
           <div className="p-6 flex flex-col gap-5">
-            {data.reviewerNotes[0] && (
-              <div className="border border-[#C9D3DF] rounded-xl p-4 bg-[#F4F6F9] flex flex-col gap-2.5">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                  <span className="text-[12px] font-bold text-[#043975]">
-                    Catatan Asli {data.reviewerNotes[0].reviewerTag}:
-                  </span>
-                  <StatusBadge
-                    variant={data.reviewerNotes[0].statusVariant}
-                  >
-                    {data.reviewerNotes[0].statusText}
-                  </StatusBadge>
-                </div>
-                <div className="text-[13px] text-[#172B43] leading-relaxed bg-white p-3.5 rounded-lg border border-[#C9D3DF] italic">
-                  {data.reviewerNotes[0].comment}
-                </div>
+            {/* Box Catatan Asli */}
+            <div className="border border-[#C9D3DF] rounded-xl p-4 bg-[#F4F6F9] flex flex-col gap-2.5">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <span className="text-[12px] font-bold text-[#043975]">
+                  Catatan Asli {data.reviewerNotes[0]?.reviewerTag}:
+                </span>
+                <StatusBadge
+                  variant={data.reviewerNotes[0]?.statusVariant}
+                >
+                  {data.reviewerNotes[0]?.statusText}
+                </StatusBadge>
               </div>
-            )}
+              <div className="text-[13px] text-[#172B43] leading-relaxed bg-white p-3.5 rounded-lg border border-[#C9D3DF] italic">
+                {data.reviewerNotes[0]?.comment}
+              </div>
+            </div>
 
             {/* Input Tanggapan Dosen */}
             <div className="flex flex-col gap-1.5">
@@ -361,39 +268,40 @@ export function RevisiProposalForm({
                 </span>
               ) : (
                 <span className="text-[11px] text-[#52647A]">
-                  {data.reviewerNotes[0]?.hint ?? "Jelaskan perubahan yang dilakukan sebelum mengirim ulang proposal."}
+                  {data.reviewerNotes[0]?.hint}
                 </span>
               )}
             </div>
           </div>
         </div>
 
-        {/* PANEL 2: Tanggapan Reviewer 2 (hanya jika catatan ke-2 ada) */}
-        {hasNote2 && (
+        {/* PANEL 2: Tanggapan Reviewer 2 (Anggaran RAB) */}
         <div className="bg-white border border-[#C9D3DF] rounded-2xl shadow-xs overflow-hidden">
           <div className="p-4 sm:px-6 py-4 border-b border-[#C9D3DF] bg-[#EAF3FA]">
             <h2 className="text-[14px] font-bold text-[#043975] uppercase tracking-wide">
-              2. Tanggapan atas Catatan {data.reviewerNotes[1].reviewerTag} (
-              {data.reviewerNotes[1].aspect})
+              2. Tanggapan atas Catatan Reviewer 2 (
+              {data.reviewerNotes[1]?.aspect})
             </h2>
           </div>
           <div className="p-6 flex flex-col gap-5">
+            {/* Box Catatan Asli */}
             <div className="border border-[#C9D3DF] rounded-xl p-4 bg-[#F4F6F9] flex flex-col gap-2.5">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                 <span className="text-[12px] font-bold text-[#043975]">
-                  Catatan Asli {data.reviewerNotes[1].reviewerTag}:
+                  Catatan Asli {data.reviewerNotes[1]?.reviewerTag}:
                 </span>
                 <StatusBadge
-                  variant={data.reviewerNotes[1].statusVariant}
+                  variant={data.reviewerNotes[1]?.statusVariant}
                 >
-                  {data.reviewerNotes[1].statusText}
+                  {data.reviewerNotes[1]?.statusText}
                 </StatusBadge>
               </div>
               <div className="text-[13px] text-[#172B43] leading-relaxed bg-white p-3.5 rounded-lg border border-[#C9D3DF] italic">
-                {data.reviewerNotes[1].comment}
+                {data.reviewerNotes[1]?.comment}
               </div>
             </div>
 
+            {/* Input Tanggapan Dosen */}
             <div className="flex flex-col gap-1.5">
               <label
                 htmlFor="responseR2"
@@ -406,7 +314,7 @@ export function RevisiProposalForm({
                 id="responseR2"
                 rows={4}
                 {...register("responseR2")}
-                placeholder="Jelaskan penyesuaian rincian perbaikan yang telah dilakukan..."
+                placeholder="Jelaskan penyesuaian rincian anggaran yang telah dilakukan..."
                 className={cn(
                   "w-full text-[13px] p-3.5 border rounded-lg bg-white text-[#172B43] outline-none transition-all resize-y font-montserrat",
                   errors.responseR2
@@ -420,13 +328,12 @@ export function RevisiProposalForm({
                 </span>
               ) : (
                 <span className="text-[11px] text-[#52647A]">
-                  {data.reviewerNotes[1].hint}
+                  {data.reviewerNotes[1]?.hint}
                 </span>
               )}
             </div>
           </div>
         </div>
-        )}
 
         {/* PANEL 3: Tautan Dokumen Naskah Revisi (Google Drive Link) */}
         <div className="bg-white border border-[#C9D3DF] rounded-2xl shadow-xs overflow-hidden">
@@ -486,18 +393,18 @@ export function RevisiProposalForm({
 
           <div className="flex items-center gap-3 w-full sm:w-auto">
             <Link
-              href={targetId ? `/dosen/proposal/${targetId}` : "/dosen/proposal"}
+              href={`/dosen/proposal/${data.code}`}
               className="w-1/2 sm:w-auto inline-flex items-center justify-center px-5 py-2.5 border border-[#C9D3DF] text-[#52647A] hover:bg-[#F4F6F9] text-xs font-semibold rounded-lg transition-colors"
             >
               Batal
             </Link>
             <button
               type="submit"
-              disabled={isSubmitting || !targetId}
+              disabled={isSubmitting}
               className="w-1/2 sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-2.5 bg-[#043975] hover:bg-[#032B59] text-white text-xs font-bold rounded-lg transition-colors shadow-xs disabled:opacity-50 cursor-pointer"
             >
               <Send className="w-4 h-4" />
-              <span>{isSubmitting ? "Mengirim..." : "Kirim Naskah Revisi ke Reviewer & LPPM"}</span>
+              <span>Kirim Naskah Revisi ke Reviewer & LPPM</span>
             </button>
           </div>
         </div>

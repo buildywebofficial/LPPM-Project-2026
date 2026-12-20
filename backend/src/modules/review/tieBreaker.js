@@ -13,7 +13,7 @@
 // TOLAK+TOLAK ikut ke bucket TERIMA_TOLAK (keduanya sepakat menolak — bukan
 // sengketa, sehingga tidak perlu rapat). Dibedakan lewat `perluRapat`.
 
-import { S } from '@/modules/proposal/stateMachine';
+import { S } from '../proposal/stateMachine.js';
 
 export const REKOMENDASI = {
   TERIMA: 'TERIMA',

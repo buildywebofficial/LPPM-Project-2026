@@ -7,10 +7,21 @@ import {
   ArrowRight,
   Download,
   ExternalLink,
+  FileText,
   ImageIcon,
 } from "lucide-react";
+import { toast } from "sonner";
 
 export default function PublicHomePage() {
+  const [selectedDoc, setSelectedDoc] = React.useState<string | null>(null);
+
+  const handleDownload = (docName: string) => {
+    toast.success(`Mengunduh berkas: ${docName}`);
+  };
+
+  const handleViewDetails = (infoTitle: string) => {
+    setSelectedDoc(infoTitle);
+  };
 
   // ===== Data beranda SEMUA dari API (tanpa konten hardcode) =====
   const [pengumuman, setPengumuman] = React.useState<any[]>([]);
@@ -77,7 +88,7 @@ export default function PublicHomePage() {
           <p className="text-[14px] sm:text-base text-[#52647A] leading-relaxed mb-7 max-w-[640px]">
             Portal resmi LPPM STIKOM PGRI Banyuwangi untuk informasi hibah
             penelitian, pengabdian kepada masyarakat, publikasi ilmiah, dan
-            program KKN.
+            program KKN mahasiswa.
           </p>
           <div className="flex flex-wrap items-center gap-3">
             <a
@@ -235,7 +246,7 @@ export default function PublicHomePage() {
                   Skema Pengabdian
                 </span>
                 <span className="text-xs font-semibold text-[#52647A]">
-                  T.A {statistik.tahunAnggaran}
+                  T.A 2026
                 </span>
               </div>
               <div className="flex flex-col min-h-[96px]">
@@ -285,7 +296,7 @@ export default function PublicHomePage() {
                   Skema KKN
                 </span>
                 <span className="text-xs font-semibold text-[#52647A]">
-                  T.A {statistik.tahunAnggaran}
+                  T.A 2026
                 </span>
               </div>
               <div className="flex flex-col min-h-[96px]">
@@ -394,12 +405,13 @@ export default function PublicHomePage() {
                       </span>
                     </td>
                     <td className="py-3.5 px-4.5 text-right">
-                      <Link
-                        href={`/berita/${p.id}`}
-                        className="inline-flex text-xs font-semibold text-[#043975] hover:bg-[#EAF3FA] px-3 py-1.5 rounded-md transition-colors"
+                      <button
+                        type="button"
+                        onClick={() => handleViewDetails(p.judul)}
+                        className="text-xs font-semibold text-[#043975] hover:bg-[#EAF3FA] px-3 py-1.5 rounded-md transition-colors cursor-pointer"
                       >
                         Baca rincian
-                      </Link>
+                      </button>
                     </td>
                   </tr>
                 ))}
@@ -470,7 +482,7 @@ export default function PublicHomePage() {
                     {b.penulis?.nama ?? "Admin LPPM"}
                   </p>
                   <Link
-                    href={`/berita/${b.id}`}
+                    href="/berita"
                     className="text-[13px] font-semibold text-[#043975] hover:underline inline-flex items-center gap-1 mt-3"
                   >
                     Baca selengkapnya
@@ -566,7 +578,7 @@ export default function PublicHomePage() {
             </h2>
             <p className="text-[13px] text-[#52647A] mt-1">
               Rekapitulasi data usulan kegiatan penelitian, pengabdian
-              masyarakat, dan KKN periode tahun anggaran {statistik.tahunAnggaran}.
+              masyarakat, dan KKN periode tahun anggaran 2026.
             </p>
           </div>
 
@@ -709,21 +721,15 @@ export default function PublicHomePage() {
                       </td>
                       <td className="py-3.5 px-4.5 text-[#52647A]">{tahun}</td>
                       <td className="py-3.5 px-4.5 text-right">
-                        {d.filePath ? (
-                          <a
-                            href={d.filePath}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-lg bg-[#043975] text-white hover:bg-[#032B59] transition-colors cursor-pointer"
-                          >
-                            <Download className="w-3.5 h-3.5" />
-                            <span>Unduh {ekstensi}</span>
-                          </a>
-                        ) : (
-                          <span className="text-xs text-[#8E9BAE]">
-                            Belum tersedia
-                          </span>
-                        )}
+                        <a
+                          href={d.filePath}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-lg bg-[#043975] text-white hover:bg-[#032B59] transition-colors cursor-pointer"
+                        >
+                          <Download className="w-3.5 h-3.5" />
+                          <span>Unduh {ekstensi}</span>
+                        </a>
                       </td>
                     </tr>
                   );
@@ -741,6 +747,42 @@ export default function PublicHomePage() {
         </div>
       </section>
 
+      {/* Modal Dialog Rincian Pengumuman (jika tombol diklik) */}
+      {selectedDoc && (
+        <div
+          className="fixed inset-0 z-50 bg-[#043975]/60 flex items-center justify-center p-4 animate-in fade-in duration-150"
+          role="dialog"
+          aria-modal="true"
+        >
+          <div className="bg-white border border-[#C9D3DF] rounded-2xl w-full max-w-lg p-6 shadow-2xl flex flex-col gap-4">
+            <div className="flex items-start gap-3">
+              <div className="p-2.5 bg-[#EAF3FA] text-[#043975] rounded-xl shrink-0">
+                <FileText className="w-6 h-6" />
+              </div>
+              <div className="flex flex-col">
+                <h3 className="text-lg font-bold text-[#043975] leading-tight">
+                  Pratinjau Pengumuman
+                </h3>
+                <span className="text-xs text-[#52647A] mt-0.5">
+                  LPPM STIKOM PGRI Banyuwangi
+                </span>
+              </div>
+            </div>
+            <p className="text-[13px] text-[#52647A] leading-relaxed bg-[#F4F6F9] p-4 rounded-xl border border-[#E4E9F0]">
+              {selectedDoc}
+            </p>
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setSelectedDoc(null)}
+                className="text-xs font-semibold px-4 py-2 rounded-lg bg-[#043975] text-white hover:bg-[#032B59] transition-colors cursor-pointer"
+              >
+                Tutup
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </main>
   );
 }

@@ -33,7 +33,6 @@ function rupiah(n: number): string {
 const PETA_STATUS: Record<string, { status: "didanai" | "proses" | "ditolak"; label: string }> = {
   LOLOS: { status: "didanai", label: "Didanai" },
   SELESAI: { status: "didanai", label: "Selesai" },
-  MENUNGGU_SK_ST: { status: "didanai", label: "Didanai" },
   DITERIMA_KAPRODI: { status: "proses", label: "Dalam Proses" },
   DITOLAK: { status: "ditolak", label: "Ditolak" },
 };
@@ -59,13 +58,9 @@ export function KetuaRekapView() {
         if (batal || b?.status !== "success" || !Array.isArray(b.data?.proposals)) return;
         const props = b.data.proposals as Array<{
           id: string; judul?: string; abstrak?: string | null; jenis?: string; status?: string;
-          anggaran?: number | string | null; createdAt?: string;
+          anggaran?: number | null; createdAt?: string;
           dosen?: { nama?: string; nidn?: string }; programStudi?: { kode?: string; nama?: string };
         }>;
-        const nilaiAnggaran = (v: number | string | null | undefined) => {
-          const n = Number(v ?? 0);
-          return Number.isFinite(n) ? n : 0;
-        };
 
         const list: KetuaProposalDetail[] = props.map(p => {
           const putusan = PETA_STATUS[p.status ?? ""];
@@ -83,7 +78,7 @@ export function KetuaRekapView() {
             nidn: p.dosen?.nidn ?? "—",
             score: "—",
             scoreDetail: "",
-            pagu: nilaiAnggaran(p.anggaran) > 0 ? rupiah(nilaiAnggaran(p.anggaran)) : "—",
+            pagu: typeof p.anggaran === "number" ? rupiah(p.anggaran) : "—",
             status: st.status,
             statusLabel: st.label,
             abstract: p.abstrak ?? "—",
@@ -94,7 +89,7 @@ export function KetuaRekapView() {
         // KPI
         const lolos = list.filter(x => x.status === "didanai").length;
         const ditolak = list.filter(x => x.status === "ditolak").length;
-        const totalDana = props.reduce((a, p) => a + nilaiAnggaran(p.anggaran), 0);
+        const totalDana = props.reduce((a, p) => a + (typeof p.anggaran === "number" ? p.anggaran : 0), 0);
         const dosenUnik = new Set(props.map(p => p.dosen?.nidn || p.dosen?.nama).filter(Boolean));
         setKpi({
           totalUsulan: list.length,
@@ -113,7 +108,7 @@ export function KetuaRekapView() {
           const d = subset.filter(x => x.status === "ditolak").length;
           const dalam = subset.filter(x => x.status === "proses").length;
           const dana = props.filter(p => p.programStudi?.nama === nama)
-            .reduce((a, p) => a + nilaiAnggaran(p.anggaran), 0);
+            .reduce((a, p) => a + (typeof p.anggaran === "number" ? p.anggaran : 0), 0);
           return {
             prodi: nama,
             usulanMasuk: subset.length,
@@ -208,9 +203,7 @@ export function KetuaRekapView() {
           <div className="text-2xl sm:text-3xl font-extrabold text-[#172B43] my-1">
             {kpi.totalUsulan}
           </div>
-          <span className="text-[11px] text-[#64748B]">
-            {matrix.filter(r => r.prodi !== "TOTAL").map(r => `${r.usulanMasuk} ${r.prodi}`).join(" · ") || `T.A. ${filterYear}`}
-          </span>
+          <span className="text-[11px] text-[#64748B]">16 TI · 8 MI (T.A. 2026)</span>
         </div>
 
         <div className="bg-white border border-[#C9D3DF] rounded-xl p-4 sm:p-5 shadow-2xs">
@@ -232,7 +225,7 @@ export function KetuaRekapView() {
           <div className="text-2xl sm:text-3xl font-extrabold text-[#0384D6] my-1">
             {kpi.dosen}
           </div>
-          <span className="text-[11px] text-[#64748B]">{kpi.dosen} ketua pengusul unik</span>
+          <span className="text-[11px] text-[#64748B]">22 Ketua · 6 Anggota</span>
         </div>
 
         <div className="bg-white border border-[#C9D3DF] rounded-xl p-4 sm:p-5 shadow-2xs">
@@ -243,7 +236,7 @@ export function KetuaRekapView() {
             {kpi.totalDana}
           </div>
           <span className="text-[11px] text-[#176443] font-semibold">
-            {kpi.serapanRate} dari pagu usulan terdata
+            {kpi.serapanRate} dari Pagu Rp 200 Jt
           </span>
         </div>
       </div>

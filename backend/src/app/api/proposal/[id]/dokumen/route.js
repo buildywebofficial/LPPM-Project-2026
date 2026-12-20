@@ -40,7 +40,7 @@ export async function POST(req, { params }) {
       userId: c.userId,
       tahun: v.data.tahun ?? new Date().getFullYear(),
     });
-    if (hasil.gagal) return apiError(hasil.pesan, hasil.code, None);
+    if (hasil.gagal) return apiError(hasil.pesan, hasil.code, 409);
 
     // Efek samping: kabari ketua + audit penerbitan.
     const nomor = hasil.nomorSk || hasil.nomorSt;

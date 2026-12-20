@@ -3,7 +3,9 @@
 import { useState, useMemo, useEffect } from "react";
 import Link from "next/link";
 import { Search, ArrowRight, X, FileText, CheckCircle2, AlertCircle, XCircle } from "lucide-react";
-import { type KaprodiRiwayatItem } from "@/lib/data/kaprodi-riwayat-data";
+import {
+  KaprodiRiwayatItem,
+} from "@/lib/data/kaprodi-riwayat-data";
 
 function tgl(iso?: string | null): string {
   if (!iso) return "—";
@@ -14,12 +16,9 @@ function tgl(iso?: string | null): string {
 }
 
 const PETA_KEPUTUSAN: Record<string, { decision: "approved" | "revised" | "rejected"; label: string }> = {
-  MENUNGGU_VERIFIKASI_ADMIN: { decision: "approved", label: "Disetujui Kaprodi" },
-  MENUNGGU_REVIEW: { decision: "approved", label: "Disetujui Kaprodi" },
-  PERLU_KEPUTUSAN: { decision: "approved", label: "Disetujui Kaprodi" },
-  MENUNGGU_SK_ST: { decision: "approved", label: "Disetujui Kaprodi" },
   LOLOS: { decision: "approved", label: "Disetujui" },
   SELESAI: { decision: "approved", label: "Disetujui" },
+  DITERIMA_KAPRODI: { decision: "approved", label: "Disetujui" },
   PERLU_REVISI: { decision: "revised", label: "Perlu Revisi" },
   DITOLAK: { decision: "rejected", label: "Ditolak" },
 };
@@ -31,84 +30,44 @@ export function RiwayatVerifikasiView() {
   const [selectedNote, setSelectedNote] = useState<KaprodiRiwayatItem | null>(
     null
   );
-  const [noteDetail, setNoteDetail] = useState<{
-    loading: boolean;
-    catatan?: string | null;
-    keputusan?: string | null;
-    verifikator?: string | null;
-  }>({ loading: false });
   const [items, setItems] = useState<KaprodiRiwayatItem[]>([]);
-  const [prodiNama, setProdiNama] = useState<string>("Program Studi");
-
-  const bukaCatatanVerifikasi = async (item: KaprodiRiwayatItem) => {
-    setSelectedNote(item);
-    setNoteDetail({ loading: true });
-    try {
-      const r = await fetch(`/api/proposal/${item.id}/verifikasi`);
-      const b = await r.json();
-      const riwayat = Array.isArray(b?.data?.riwayat) ? b.data.riwayat : [];
-      const kaprodiVerif = [...riwayat]
-        .reverse()
-        .find((v: { tahap?: string }) => v.tahap === "KAPRODI") ?? riwayat[0];
-      setNoteDetail({
-        loading: false,
-        catatan: kaprodiVerif?.catatan ?? null,
-        keputusan: kaprodiVerif?.keputusan ?? null,
-        verifikator: kaprodiVerif?.verifikator?.nama ?? null,
-      });
-    } catch {
-      setNoteDetail({ loading: false });
-    }
-  };
 
   // Data asli dari backend (hanya proposal yang sudah diputuskan)
   useEffect(() => {
     let batal = false;
     (async () => {
       try {
-        const [r, rMe] = await Promise.all([
-          fetch("/api/proposal?per=100"),
-          fetch("/api/auth/me"),
-        ]);
-        const [b, bMe] = await Promise.all([r.json(), rMe.json()]);
-        if (batal) return;
-        const namaProdi = bMe?.data?.user?.programStudi?.nama;
-        if (namaProdi) setProdiNama(namaProdi);
-        if (b?.status !== "success" || !Array.isArray(b.data?.proposals)) return;
+        const r = await fetch("/api/proposal?per=100");
+        const b = await r.json();
+        if (batal || b?.status !== "success" || !Array.isArray(b.data?.proposals)) return;
         const hasil: KaprodiRiwayatItem[] = [];
         for (const p of b.data.proposals as Array<{
           id: string; jenis?: string; judul?: string; status?: string;
-          updatedAt?: string; createdAt?: string; dosen?: { nama?: string };
+          updatedAt?: string; dosen?: { nama?: string };
         }>) {
           const putusan = PETA_KEPUTUSAN[p.status ?? ""];
           if (!putusan) continue; // belum diputuskan = bukan riwayat
-          const t = p.updatedAt || p.createdAt ? new Date(p.updatedAt || p.createdAt!) : null;
-          const yc = t ? `${t.getFullYear()}/${t.getFullYear() + 1}` : "—";
+          const t = p.updatedAt ? new Date(p.updatedAt) : null;
           hasil.push({
             id: p.id,
             code: p.id.slice(0, 8).toUpperCase(),
             scheme: p.jenis ?? "PENELITIAN",
             title: p.judul ?? "",
             author: p.dosen?.nama ?? "—",
-            decisionDate: tgl(p.updatedAt ?? p.createdAt),
+            decisionDate: tgl(p.updatedAt),
             decision: putusan.decision,
             decisionLabel: putusan.label,
-            decisionSub: (p.status ?? "").replaceAll("_", " "),
-            academicYear: yc,
-            yearCode: yc,
+            decisionSub: p.status ?? "",
+            academicYear: "",
+            yearCode: t ? `${t.getFullYear()}/${t.getFullYear() + 1}` : "—",
             note: "",
           });
         }
         setItems(hasil);
-      } catch { /* biarkan kosong */ }
+      } catch { /* tetap data awal */ }
     })();
     return () => { batal = true; };
   }, []);
-
-  const yearOptions = useMemo(() => {
-    const years = Array.from(new Set(items.map((i) => i.yearCode).filter((y) => y && y !== "—"))).sort().reverse();
-    return years.length ? years : ["2026/2027"];
-  }, [items]);
 
   const filteredItems = useMemo(() => {
     return items.filter((item) => {
@@ -146,7 +105,7 @@ export function RiwayatVerifikasiView() {
             Riwayat Verifikasi Proposal
           </h1>
           <p className="text-xs sm:text-sm text-[#52647A] mt-1">
-            Rekapitulasi keputusan verifikasi kesesuaian keilmuan usulan dosen {prodiNama} beserta catatan evaluasi akademik.
+            Rekapitulasi keputusan verifikasi kesesuaian keilmuan usulan dosen Teknik Informatika beserta catatan evaluasi akademik.
           </p>
         </div>
 
@@ -191,11 +150,8 @@ export function RiwayatVerifikasiView() {
               className="px-3 py-2 text-xs sm:text-sm bg-white border border-[#C9D3DF] rounded-md text-[#172B43] focus:border-[#0384D6] outline-none cursor-pointer"
             >
               <option value="all">Semua Tahun</option>
-              {yearOptions.map((y) => (
-                <option key={y} value={y}>
-                  T.A. {y}
-                </option>
-              ))}
+              <option value="2026">T.A. 2025/2026</option>
+              <option value="2025">T.A. 2024/2025</option>
             </select>
           </div>
         </div>
@@ -287,8 +243,8 @@ export function RiwayatVerifikasiView() {
                   <td className="py-4 px-4 sm:px-6 align-top text-right">
                     <button
                       type="button"
-                      onClick={() => bukaCatatanVerifikasi(item)}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-md border border-[#043975] text-[#043975] bg-white hover:bg-[#EAF3FA] transition-colors shadow-2xs whitespace-nowrap cursor-pointer"
+                      onClick={() => setSelectedNote(item)}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-md border border-[#043975] text-[#043975] bg-white hover:bg-[#EAF3FA] transition-colors shadow-2xs whitespace-nowrap"
                     >
                       Buka Catatan
                     </button>
@@ -338,18 +294,11 @@ export function RiwayatVerifikasiView() {
             </div>
 
             <p className="text-xs text-[#52647A] leading-relaxed">
-              Catatan resmi Kaprodi yang terekam pada arsip usulan
-              {noteDetail.verifikator ? ` (${noteDetail.verifikator})` : ""}:
+              Catatan resmi Kaprodi yang terekam pada arsip usulan dan dapat dilihat dosen pengusul:
             </p>
 
             <div className="p-4 bg-[#EAF3FA] border border-[#C9D3DF] rounded-md text-sm text-[#172B43] leading-relaxed">
-              {noteDetail.loading
-                ? "Memuat catatan verifikasi..."
-                : noteDetail.catatan?.trim()
-                ? `“${noteDetail.catatan}”`
-                : noteDetail.keputusan
-                ? `Keputusan ${noteDetail.keputusan} dicatat tanpa catatan tertulis.`
-                : "Belum ada catatan verifikasi tahap Kaprodi."}
+              &ldquo;{selectedNote.note}&rdquo;
             </div>
 
             <div className="flex justify-end pt-2">

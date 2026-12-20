@@ -4,8 +4,8 @@ import { apiSuccess, apiError, ctx } from '@/lib/api';
 
 export async function GET(req) {
   const c = ctx(req);
-  if (!c.hasRole('ADMIN')) {
-    return apiError('Daftar surat tugas khusus role ADMIN.', 'FORBIDDEN', 403);
+  if (!c.hasRole('ADMIN') && !c.hasRole('KETUA_LPPM') && !c.hasRole('KETUA_STIKOM')) {
+    return apiError('Daftar surat tugas khusus role ADMIN / KETUA.', 'FORBIDDEN', 403);
   }
 
   const daftar = await prisma.proposals.findMany({

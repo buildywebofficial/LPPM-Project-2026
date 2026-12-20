@@ -4,7 +4,9 @@ import * as React from "react";
 import Link from "next/link";
 import { Search, Filter, Inbox, ArrowRight } from "lucide-react";
 import { StatusBadge } from "@/components/shared/StatusBadge";
-import { type KaprodiAntreanItem } from "@/lib/data/kaprodi-antrean-data";
+import {
+  type KaprodiAntreanItem,
+} from "@/lib/data/kaprodi-antrean-data";
 
 function tgl(iso?: string | null): string {
   if (!iso) return "—";
@@ -19,33 +21,22 @@ export function AntreanVerifikasiView() {
   const [categoryFilter, setCategoryFilter] = React.useState("all");
   const [statusFilter, setStatusFilter] = React.useState("all");
   const [antrean, setAntrean] = React.useState<KaprodiAntreanItem[]>([]);
-  const [prodiNama, setProdiNama] = React.useState<string>("Program Studi");
 
   // Data asli dari backend
   React.useEffect(() => {
     let batal = false;
     (async () => {
       try {
-        const [r, rMe] = await Promise.all([
-          fetch("/api/proposal?per=100"),
-          fetch("/api/auth/me"),
-        ]);
-        const [b, bMe] = await Promise.all([r.json(), rMe.json()]);
-        if (batal) return;
-        const namaProdi = bMe?.data?.user?.programStudi?.nama;
-        if (namaProdi) setProdiNama(namaProdi);
-        if (b?.status !== "success" || !Array.isArray(b.data?.proposals)) return;
+        const r = await fetch("/api/proposal?per=100");
+        const b = await r.json();
+        if (batal || b?.status !== "success" || !Array.isArray(b.data?.proposals)) return;
         setAntrean(b.data.proposals.map((p: {
-          id: string; jenis?: string; judul?: string; anggaran?: number | string | null;
+          id: string; jenis?: string; judul?: string; anggaran?: number | null;
           status?: string; createdAt?: string;
           dosen?: { nama?: string };
         }) => {
-          const st = p.status ?? "";
-          const menunggu = st === "MENUNGGU_VERIFIKASI_KAPRODI";
-          const selesai = st === "LOLOS" || st === "SELESAI";
-          const ditolak = st === "DITOLAK" || st === "PERLU_REVISI";
+          const menunggu = (p.status ?? "").startsWith("MENUNGGU") || p.status === "DRAFT";
           const kategori = p.jenis === "PENGABDIAN" || p.jenis === "KKN" ? "Pengabdian" as const : "Penelitian" as const;
-          const nominal = Number(p.anggaran ?? 0);
           return {
             id: p.id,
             code: p.id.slice(0, 8).toUpperCase(),
@@ -53,16 +44,16 @@ export function AntreanVerifikasiView() {
             title: p.judul ?? "",
             scheme: p.jenis ?? "PENELITIAN",
             category: kategori,
-            budget: Number.isFinite(nominal) && nominal > 0 ? `Rp ${nominal.toLocaleString("id-ID")}` : "—",
+            budget: typeof p.anggaran === "number" ? `Rp ${p.anggaran.toLocaleString("id-ID")}` : "—",
             author: p.dosen?.nama ?? "—",
             entryDate: tgl(p.createdAt),
             deadlineDate: "—",
             status: menunggu ? "menunggu" as const : "proses" as const,
-            statusText: menunggu ? "MENUNGGU VERIFIKASI" : (st || "DALAM PROSES").replaceAll("_", " "),
-            statusVariant: (menunggu ? "warning" : selesai ? "success" : ditolak ? "danger" : "info") as "warning" | "info" | "success" | "danger",
+            statusText: menunggu ? "MENUNGGU VERIFIKASI" : "DALAM PROSES",
+            statusVariant: menunggu ? "warning" as const : "info" as const,
           };
         }));
-      } catch { /* biarkan kosong */ }
+      } catch { /* tetap data awal */ }
     })();
     return () => { batal = true; };
   }, []);
@@ -93,7 +84,7 @@ export function AntreanVerifikasiView() {
           Antrean Verifikasi Proposal
         </h1>
         <p className="text-[13px] text-[#52647A] mt-1">
-          Daftar usulan proposal dosen {prodiNama} yang siap
+          Daftar usulan proposal dosen Program Studi Teknik Informatika yang siap
           diverifikasi kesesuaian keilmuannya.
         </p>
       </div>
@@ -220,7 +211,7 @@ export function AntreanVerifikasiView() {
 
                     <td className="py-4 px-4 align-top text-right">
                       <Link
-                        href={`/kaprodi/verifikasi/${item.id}`}
+                        href={`/kaprodi/verifikasi/${item.code}`}
                         className="inline-flex items-center gap-1.5 px-3.5 py-1.5 border border-[#043975] text-[#043975] hover:bg-[#EAF3FA] text-[11px] font-bold rounded-lg transition-colors whitespace-nowrap"
                       >
                         <span>Verifikasi Usulan</span>

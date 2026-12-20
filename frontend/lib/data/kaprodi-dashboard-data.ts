@@ -40,22 +40,20 @@ export interface KaprodiDashboardData {
 
 export const KAPRODI_DASHBOARD_DATA: KaprodiDashboardData = {
   stats: {
-    antrean: 3,
-    disetujui: 5,
-    revisi: 2,
-    ditolak: 1,
+    antrean: 0,
+    disetujui: 0,
+    revisi: 0,
+    ditolak: 0,
   },
   urgentAlert: {
     title: "Antrean Verifikasi Keilmuan",
-    description:
-      "Ada 3 usulan proposal dosen Teknik Informatika yang menunggu verifikasi kesesuaian keilmuan sebelum 28 Februari 2026.",
-    deadline: "28 Februari 2026",
+    description: "Memuat data antrean verifikasi dari server…",
+    deadline: "—",
   },
   periodBanner: {
-    title: "Periode Verifikasi Keilmuan Proposal 2026 Berlangsung",
-    description:
-      "Tinjau kesesuaian tema usulan dosen dengan Roadmap Penelitian Teknik Informatika sebelum 20 Februari 2026. Usulan yang disetujui akan diteruskan ke Admin LPPM untuk penugasan reviewer independen.",
-    deadline: "20 Februari 2026",
+    title: "Memuat periode aktif…",
+    description: "",
+    deadline: "—",
   },
   roadmap: [],
   queueProposals: [],

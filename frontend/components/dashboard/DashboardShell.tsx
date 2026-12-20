@@ -9,7 +9,6 @@ import {
   getActiveRole,
   setActiveRole,
   setStoredUser,
-  DEMO_FALLBACK_USER,
 } from "@/lib/auth";
 import { DashboardSidebar } from "@/components/dashboard/DashboardSidebar";
 import { DashboardHeader } from "@/components/dashboard/DashboardHeader";

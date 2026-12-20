@@ -28,7 +28,7 @@ const PETA_STATUS: Record<string, {
 };
 
 function petakanProposal(p: {
-  id: string; jenis?: string | null; judul?: string | null; anggaran?: number | string | null;
+  id: string; jenis?: string | null; judul?: string | null; anggaran?: number | null;
   status?: string | null; createdAt?: string | null;
 }): DosenProposal {
   const jenis = p.jenis || "PENELITIAN";
@@ -37,11 +37,9 @@ function petakanProposal(p: {
   const tgl = p.createdAt ? new Date(p.createdAt) : null;
   const bulan = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"];
   const tanggal = tgl ? `${tgl.getDate()} ${bulan[tgl.getMonth()]} ${tgl.getFullYear()}` : "";
-  const statusAsli = p.status || "DRAFT";
-  const st = PETA_STATUS[statusAsli] || PETA_STATUS.DRAFT;
-  const nominal = Number(p.anggaran ?? 0);
-  const pagu = Number.isFinite(nominal) && nominal > 0
-    ? ` · Pagu Rp ${nominal.toLocaleString("id-ID")}`
+  const st = PETA_STATUS[p.status || "DRAFT"] || PETA_STATUS.DRAFT;
+  const pagu = typeof p.anggaran === "number"
+    ? ` · Pagu Rp ${p.anggaran.toLocaleString("id-ID")}`
     : "";
   return {
     id: p.id,
@@ -57,7 +55,7 @@ function petakanProposal(p: {
     statusSub: tanggal ? `Diajukan ${tanggal}` : "",
     statusVariant: st.statusVariant,
     actionText: st.actionText,
-    actionHref: statusAsli === "PERLU_REVISI" ? `/dosen/revisi?id=${p.id}` : `/dosen/proposal/${p.id}`,
+    actionHref: `/dosen/proposal/${p.id}`,
   };
 }
 

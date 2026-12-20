@@ -2,10 +2,9 @@
 
 import React, { useState, useMemo } from 'react';
 import {
-  INITIAL_SURAT_TUGAS_ITEMS,
   SuratTugasItem,
   STStatus,
-} from '@/lib/data/admin-surat-tugas-data';
+} from "@/lib/data/admin-surat-tugas-data";
 
 const PETA_SKEMA: Record<string, { skema: "PDP" | "PKM"; full: string }> = {
   PENELITIAN: { skema: "PDP", full: "Penelitian Dosen Pemula" },
@@ -13,10 +12,8 @@ const PETA_SKEMA: Record<string, { skema: "PDP" | "PKM"; full: string }> = {
   KKN: { skema: "PDP", full: "Kuliah Kerja Nyata" },
 };
 
-type SuratTugasViewItem = SuratTugasItem & { paguNominal: number };
-
 export function AdminSuratTugasView() {
-  const [items, setItems] = useState<SuratTugasViewItem[]>(
+  const [items, setItems] = useState<SuratTugasItem[]>(
     []
   );
 
@@ -38,7 +35,6 @@ export function AdminSuratTugasView() {
             skema: sk.skema,
             skemaFull: sk.full,
             pagu: ang ? `Rp${ang.toLocaleString("id-ID")}` : "—",
-            paguNominal: ang,
             danaDisetujui: terbit && ang ? `Rp${ang.toLocaleString("id-ID")}` : "—",
             danaNominal: terbit ? ang : 0,
             pengusulNama: p.pengusulNama ?? "—",
@@ -46,20 +42,12 @@ export function AdminSuratTugasView() {
             prodi: p.prodi ?? "—",
             statusST: (terbit ? "Sudah Terbit" : "Belum Terbit") as SuratTugasItem["statusST"],
             subStatus: (p.status ?? "").replaceAll("_", " "),
-            hasSk: !!p.nomorSk,
-            nomorST: p.nomorSt || p.nomorSk || undefined,
+            nomorST: p.nomorSt ?? undefined,
             tanggalTerbit: p.tanggalTerbit
               ? new Date(p.tanggalTerbit).toLocaleDateString("id-ID",
                   { day: "numeric", month: "long", year: "numeric" })
               : undefined,
-            driveUrl:
-              p.fileStPath ||
-              p.fileSkPath ||
-              (p.nomorSt
-                ? `/api/proposal/${p.id}/dokumen/st.pdf`
-                : p.nomorSk
-                ? `/api/proposal/${p.id}/dokumen/sk.pdf`
-                : undefined),
+            driveUrl: p.fileStPath || p.fileSkPath || undefined,
           };
         }));
       } catch { /* tetap data awal */ }
@@ -74,11 +62,10 @@ export function AdminSuratTugasView() {
   const [filterStatus, setFilterStatus] = useState<'all' | STStatus>('all');
 
   // Modal State
-  const [selectedItem, setSelectedItem] = useState<SuratTugasViewItem | null>(null);
-  const [sumberDana, setSumberDana] = useState<'INTERNAL' | 'EKSTERNAL' | 'MANDIRI'>('INTERNAL');
-  const [jenisDok, setJenisDok] = useState<'ST' | 'SK'>('ST');
-  const [tahunDok, setTahunDok] = useState<number>(new Date().getFullYear());
-  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [selectedItem, setSelectedItem] = useState<SuratTugasItem | null>(null);
+  const [noST, setNoST] = useState('');
+  const [tglST, setTglST] = useState(new Date().toISOString().slice(0, 10));
+  const [driveUrl, setDriveUrl] = useState('');
 
   // Toast feedback state
   const [toastMessage, setToastMessage] = useState<string | null>(null);
@@ -123,64 +110,43 @@ export function AdminSuratTugasView() {
   }, [items, filterSkema, filterProdi, filterStatus, searchQuery]);
 
   // Handle open issuance modal
-  const handleOpenIssueModal = (item: SuratTugasViewItem) => {
+  const handleOpenIssueModal = (item: SuratTugasItem) => {
     setSelectedItem(item);
-    setSumberDana('INTERNAL');
-    setJenisDok('ST');
-    setTahunDok(new Date().getFullYear());
+    setNoST(item.nomorST || '');
+    setTglST(item.tanggalTerbit || new Date().toISOString().slice(0, 10));
+    setDriveUrl(item.driveUrl || '');
   };
 
-  // Handle confirm issuance (PUT sumber-dana -> POST dokumen)
+  // Handle confirm issuance
   const handleConfirmIssue = async () => {
-    if (!selectedItem || isSubmitting) return;
-    setIsSubmitting(true);
+    if (!selectedItem) return;
+
     try {
-      const rDana = await fetch(`/api/proposal/${selectedItem.id}/sumber-dana`, {
+      // Pastikan sumber dana terisi sebelum menerbitkan ST (syarat backend)
+      await fetch(`/api/proposal/${selectedItem.id}/sumber-dana`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include',
-        body: JSON.stringify({ sumberDana }),
-      });
-      const bDana = await rDana.json();
-      if (bDana?.status !== 'success') {
-        showToast(bDana?.detail ?? `Gagal menyimpan sumber dana (status ${rDana.status}).`);
-        return;
-      }
+        body: JSON.stringify({ sumberDana: 'INTERNAL' }),
+      }).catch(() => {});
 
-      // shortcut: backend dokumen/route.js:43 melempar HTTP 500 jika ST diterbitkan sebelum SK; terbitkan SK dulu bila belum ada.
-      let skBaru: string | undefined;
-      if (jenisDok === 'ST' && !selectedItem.hasSk) {
-        const rSk = await fetch(`/api/proposal/${selectedItem.id}/dokumen`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          credentials: 'include',
-          body: JSON.stringify({ jenis: 'SK', tahun: tahunDok }),
-        });
-        const bSk = await rSk.json();
-        if (bSk?.status !== 'success') {
-          showToast(bSk?.detail ?? `Gagal menerbitkan SK prasyarat (status ${rSk.status}).`);
-          return;
-        }
-        skBaru = bSk?.data?.nomorSk;
-      }
-
-      const rDok = await fetch(`/api/proposal/${selectedItem.id}/dokumen`, {
+      const res = await fetch(`/api/proposal/${selectedItem.id}/dokumen`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include',
-        body: JSON.stringify({ jenis: jenisDok, tahun: tahunDok }),
+        body: JSON.stringify({
+          jenis: 'ST',
+          tahun: tglST ? Number(tglST.slice(0, 4)) || new Date().getFullYear() : new Date().getFullYear(),
+        }),
       });
-      const bDok = await rDok.json();
-      if (bDok?.status !== 'success') {
-        showToast(bDok?.detail ?? `Gagal menerbitkan ${jenisDok} (status ${rDok.status}).`);
+      const body = await res.json();
+      if (body?.status !== 'success') {
+        showToast(`Penerbitan gagal: ${body?.detail ?? `Status ${res.status}`}`);
         return;
       }
 
-      const nomorBaru =
-        bDok?.data?.nomorSt || bDok?.data?.nomorSk || `${jenisDok}/LPPM/${tahunDok}`;
-      const unduhUrl =
-        bDok?.data?.unduh ||
-        `/api/proposal/${selectedItem.id}/dokumen/${jenisDok.toLowerCase()}.pdf`;
+      const nomorResmi = body?.data?.nomorSt || noST.trim() || 'Terbit';
+      const unduhUrl = body?.data?.unduh || `/api/proposal/${selectedItem.id}/dokumen/st.pdf`;
 
       setItems((prev) =>
         prev.map((i) => {
@@ -188,16 +154,9 @@ export function AdminSuratTugasView() {
             return {
               ...i,
               statusST: 'Sudah Terbit',
-              subStatus: `Sumber: ${sumberDana}`,
-              hasSk: i.hasSk || jenisDok === 'SK' || !!skBaru,
-              danaDisetujui: i.pagu,
-              danaNominal: i.paguNominal,
-              nomorST: nomorBaru,
-              tanggalTerbit: new Date().toLocaleDateString('id-ID', {
-                day: 'numeric',
-                month: 'long',
-                year: 'numeric',
-              }),
+              subStatus: 'Terarsip di Database LPPM',
+              nomorST: nomorResmi,
+              tanggalTerbit: tglST || new Date().toISOString().slice(0, 10),
               driveUrl: unduhUrl,
             };
           }
@@ -206,15 +165,11 @@ export function AdminSuratTugasView() {
       );
 
       showToast(
-        skBaru
-          ? `SK (${skBaru}) & ST ${nomorBaru} untuk ${selectedItem.id} berhasil diterbitkan.`
-          : `${jenisDok} ${nomorBaru} untuk ${selectedItem.id} berhasil diterbitkan.`
+        `Surat Tugas ${nomorResmi} berhasil diterbitkan dan tersimpan di database.`
       );
       setSelectedItem(null);
-    } catch (e) {
-      showToast(`Gagal menghubungi server: ${String(e).slice(0, 100)}`);
-    } finally {
-      setIsSubmitting(false);
+    } catch {
+      showToast('Tidak dapat terhubung ke server LPPM.');
     }
   };
 
@@ -492,7 +447,7 @@ export function AdminSuratTugasView() {
                               <polyline points="15 3 21 3 21 9" />
                               <line x1="10" y1="14" x2="21" y2="3" />
                             </svg>
-                            <span>Unduh PDF</span>
+                            <span>Buka ST di Drive</span>
                           </a>
                         ) : (
                           <button
@@ -587,63 +542,63 @@ export function AdminSuratTugasView() {
                   <div>
                     Dana:{' '}
                     <strong className="text-[#176443]">
-                      {selectedItem.danaDisetujui !== '—'
-                        ? selectedItem.danaDisetujui
-                        : selectedItem.pagu}
+                      {selectedItem.danaDisetujui}
                     </strong>
                   </div>
                 </div>
               </div>
 
-              {/* Form Sumber Dana, Jenis & Tahun Dokumen */}
+              {/* Form Input No ST */}
               <div>
                 <label className="block text-[11px] font-semibold text-[#172B43] mb-1">
-                  Sumber Pendanaan <span className="text-red-500">*</span>
+                  Nomor Agenda Surat Tugas LPPM <span className="text-red-500">*</span>
                 </label>
-                <select
+                <input
+                  type="text"
                   className="w-full text-xs bg-white text-[#172B43] border border-[#C9D3DF] rounded-md px-3 py-2 outline-none focus:border-[#0384D6]"
-                  value={sumberDana}
-                  onChange={(e) =>
-                    setSumberDana(e.target.value as 'INTERNAL' | 'EKSTERNAL' | 'MANDIRI')
-                  }
-                >
-                  <option value="INTERNAL">INTERNAL (Dana Kampus)</option>
-                  <option value="EKSTERNAL">EKSTERNAL (Hibah Luar)</option>
-                  <option value="MANDIRI">MANDIRI</option>
-                </select>
+                  placeholder="Contoh: 043/ST-LPPM/STIKOM-BWI/X/2026"
+                  value={noST}
+                  onChange={(e) => setNoST(e.target.value)}
+                />
                 <span className="text-[10px] text-[#64748B] mt-1 block">
-                  Wajib ditetapkan sebelum penomoran otomatis SK/ST diterbitkan.
+                  Sesuai buku agenda penomoran surat keluar resmi LPPM STIKOM PGRI
+                  Banyuwangi
                 </span>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-[11px] font-semibold text-[#172B43] mb-1">
-                    Jenis Dokumen <span className="text-red-500">*</span>
-                  </label>
-                  <select
-                    className="w-full text-xs bg-white text-[#172B43] border border-[#C9D3DF] rounded-md px-3 py-2 outline-none focus:border-[#0384D6]"
-                    value={jenisDok}
-                    onChange={(e) => setJenisDok(e.target.value as 'ST' | 'SK')}
-                  >
-                    <option value="ST">Surat Tugas (ST)</option>
-                    <option value="SK">Surat Keputusan (SK)</option>
-                  </select>
-                </div>
+              {/* Form Input Tanggal ST */}
+              <div>
+                <label className="block text-[11px] font-semibold text-[#172B43] mb-1">
+                  Tanggal Terbit Surat Tugas <span className="text-red-500">*</span>
+                </label>
+                <input
+                  type="date"
+                  className="w-full text-xs bg-white text-[#172B43] border border-[#C9D3DF] rounded-md px-3 py-2 outline-none focus:border-[#0384D6]"
+                  value={tglST}
+                  onChange={(e) => setTglST(e.target.value)}
+                />
+              </div>
 
-                <div>
-                  <label className="block text-[11px] font-semibold text-[#172B43] mb-1">
-                    Tahun Penomoran <span className="text-red-500">*</span>
-                  </label>
-                  <input
-                    type="number"
-                    min={2020}
-                    max={2100}
-                    className="w-full text-xs bg-white text-[#172B43] border border-[#C9D3DF] rounded-md px-3 py-2 outline-none focus:border-[#0384D6]"
-                    value={tahunDok}
-                    onChange={(e) => setTahunDok(Number(e.target.value) || new Date().getFullYear())}
-                  />
-                </div>
+              {/* Form Input Drive ST */}
+              <div>
+                <label className="block text-[11px] font-semibold text-[#172B43] mb-1">
+                  Tautan Google Drive Surat Tugas (PDF){' '}
+                  <span className="text-red-500">*</span>
+                </label>
+                <input
+                  type="url"
+                  className="w-full text-xs bg-white text-[#172B43] border border-[#C9D3DF] rounded-md px-3 py-2 outline-none focus:border-[#0384D6]"
+                  placeholder="https://drive.google.com/file/d/..."
+                  value={driveUrl}
+                  onChange={(e) => setDriveUrl(e.target.value)}
+                />
+                <span className="text-[10px] text-[#64748B] mt-1 block">
+                  Pastikan izin akses tautan Google Drive telah disetel ke{' '}
+                  <strong className="text-[#172B43]">
+                    Siapa saja yang memiliki link dapat melihat
+                  </strong>
+                  .
+                </span>
               </div>
             </div>
 
@@ -651,17 +606,15 @@ export function AdminSuratTugasView() {
             <div className="px-6 py-3.5 bg-[#F8FAFC] border-t border-[#C9D3DF] flex items-center justify-end gap-2.5">
               <button
                 type="button"
-                disabled={isSubmitting}
                 onClick={() => setSelectedItem(null)}
-                className="px-4 py-2 text-xs font-semibold text-[#52647A] hover:bg-slate-200/60 rounded-md transition-colors disabled:opacity-60"
+                className="px-4 py-2 text-xs font-semibold text-[#52647A] hover:bg-slate-200/60 rounded-md transition-colors"
               >
                 Batal
               </button>
               <button
                 type="button"
-                disabled={isSubmitting}
                 onClick={handleConfirmIssue}
-                className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-[#043975] hover:bg-[#032B59] rounded-md shadow-xs transition-colors disabled:opacity-60"
+                className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-[#043975] hover:bg-[#032B59] rounded-md shadow-xs transition-colors"
               >
                 <svg
                   className="w-4 h-4"
@@ -672,7 +625,7 @@ export function AdminSuratTugasView() {
                 >
                   <polyline points="20 6 9 17 4 12" />
                 </svg>
-                <span>{isSubmitting ? 'Menerbitkan...' : `Simpan & Terbitkan ${jenisDok}`}</span>
+                <span>Simpan & Terbitkan ST</span>
               </button>
             </div>
           </div>

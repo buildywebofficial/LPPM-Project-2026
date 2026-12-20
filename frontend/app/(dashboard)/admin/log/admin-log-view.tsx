@@ -14,7 +14,6 @@ import {
   Filter,
 } from "lucide-react";
 import {
-  ADMIN_LOG_ITEMS,
   ADMIN_LOG_METRICS,
   type AdminLogItem,
 } from "@/lib/data/admin-log-data";
@@ -35,32 +34,22 @@ function formatPanjang(iso: string): string {
 }
 
 function petaModul(aksi: string): string {
-  const a = aksi.toLowerCase();
-  if (a.includes("login")) return "SSO / Akun";
-  // Check reviewer assignment before generic "review" so "tugaskan_reviewer" maps accurately.
-  if (a.includes("tugaskan") || a.includes("penugasan") || a.includes("assign")) return "Penugasan Reviewer";
-  if (a.includes("verifikasi")) return "Verifikasi Berkas";
-  if (a.includes("surat") || a.includes("generate") || a.includes("sumber_dana")) return "Surat Tugas";
-  if (a.includes("review") || a.includes("kombinasi") || a.includes("keputusan")) return "Hasil Review";
-  if (a.includes("proposal") || a.includes("submit")) return "Pengajuan Proposal";
-  return "Lainnya";
+  if (aksi.includes("review") || aksi.includes("kombinasi")) return "Hasil Review";
+  if (aksi.includes("verifikasi")) return "Verifikasi Berkas";
+  if (aksi.includes("penugasan") || aksi.includes("assign")) return "Penugasan Reviewer";
+  if (aksi.includes("surat") || aksi.includes("generate")) return "Surat Tugas";
+  return "Hasil Review";
 }
 
 function petaAksi(aksi: string, keterangan: string): AdminLogItem["aksi"] {
   const a = aksi.toLowerCase();
-  const k = keterangan.toUpperCase();
   if (a.includes("login")) return "LOGIN";
-  if (a.includes("tugaskan") || a.includes("assign") || a.includes("penugasan")) return "ASSIGN";
-  if (a.includes("generate") || a.includes("surat")) return "GENERATE";
-  if (a.includes("verifikasi")) {
-    if (k.includes("TOLAK")) return "REJECT";
-    if (k.includes("SETUJUI")) return "APPROVE";
-    return "UPDATE";
-  }
-  if (a.includes("kombinasi") || a.includes("keputusan")) return k.includes("DITOLAK") ? "REJECT" : "APPROVE";
+  if (a.includes("kombinasi")) return keterangan.includes("DITOLAK") ? "REJECT" : "APPROVE";
   if (a.includes("review")) return "UPDATE";
+  if (a.includes("assign") || a.includes("penugasan")) return "ASSIGN";
+  if (a.includes("generate") || a.includes("surat")) return "GENERATE";
   if (a.includes("tolak") || a.includes("reject")) return "REJECT";
-  if (a.includes("terima") || a.includes("approve") || a.includes("submit")) return "APPROVE";
+  if (a.includes("terima") || a.includes("approve")) return "APPROVE";
   return "UPDATE";
 }
 
@@ -87,8 +76,8 @@ export function AdminLogView() {
           user: a.oleh?.nama ?? "—",
           userRole: a.oleh?.nidn ?? "",
           userFull: [a.oleh?.nama, a.oleh?.nidn].filter(Boolean).join(" · "),
-          modul: petaModul(a.aksi ?? ""),
-          aksi: petaAksi(a.aksi ?? "", a.keterangan ?? ""),
+          modul: petaModul(a.aksi),
+          aksi: petaAksi(a.aksi, a.keterangan),
           detail: a.keterangan ?? "",
           target: a.proposal?.judul ?? "—",
         })));
@@ -249,7 +238,6 @@ export function AdminLogView() {
                 <option value="Penugasan Reviewer">Penugasan Reviewer</option>
                 <option value="Hasil Review">Hasil Review & Putusan</option>
                 <option value="Surat Tugas">Penerbitan Surat Tugas (ST)</option>
-                <option value="Pengajuan Proposal">Pengajuan Proposal</option>
                 <option value="SSO / Akun">Autentikasi SSO / Pengguna</option>
               </select>
             </div>

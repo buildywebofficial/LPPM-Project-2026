@@ -2,47 +2,14 @@
 
 import React, { useState, useMemo } from 'react';
 import {
-  INITIAL_FORM_FIELD_CONFIGS,
   FormFieldConfig,
   JenisProposal,
   TipeInput,
-} from '@/lib/data/admin-formulir-data';
+} from "@/lib/data/admin-formulir-data";
 
 function slugify(s: string): string {
   return s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "")
     .replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "");
-}
-
-interface BackendFormField {
-  id: string;
-  jenisProposal: string;
-  label: string;
-  tipeInput: string;
-  opsi?: string[] | { pilihan?: string[] } | null;
-  wajib: boolean;
-  urutan: number;
-}
-
-function mapField(f: BackendFormField): FormFieldConfig {
-  const opsi = Array.isArray(f.opsi)
-    ? f.opsi
-    : Array.isArray(f.opsi?.pilihan)
-    ? f.opsi.pilihan
-    : undefined;
-  return {
-    id: f.id,
-    jenis_proposal: (f.jenisProposal === "PENGABDIAN" || f.jenisProposal === "KKN"
-      ? "pengabdian"
-      : "penelitian") as JenisProposal,
-    field_name: slugify(f.label),
-    label: f.label,
-    tipe_input: (["text", "textarea", "select", "number", "file"].includes(f.tipeInput)
-      ? f.tipeInput
-      : "text") as TipeInput,
-    opsi,
-    wajib: !!f.wajib,
-    urutan: f.urutan ?? 0,
-  };
 }
 
 export function AdminFormulirView() {
@@ -58,7 +25,16 @@ export function AdminFormulirView() {
         const r = await fetch("/api/admin/form-field");
         const b = await r.json();
         if (batal || b?.status !== "success" || !Array.isArray(b.data?.fields)) return;
-        setFields((b.data.fields as BackendFormField[]).map(mapField));
+        setFields(b.data.fields.map((f: { id: string; jenisProposal: string; label: string; tipeInput: string; opsi?: { pilihan?: string[] } | null; wajib: boolean; urutan: number }) => ({
+          id: f.id,
+          jenis_proposal: (f.jenisProposal === "PENGABDIAN" || f.jenisProposal === "KKN" ? "pengabdian" : "penelitian") as JenisProposal,
+          field_name: slugify(f.label),
+          label: f.label,
+          tipe_input: (["text", "textarea", "select", "number", "file"].includes(f.tipeInput) ? f.tipeInput : "text") as TipeInput,
+          opsi: f.opsi?.pilihan ?? undefined,
+          wajib: !!f.wajib,
+          urutan: f.urutan ?? 0,
+        })));
       } catch { /* tetap data awal */ }
     })();
     return () => { batal = true; };
@@ -91,7 +67,6 @@ export function AdminFormulirView() {
   // Delete Confirm Modal State
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
   const [fieldToDelete, setFieldToDelete] = useState<FormFieldConfig | null>(null);
-  const [isSubmitting, setIsSubmitting] = useState(false);
 
   // Toast State
   const [toastMessage, setToastMessage] = useState<string | null>(null);
@@ -190,7 +165,6 @@ export function AdminFormulirView() {
   // Save Field Configuration
   const handleSaveField = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (isSubmitting) return;
 
     if (!formLabel.trim() || !formKey.trim()) {
       alert('Label pertanyaan dan Nama Kunci JSON wajib diisi.');
@@ -209,60 +183,76 @@ export function AdminFormulirView() {
       }
     }
 
-    setIsSubmitting(true);
-    try {
-      const payloadBase = {
-        label: formLabel.trim(),
-        tipeInput: formType,
-        opsi: formType === 'select' ? opsi : null,
-        wajib: formRequired,
-        urutan: Math.max(0, Number(formOrder) || 0),
-      };
+    const payload = {
+      jenisProposal: formScheme.toUpperCase(),
+      label: formLabel.trim(),
+      tipeInput: formType,
+      opsi: formType === 'select' ? { pilihan: opsi } : null,
+      wajib: formRequired,
+      urutan: Number(formOrder) || 0,
+    };
 
+    try {
       if (isEditMode && selectedFieldId) {
         const res = await fetch(`/api/admin/form-field/${selectedFieldId}`, {
           method: 'PUT',
           headers: { 'Content-Type': 'application/json' },
           credentials: 'include',
-          body: JSON.stringify(payloadBase),
+          body: JSON.stringify(payload),
         });
         const body = await res.json();
-        if (body?.status !== 'success' || !body.data?.field) {
-          showToast(body?.detail ?? `Gagal memperbarui field (status ${res.status}).`);
+        if (body?.status !== 'success') {
+          showToast(`Gagal memperbarui field: ${body?.detail ?? `Status ${res.status}`}`);
           return;
         }
-        const updated = mapField(body.data.field as BackendFormField);
         setFields((prev) =>
           prev.map((f) =>
-            f.id === selectedFieldId ? { ...updated, help_text: formHelp.trim() } : f
+            f.id === selectedFieldId
+              ? {
+                  ...f,
+                  jenis_proposal: formScheme,
+                  tipe_input: formType,
+                  label: formLabel.trim(),
+                  field_name: formKey.trim(),
+                  urutan: formOrder,
+                  help_text: formHelp.trim(),
+                  wajib: formRequired,
+                  opsi,
+                }
+              : f
           )
         );
-        showToast(`Field "${updated.label}" berhasil diperbarui.`);
+        showToast(`Field "${formLabel.trim()}" berhasil diperbarui di database.`);
       } else {
         const res = await fetch('/api/admin/form-field', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           credentials: 'include',
-          body: JSON.stringify({
-            jenisProposal: formScheme === 'pengabdian' ? 'PENGABDIAN' : 'PENELITIAN',
-            ...payloadBase,
-          }),
+          body: JSON.stringify(payload),
         });
         const body = await res.json();
-        if (body?.status !== 'success' || !body.data?.field) {
-          showToast(body?.detail ?? `Gagal menambah field (status ${res.status}).`);
+        if (body?.status !== 'success') {
+          showToast(`Gagal menambah field: ${body?.detail ?? `Status ${res.status}`}`);
           return;
         }
-        const created = mapField(body.data.field as BackendFormField);
-        setFields((prev) => [...prev, { ...created, help_text: formHelp.trim() }]);
-        showToast(`Field baru "${created.label}" berhasil ditambahkan.`);
+        const saved = body.data?.field;
+        const newField: FormFieldConfig = {
+          id: saved?.id ?? `ffc-${Date.now().toString().slice(-6)}`,
+          jenis_proposal: formScheme,
+          tipe_input: formType,
+          label: saved?.label ?? formLabel.trim(),
+          field_name: formKey.trim(),
+          urutan: saved?.urutan ?? formOrder,
+          help_text: formHelp.trim(),
+          wajib: saved?.wajib ?? formRequired,
+          opsi,
+        };
+        setFields((prev) => [...prev, newField]);
+        showToast(`Field baru "${formLabel.trim()}" berhasil disimpan ke database.`);
       }
-
       setIsModalOpen(false);
-    } catch (err) {
-      showToast(`Gagal menghubungi server: ${String(err).slice(0, 100)}`);
-    } finally {
-      setIsSubmitting(false);
+    } catch {
+      showToast('Tidak dapat terhubung ke server LPPM.');
     }
   };
 
@@ -274,31 +264,31 @@ export function AdminFormulirView() {
 
   // Confirm Delete
   const handleConfirmDelete = async () => {
-    if (!fieldToDelete || isSubmitting) return;
-    setIsSubmitting(true);
-    try {
-      const res = await fetch(`/api/admin/form-field/${fieldToDelete.id}`, {
-        method: 'DELETE',
-        credentials: 'include',
-      });
-      const body = await res.json();
-      if (body?.status !== 'success') {
-        showToast(body?.detail ?? `Gagal menghapus field (status ${res.status}).`);
-        return;
+    if (fieldToDelete) {
+      try {
+        const res = await fetch(`/api/admin/form-field/${fieldToDelete.id}`, {
+          method: 'DELETE',
+          credentials: 'include',
+        });
+        const body = await res.json();
+        if (body?.status !== 'success') {
+          showToast(`Gagal menghapus field: ${body?.detail ?? `Status ${res.status}`}`);
+          setIsDeleteModalOpen(false);
+          setFieldToDelete(null);
+          return;
+        }
+        setFields((prev) => prev.filter((f) => f.id !== fieldToDelete.id));
+        showToast(`Field "${fieldToDelete.label}" berhasil dihapus dari database.`);
+      } catch {
+        showToast('Tidak dapat terhubung ke server LPPM.');
       }
-      setFields((prev) => prev.filter((f) => f.id !== fieldToDelete.id));
-      showToast(`Field "${fieldToDelete.label}" berhasil dihapus.`);
-      setIsDeleteModalOpen(false);
-      setFieldToDelete(null);
-    } catch (err) {
-      showToast(`Gagal menghubungi server: ${String(err).slice(0, 100)}`);
-    } finally {
-      setIsSubmitting(false);
     }
+    setIsDeleteModalOpen(false);
+    setFieldToDelete(null);
   };
 
   // Re-order Field (Up or Down)
-  const handleMoveOrder = async (id: string, delta: number) => {
+  const handleMoveOrder = (id: string, delta: number) => {
     const targetField = fields.find((f) => f.id === id);
     if (!targetField) return;
 
@@ -320,25 +310,6 @@ export function AdminFormulirView() {
           return f;
         })
       );
-
-      try {
-        await Promise.all([
-          fetch(`/api/admin/form-field/${targetField.id}`, {
-            method: 'PUT',
-            headers: { 'Content-Type': 'application/json' },
-            credentials: 'include',
-            body: JSON.stringify({ urutan: neighbor.urutan }),
-          }),
-          fetch(`/api/admin/form-field/${neighbor.id}`, {
-            method: 'PUT',
-            headers: { 'Content-Type': 'application/json' },
-            credentials: 'include',
-            body: JSON.stringify({ urutan: tempOrder }),
-          }),
-        ]);
-      } catch {
-        // Optimistic order update stays on screen if sync fails
-      }
     }
   };
 
@@ -1020,16 +991,14 @@ export function AdminFormulirView() {
               <div className="px-6 py-3.5 bg-[#F8FAFC] border-t border-[#C9D3DF] flex items-center justify-end gap-2.5">
                 <button
                   type="button"
-                  disabled={isSubmitting}
                   onClick={() => setIsModalOpen(false)}
-                  className="px-4 py-2 text-xs font-semibold text-[#52647A] hover:bg-slate-200/60 rounded-md transition-colors disabled:opacity-60"
+                  className="px-4 py-2 text-xs font-semibold text-[#52647A] hover:bg-slate-200/60 rounded-md transition-colors"
                 >
                   Batal
                 </button>
                 <button
                   type="submit"
-                  disabled={isSubmitting}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-[#043975] hover:bg-[#032B59] rounded-md shadow-xs transition-colors disabled:opacity-60"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-[#043975] hover:bg-[#032B59] rounded-md shadow-xs transition-colors"
                 >
                   <svg
                     className="w-4 h-4"
@@ -1040,7 +1009,7 @@ export function AdminFormulirView() {
                   >
                     <polyline points="20 6 9 17 4 12" />
                   </svg>
-                  <span>{isSubmitting ? 'Menyimpan...' : 'Simpan Konfigurasi'}</span>
+                  <span>Simpan Konfigurasi</span>
                 </button>
               </div>
             </form>
@@ -1069,19 +1038,17 @@ export function AdminFormulirView() {
             <div className="flex items-center justify-end gap-2 pt-2">
               <button
                 type="button"
-                disabled={isSubmitting}
                 onClick={() => setIsDeleteModalOpen(false)}
-                className="px-3.5 py-2 text-xs font-semibold text-[#52647A] hover:bg-slate-100 rounded-md transition-colors disabled:opacity-60"
+                className="px-3.5 py-2 text-xs font-semibold text-[#52647A] hover:bg-slate-100 rounded-md transition-colors"
               >
                 Batal
               </button>
               <button
                 type="button"
-                disabled={isSubmitting}
                 onClick={handleConfirmDelete}
-                className="px-3.5 py-2 text-xs font-semibold text-white bg-red-600 hover:bg-red-700 rounded-md transition-colors shadow-xs disabled:opacity-60"
+                className="px-3.5 py-2 text-xs font-semibold text-white bg-red-600 hover:bg-red-700 rounded-md transition-colors shadow-xs"
               >
-                {isSubmitting ? 'Menghapus...' : 'Ya, Hapus Field'}
+                Ya, Hapus Field
               </button>
             </div>
           </div>

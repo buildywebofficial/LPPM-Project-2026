@@ -44,7 +44,7 @@ export const ROLE_NAVIGATION: Record<RoleKey, NavGroup[]> = {
       label: "Menu Utama",
       items: [
         { title: "Dashboard", href: "/reviewer", iconName: "dashboard", exact: true },
-        { title: "Tugas Review", href: "/reviewer/tugas", iconName: "file-text" },
+        { title: "Tugas Review", href: "/reviewer/tugas", iconName: "file-text", badge: 3 },
         { title: "Riwayat Penilaian", href: "/reviewer/riwayat", iconName: "clock" },
         { title: "Profil Saya", href: "/reviewer/profil", iconName: "user" },
       ],
@@ -66,8 +66,8 @@ export const ROLE_NAVIGATION: Record<RoleKey, NavGroup[]> = {
       label: "Menu Operasional",
       items: [
         { title: "Dashboard", href: "/admin", iconName: "dashboard", exact: true },
-        { title: "Verifikasi Berkas", href: "/admin/verifikasi", iconName: "check-square" },
-        { title: "Penugasan Reviewer", href: "/admin/penugasan", iconName: "users" },
+        { title: "Verifikasi Berkas", href: "/admin/verifikasi", iconName: "check-square", badge: 4 },
+        { title: "Penugasan Reviewer", href: "/admin/penugasan", iconName: "users", badge: 3 },
         { title: "Monitoring Review", href: "/admin/monitoring", iconName: "clock" },
       ],
     },

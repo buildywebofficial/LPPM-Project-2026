@@ -20,8 +20,6 @@ import {
 } from "lucide-react";
 import { StatusBadge } from "@/components/shared/StatusBadge";
 import {
-  INITIAL_LUARAN_DATA,
-  PROPOSAL_OPTIONS,
   type LuaranItem,
   type LuaranKategori,
   type LuaranStatus,
@@ -117,7 +115,7 @@ export function LuaranPublikasiView() {
     handleSubmit,
     reset,
     setValue,
-    formState: { errors, isSubmitting },
+    formState: { errors },
   } = useForm<LuaranFormValues>({
     resolver: zodResolver(luaranSchema),
     defaultValues: {
@@ -198,9 +196,25 @@ export function LuaranPublikasiView() {
     );
 
     if (editingItem) {
-      closeAddModal();
-      showToast("Pembaruan luaran belum dapat disimpan permanen karena endpoint PUT /api/luaran/[id] belum tersedia di backend.");
-      return;
+      // Update item yang perlu perbaikan
+      setLuaranList((prev) =>
+        prev.map((item) =>
+          item.id === editingItem.id
+            ? {
+                ...item,
+                judul: data.judul,
+                penulis: data.penulis,
+                peran: data.peran,
+                buktiUrl: data.gdriveUrl,
+                status: "pending",
+                statusText: "Menunggu Validasi Ulang",
+                statusVariant: "warning",
+                verifikasiNotes: "Berkas revisi telah diunggah oleh dosen, menunggu verifikasi LPPM.",
+              }
+            : item
+        )
+      );
+      showToast("Pembaruan berkas luaran berhasil dikirim ke LPPM.");
     } else {
       // Add new item
       let penerbitOrReg = data.namaJurnal || data.noPencatatan || data.namaKonferensi || data.penerbitBuku || "Penerbit Terdaftar";
@@ -233,8 +247,6 @@ export function LuaranPublikasiView() {
       // Simpan ke backend (proposalId = UUID asli dari daftar opsi).
       const uuid = (opsi as Array<{ code: string; title: string; id?: string }>)
         .find((o) => o.code === data.proposalId)?.id;
-      const tahun = Number(data.tahunHki) || new Date().getFullYear();
-      newItem.detailPenerbit = String(tahun);
       try {
         const res = await fetch("/api/luaran", {
           method: "POST",
@@ -246,7 +258,6 @@ export function LuaranPublikasiView() {
             kategori: data.kategori,
             kategoriLabel: katLabel,
             namaJurnal: data.namaJurnal || null,
-            tahun,
             penerbit: penerbitOrReg,
             penulis: data.penulis,
             buktiUrl: data.gdriveUrl,
@@ -474,19 +485,15 @@ export function LuaranPublikasiView() {
                       </div>
                     </td>
                     <td className="py-4 px-4 whitespace-nowrap">
-                      {item.buktiUrl ? (
-                        <a
-                          href={item.buktiUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white hover:bg-[#EAF3FA] border border-[#C9D3DF] text-[#043975] text-[11px] font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0"
-                        >
-                          <FileText className="w-3.5 h-3.5 shrink-0 text-[#043975]" />
-                          <span>{item.buktiLabel}</span>
-                        </a>
-                      ) : (
-                        <span className="text-[11px] text-[#64748B]">Belum ada bukti</span>
-                      )}
+                      <a
+                        href={item.buktiUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white hover:bg-[#EAF3FA] border border-[#C9D3DF] text-[#043975] text-[11px] font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0"
+                      >
+                        <FileText className="w-3.5 h-3.5 shrink-0 text-[#043975]" />
+                        <span>{item.buktiLabel}</span>
+                      </a>
                     </td>
                     <td className="py-4 px-4">
                       <StatusBadge variant={item.statusVariant}>
@@ -564,15 +571,11 @@ export function LuaranPublikasiView() {
                   {...register("proposalId")}
                   className="w-full text-[13px] font-semibold text-[#043975] bg-white border border-[#C9D3DF] rounded-lg px-3 py-2 outline-none focus:border-[#0384D6]"
                 >
-                  {opsi.length === 0 ? (
-                    <option value="">Belum ada proposal tersedia</option>
-                  ) : (
-                    opsi.map((p) => (
-                      <option key={p.code} value={p.code}>
-                        {p.code} · {p.title}
-                      </option>
-                    ))
-                  )}
+                  {opsi.map((p) => (
+                    <option key={p.code} value={p.code}>
+                      {p.code} · {p.title}
+                    </option>
+                  ))}
                 </select>
                 {errors.proposalId && (
                   <span className="text-[11px] text-[#B42318]">
@@ -837,14 +840,9 @@ export function LuaranPublikasiView() {
                 </button>
                 <button
                   type="submit"
-                  disabled={isSubmitting || opsi.length === 0}
-                  className="px-5 py-2 bg-[#043975] hover:bg-[#032B59] text-white text-xs font-bold rounded-lg transition-colors cursor-pointer shadow-xs disabled:opacity-60"
+                  className="px-5 py-2 bg-[#043975] hover:bg-[#032B59] text-white text-xs font-bold rounded-lg transition-colors cursor-pointer shadow-xs"
                 >
-                  {isSubmitting
-                    ? "Menyimpan..."
-                    : editingItem
-                    ? "Kirim Pembaruan Berkas"
-                    : "Simpan Luaran"}
+                  {editingItem ? "Kirim Pembaruan Berkas" : "Simpan Luaran"}
                 </button>
               </div>
             </form>

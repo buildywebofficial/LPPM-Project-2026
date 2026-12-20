@@ -32,6 +32,7 @@ const ROLE_RULES = [
   // Konfigurasi field formulir = metadata yang dibutuhkan pengusul saat
   // mengirim proposal (wajib diisi per jenis). Bukan data pribadi.
   { prefix: '/api/admin/form-field', roles: ['ADMIN', 'DOSEN', 'KAPRODI', 'PRODI', 'KETUA_STIKOM', 'KETUA_LPPM', 'REVIEWER'] },
+  { prefix: '/api/admin/rekap',      roles: ['ADMIN', 'KETUA_STIKOM', 'KETUA_LPPM'] },
   { prefix: '/api/admin',      roles: ['ADMIN'] },
   { prefix: '/api/ketua',      roles: ['KETUA_STIKOM', 'KETUA_LPPM'] },
   { prefix: '/api/kaprodi',    roles: ['KAPRODI'] },

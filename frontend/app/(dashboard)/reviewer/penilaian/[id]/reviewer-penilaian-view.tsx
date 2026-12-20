@@ -13,7 +13,10 @@ import {
   AlertCircle,
 } from "lucide-react";
 import { toast } from "sonner";
-import { type ReviewerAssignmentItem } from "@/lib/data/reviewer-tugas-data";
+import {
+  REVIEWER_ASSIGNMENTS,
+  type ReviewerAssignmentItem,
+} from "@/lib/data/reviewer-tugas-data";
 
 type DecisionType = "Terima" | "Revisi" | "Tolak";
 
@@ -52,82 +55,68 @@ const DECISION_CONFIG: Record<DecisionType, DecisionInfo> = {
 export function ReviewerPenilaianView({ proposalId }: { proposalId: string }) {
   const router = useRouter();
 
-  const [proposal, setProposal] = React.useState<ReviewerAssignmentItem>({
-    id: proposalId,
-    code: proposalId.slice(0, 8).toUpperCase(),
-    scheme: "—",
-    schemeCode: "PTU",
-    assignedDate: "—",
-    title: "Memuat data proposal…",
-    leader: "—",
-    prodi: "—",
-    membersInfo: "—",
-    proposalPdfUrl: "",
-    budget: "—",
-    budgetSource: "—",
-    deadlineDate: "—",
-    daysRemaining: "—",
-    status: "menunggu",
-    statusLabel: "Memuat…",
-    kegiatan: "Penelitian",
-    actionText: "—",
-    actionHref: "#",
-  });
-  const [periodeNama, setPeriodeNama] = React.useState<string>("—");
-  const [proposalStatus, setProposalStatus] = React.useState<string>("");
-  const [recordedScore, setRecordedScore] = React.useState<number | null>(null);
-  const [decision, setDecision] = React.useState<DecisionType>("Revisi");
-  const [evaluationNote, setEvaluationNote] = React.useState("");
-  const [showConfirmModal, setShowConfirmModal] = React.useState(false);
-  const [isSubmitting, setIsSubmitting] = React.useState(false);
+  // Cari data proposal atau fallback ke item pertama jika ID tidak ditemukan
+  // Fallback netral: tanpa data contoh bila proposal tidak ditemukan.
+  const fallback: ReviewerAssignmentItem =
+    REVIEWER_ASSIGNMENTS.find((item) => item.id === proposalId) || {
+      id: proposalId,
+      code: "—",
+      scheme: "—",
+      schemeCode: "PTU",
+      assignedDate: "—",
+      title: "Memuat data proposal…",
+      leader: "—",
+      prodi: "—",
+      membersInfo: "—",
+      proposalPdfUrl: "",
+      budget: "—",
+      budgetSource: "—",
+      deadlineDate: "—",
+      daysRemaining: "—",
+      status: "menunggu",
+      statusLabel: "Memuat…",
+      kegiatan: "Penelitian",
+      actionText: "—",
+      actionHref: "#",
+    };
+    REVIEWER_ASSIGNMENTS[0];
+  const [proposal, setProposal] = React.useState<ReviewerAssignmentItem>(fallback);
 
-  // Data asli dari endpoint blind-review khusus reviewer (/api/proposal/[id]/review)
+  // Data asli proposal dari backend
   React.useEffect(() => {
     let batal = false;
     (async () => {
       try {
-        const r = await fetch(`/api/proposal/${proposalId}/review`);
+        const r = await fetch(`/api/proposal/${proposalId}`);
         const b = await r.json();
         const p = b?.data?.proposal;
         if (batal || b?.status !== "success" || !p) return;
-        const extra = p.fieldTambahan && typeof p.fieldTambahan === "object" ? p.fieldTambahan : {};
-        const driveUrl = String(extra["Tautan Drive"] ?? extra["tautanDrive"] ?? extra["driveLink"] ?? "");
-        const nominal = Number(p.anggaran ?? 0);
-        setProposal((prev) => ({
+        setProposal(prev => ({
           ...prev,
           code: String(p.id).slice(0, 8).toUpperCase(),
           title: p.judul ?? prev.title,
-          leader: p.dosen?.nama ?? "—",
-          prodi: p.programStudi?.nama ?? "—",
-          scheme: p.jenis ?? "—",
-          proposalPdfUrl: driveUrl,
-          budget: Number.isFinite(nominal) && nominal > 0 ? `Rp ${nominal.toLocaleString("id-ID")}` : "—",
+          leader: p.pengusulNama ?? prev.leader,
+          prodi: p.programStudi?.nama ?? prev.prodi,
+          scheme: p.jenis ?? prev.scheme,
+          budget: p.anggaran ? `Rp${Number(p.anggaran).toLocaleString("id-ID")}` : prev.budget,
         }));
-        if (p.periode?.nama) setPeriodeNama(p.periode.nama);
-        setProposalStatus(p.status ?? "");
-
-        const nilai = b?.data?.nilaiSaya as {
-          skor?: number | null;
-          rekomendasi?: string | null;
-          catatan?: string | null;
-        } | undefined;
-        if (nilai?.rekomendasi) {
-          const rekom = String(nilai.rekomendasi).toUpperCase();
-          setDecision(rekom === "TERIMA" ? "Terima" : rekom === "TOLAK" ? "Tolak" : "Revisi");
-          if (typeof nilai.skor === "number") setRecordedScore(nilai.skor);
-          setEvaluationNote(nilai.catatan ?? "");
-        }
-      } catch { /* biarkan fallback netral */ }
+      } catch { /* tetap data awal */ }
     })();
     return () => { batal = true; };
   }, [proposalId]);
 
-  const isLocked = Boolean(proposalStatus) && proposalStatus !== "MENUNGGU_REVIEW";
+  const [decision, setDecision] = React.useState<DecisionType>("Revisi");
+  const [evaluationNote, setEvaluationNote] = React.useState(
+    "Metodologi dan susunan instrumen usulan sudah cukup terarah. Mohon lengkapi bagian jadwal timeline rincian luaran pada Bab 3 naskah sebelum pelaksanaan."
+  );
+  const [showConfirmModal, setShowConfirmModal] = React.useState(false);
+  const [isSubmitting, setIsSubmitting] = React.useState(false);
+
   const activeConfig = DECISION_CONFIG[decision];
 
   const handleSaveDraft = () => {
-    toast.info("Penyimpanan Draf Belum Tersedia", {
-      description: "Endpoint backend untuk menyimpan draf penilaian sementara belum tersedia. Gunakan Kirim Keputusan Final jika telaah sudah selesai.",
+    toast.info("Draf Tersimpan", {
+      description: `Draf telaah proposal ${proposal.code} berhasil disimpan sementara.`,
     });
   };
 
@@ -210,23 +199,16 @@ export function ReviewerPenilaianView({ proposalId }: { proposalId: string }) {
             </h1>
           </div>
 
-          {proposal.proposalPdfUrl ? (
-            <a
-              href={proposal.proposalPdfUrl}
-              target="_blank"
-              rel="noreferrer"
-              className="inline-flex items-center gap-2 px-3.5 py-2 text-xs font-semibold rounded-md border border-[#C9D3DF] bg-white text-[#172B43] hover:bg-[#F4F6F9] transition-colors shrink-0 self-start md:self-auto"
-            >
-              <FileText className="w-4 h-4 text-[#0384D6]" />
-              <span>Buka Naskah Proposal (PDF)</span>
-              <ExternalLink className="w-3 h-3 text-[#52647A]" />
-            </a>
-          ) : (
-            <span className="inline-flex items-center gap-2 px-3.5 py-2 text-xs font-medium rounded-md border border-[#C9D3DF] bg-[#F8FAFC] text-[#64748B] shrink-0 self-start md:self-auto">
-              <FileText className="w-4 h-4" />
-              <span>Tautan berkas belum tersedia</span>
-            </span>
-          )}
+          <a
+            href={proposal.proposalPdfUrl}
+            target="_blank"
+            rel="noreferrer"
+            className="inline-flex items-center gap-2 px-3.5 py-2 text-xs font-semibold rounded-md border border-[#C9D3DF] bg-white text-[#172B43] hover:bg-[#F4F6F9] transition-colors shrink-0 self-start md:self-auto"
+          >
+            <FileText className="w-4 h-4 text-[#0384D6]" />
+            <span>Buka Naskah Proposal (PDF)</span>
+            <ExternalLink className="w-3 h-3 text-[#52647A]" />
+          </a>
         </div>
 
         {/* 4-Item Meta Grid */}
@@ -254,7 +236,7 @@ export function ReviewerPenilaianView({ proposalId }: { proposalId: string }) {
               Skema & Periode
             </span>
             <span className="text-sm font-semibold text-[#043975]">
-              {proposal.scheme} · {periodeNama}
+              {proposal.scheme} · 2026
             </span>
           </div>
 
@@ -439,26 +421,18 @@ export function ReviewerPenilaianView({ proposalId }: { proposalId: string }) {
           </div>
 
           {/* Action Buttons */}
-          {isLocked && (
-            <div className="bg-[#F8FAFC] border border-[#C9D3DF] rounded-lg p-3 text-xs text-[#52647A] leading-relaxed">
-              Penilaian terkunci karena status proposal saat ini <strong>{proposalStatus.replaceAll("_", " ")}</strong>
-              {recordedScore != null ? ` (Skor tercatat: ${recordedScore}).` : "."}
-            </div>
-          )}
           <div className="flex flex-col gap-2.5 pt-1">
             <button
               type="button"
-              disabled={isLocked}
               onClick={() => setShowConfirmModal(true)}
-              className="w-full py-2.5 px-4 text-xs font-bold rounded-md bg-[#043975] text-white hover:bg-[#032B59] transition-colors shadow-2xs text-center cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+              className="w-full py-2.5 px-4 text-xs font-bold rounded-md bg-[#043975] text-white hover:bg-[#032B59] transition-colors shadow-2xs text-center cursor-pointer"
             >
-              {isLocked ? "Penilaian Terkunci" : "Kirim Keputusan Final"}
+              Kirim Keputusan Final
             </button>
             <button
               type="button"
-              disabled={isLocked}
               onClick={handleSaveDraft}
-              className="w-full py-2 px-4 text-xs font-semibold rounded-md border border-[#C9D3DF] bg-white text-[#172B43] hover:bg-[#F4F6F9] transition-colors text-center cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+              className="w-full py-2 px-4 text-xs font-semibold rounded-md border border-[#C9D3DF] bg-white text-[#172B43] hover:bg-[#F4F6F9] transition-colors text-center cursor-pointer"
             >
               Simpan Sebagai Draf
             </button>

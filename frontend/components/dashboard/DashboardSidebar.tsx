@@ -47,48 +47,12 @@ export function DashboardSidebar({
   const pathname = usePathname();
   const router = useRouter();
   const [showLogoutModal, setShowLogoutModal] = React.useState(false);
-  const [liveBadges, setLiveBadges] = React.useState<Record<string, number>>({});
-
-  React.useEffect(() => {
-    if (currentRole !== "ADMIN" && currentRole !== "REVIEWER") return;
-    let cancelled = false;
-    (async () => {
-      try {
-        // shortcut: caps sidebar badge counts at first 100 proposals, upgrade to count endpoint if total exceeds 100
-        const res = await fetch("/api/proposal?per=100");
-        const body = await res.json();
-        if (cancelled || body?.status !== "success" || !Array.isArray(body.data?.proposals)) return;
-        const proposals = body.data.proposals as Array<{ status?: string }>;
-        if (currentRole === "ADMIN") {
-          setLiveBadges({
-            "/admin/verifikasi": proposals.filter((p) => p.status === "MENUNGGU_VERIFIKASI_ADMIN").length,
-            "/admin/penugasan": proposals.filter((p) => p.status === "MENUNGGU_REVIEW").length,
-          });
-        } else {
-          setLiveBadges({
-            "/reviewer/tugas": proposals.filter((p) => p.status === "MENUNGGU_REVIEW").length,
-          });
-        }
-      } catch {
-        if (!cancelled) setLiveBadges({});
-      }
-    })();
-    return () => { cancelled = true; };
-  }, [currentRole]);
 
   const navGroups = ROLE_NAVIGATION[currentRole] || ROLE_NAVIGATION.DOSEN;
   const roleConfig = ROLE_CONFIGS[currentRole] || ROLE_CONFIGS.DOSEN;
 
-  const handleLogout = async () => {
+  const handleLogout = () => {
     setShowLogoutModal(false);
-    try {
-      await fetch("/api/auth/logout", {
-        method: "POST",
-        credentials: "include",
-      });
-    } catch {
-      // Tetap lanjut bersihkan sesi lokal walau panggilan logout gagal
-    }
     clearSession();
     toast.info("Sesi Telah Diakhiri", {
       description: "Anda telah keluar dari sistem LPPM STIKOM Banyuwangi.",
@@ -211,9 +175,6 @@ export function DashboardSidebar({
                   ? pathname === item.href
                   : pathname === item.href || pathname.startsWith(item.href + "/");
 
-                const roleHasLiveBadges = currentRole === "ADMIN" || currentRole === "REVIEWER";
-                const badge = (roleHasLiveBadges ? liveBadges[item.href] : undefined) ?? item.badge;
-
                 return (
                   <Link
                     key={item.href}
@@ -230,7 +191,7 @@ export function DashboardSidebar({
                       <span className="truncate">{item.title}</span>
                     </div>
 
-                    {typeof badge === "number" && badge > 0 && (
+                    {typeof item.badge === "number" && (
                       <span
                         className={cn(
                           "px-2 py-0.5 rounded-full text-[10px] font-bold leading-none shrink-0",
@@ -239,7 +200,7 @@ export function DashboardSidebar({
                             : "bg-[#FFBF1B] text-[#043975]"
                         )}
                       >
-                        {badge}
+                        {item.badge}
                       </span>
                     )}
                   </Link>

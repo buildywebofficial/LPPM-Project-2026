@@ -3,22 +3,14 @@
 import * as React from "react";
 import { Search, RotateCcw, FilterX, FileText, X } from "lucide-react";
 import {
-  REVIEWER_HISTORY_ITEMS,
   type ReviewerHistoryItem,
 } from "@/lib/data/reviewer-riwayat-data";
 
 const PETA_KEPUTUSAN: Record<string, ReviewerHistoryItem["decision"]> = {
   LOLOS: "diterima",
   SELESAI: "diterima",
-  MENUNGGU_SK_ST: "diterima",
-  PERLU_KEPUTUSAN: "revisi",
   PERLU_REVISI: "revisi",
-  MENUNGGU_REVIEW: "revisi",
   DITOLAK: "ditolak",
-};
-const LABEL_KHUSUS: Record<string, string> = {
-  PERLU_KEPUTUSAN: "Menunggu Keputusan",
-  MENUNGGU_REVIEW: "Dalam Penilaian",
 };
 const LABEL_KEPUTUSAN: Record<ReviewerHistoryItem["decision"], string> = {
   diterima: "Diterima",
@@ -60,10 +52,10 @@ export function ReviewerRiwayatView() {
             scheme: p.jenis ?? "—",
             schemeCode,
             title: p.judul ?? "",
-            author: p.dosen?.nama ?? "—",
+            author: p.pengusulNama ?? "—",
             prodi: p.programStudi?.nama ?? "—",
             decision,
-            decisionLabel: LABEL_KHUSUS[p.status] ?? LABEL_KEPUTUSAN[decision],
+            decisionLabel: LABEL_KEPUTUSAN[decision],
             budget: ang,
             date: tglPendek(p.createdAt),
             strengths: "",
@@ -81,37 +73,6 @@ export function ReviewerRiwayatView() {
   const [decisionFilter, setDecisionFilter] = React.useState("all");
   const [selectedItem, setSelectedItem] =
     React.useState<ReviewerHistoryItem | null>(null);
-  const [catatanDetail, setCatatanDetail] = React.useState<{
-    loading: boolean;
-    rekomendasi?: string | null;
-    skor?: number | null;
-    catatan?: string | null;
-  }>({ loading: false });
-
-  const bukaDetailCatatan = async (item: ReviewerHistoryItem) => {
-    setSelectedItem(item);
-    setCatatanDetail({ loading: true });
-    try {
-      const r = await fetch(`/api/proposal/${item.id}/review`);
-      const b = await r.json();
-      const nilai = b?.data?.nilaiSaya;
-      setCatatanDetail({
-        loading: false,
-        rekomendasi: nilai?.rekomendasi ?? null,
-        skor: typeof nilai?.skor === "number" ? nilai.skor : null,
-        catatan: nilai?.catatan ?? null,
-      });
-    } catch {
-      setCatatanDetail({ loading: false });
-    }
-  };
-
-  const yearOptions = React.useMemo(() => {
-    const years = Array.from(
-      new Set(items.map((item) => item.year).filter((y) => /^\d{4}$/.test(y)))
-    ).sort((a, b) => Number(b) - Number(a));
-    return years.length ? years : ["2026"];
-  }, [items]);
 
   const filteredItems = React.useMemo(() => {
     return items.filter((item) => {
@@ -209,11 +170,9 @@ export function ReviewerRiwayatView() {
               className="w-full text-sm px-3 py-2 border border-[#C9D3DF] rounded-lg bg-white text-[#172B43] outline-none focus:border-[#0384D6] transition-colors"
             >
               <option value="all">Semua Tahun</option>
-              {yearOptions.map((y) => (
-                <option key={y} value={y}>
-                  Tahun {y}
-                </option>
-              ))}
+              <option value="2026">Tahun 2026</option>
+              <option value="2025">Tahun 2025</option>
+              <option value="2024">Tahun 2024</option>
             </select>
           </div>
 
@@ -373,7 +332,7 @@ export function ReviewerRiwayatView() {
                     <td className="px-5 py-4.5 align-middle text-center">
                       <button
                         type="button"
-                        onClick={() => bukaDetailCatatan(item)}
+                        onClick={() => setSelectedItem(item)}
                         className="px-3 py-1.5 text-xs font-semibold rounded-md border border-[#C9D3DF] bg-white text-[#172B43] hover:bg-[#F4F6F9] transition-colors cursor-pointer"
                       >
                         Lihat Catatan
@@ -462,29 +421,23 @@ export function ReviewerRiwayatView() {
               </div>
             </div>
 
-            {/* Rekomendasi & Skor Pribadi Reviewer (Blind) */}
+            {/* Kekuatan Usulan */}
             <div>
               <span className="text-[11px] font-bold text-[#043975] uppercase tracking-[0.5px] block mb-1">
-                Rekomendasi &amp; Skor Anda:
+                Kekuatan Usulan:
               </span>
               <div className="bg-[#F8FAFD] border border-[#E4E9F0] rounded-lg p-3 text-xs text-[#172B43] leading-relaxed">
-                {catatanDetail.loading
-                  ? "Memuat penilaian Anda..."
-                  : catatanDetail.rekomendasi
-                  ? `${catatanDetail.rekomendasi}${catatanDetail.skor != null ? ` (Skor: ${catatanDetail.skor})` : ""}`
-                  : "Belum ada skor/rekomendasi tercatat dari Anda."}
+                {selectedItem.strengths}
               </div>
             </div>
 
-            {/* Catatan Evaluasi Reviewer */}
+            {/* Catatan Perbaikan Pengusul */}
             <div>
               <span className="text-[11px] font-bold text-[#043975] uppercase tracking-[0.5px] block mb-1">
-                Catatan Evaluasi Anda:
+                Catatan Perbaikan Pengusul:
               </span>
               <div className="bg-[#F8FAFD] border border-[#E4E9F0] rounded-lg p-3 text-xs text-[#172B43] leading-relaxed">
-                {catatanDetail.loading
-                  ? "Memuat catatan..."
-                  : catatanDetail.catatan?.trim() || "(Tidak ada catatan tertulis)"}
+                {selectedItem.notes}
               </div>
             </div>
 

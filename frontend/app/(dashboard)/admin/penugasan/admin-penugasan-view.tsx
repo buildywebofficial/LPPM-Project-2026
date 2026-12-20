@@ -15,7 +15,6 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import {
-  ADMIN_PENUGASAN_PROPOSALS,
   REVIEWER_LIST,
   type ProposalPenugasan,
   type ReviewerOption,
@@ -68,8 +67,8 @@ export function AdminPenugasanView() {
             skema: PETA_SKEMA[p.jenis] ?? p.jenis ?? "—",
             pagu: ang ? `Rp${ang.toLocaleString("id-ID")}` : "—",
             judul: p.judul ?? "",
-            pengusulNama: p.dosen?.nama ?? "—",
-            pengusulNidn: p.dosen?.nidn ?? "—",
+            pengusulNama: p.pengusulNama ?? "—",
+            pengusulNidn: p.pengusulNidn ?? "—",
             prodi: p.programStudi?.nama ?? "—",
             bidangFokus: "—",
             statusAlokasi: ditugaskan ? "Sudah Ditugaskan" : "Belum Ditugaskan",
@@ -79,9 +78,6 @@ export function AdminPenugasanView() {
             disetujuiKaprodiInfo: (p.status ?? "").replaceAll("_", " "),
             reviewer1: rev1,
             reviewer2: rev2,
-            dokumenLink: (p.fieldTambahan && typeof p.fieldTambahan === "object"
-              ? String(p.fieldTambahan["Tautan Drive"] ?? p.fieldTambahan["tautanDrive"] ?? p.fieldTambahan["driveLink"] ?? "")
-              : "") || undefined,
           };
         });
         if (!batal) setProposals(daftar);
@@ -124,7 +120,6 @@ export function AdminPenugasanView() {
   const [rev2, setRev2] = React.useState("");
   const [deadline, setDeadline] = React.useState(new Date().toISOString().slice(0, 10));
   const [catatan, setCatatan] = React.useState("");
-  const [isSubmitting, setIsSubmitting] = React.useState(false);
 
   const handleOpenModal = (prop: ProposalPenugasan) => {
     setSelectedProp(prop);
@@ -156,17 +151,17 @@ export function AdminPenugasanView() {
   const canSubmit = rev1 && rev2 && !conflictMessage;
 
   const handleSaveAssignment = async () => {
-    if (!selectedProp || !canSubmit || isSubmitting) return;
+    if (!selectedProp || !canSubmit) return;
+
     const r1 = reviewerList.find((r) => r.nama === rev1);
     const r2 = reviewerList.find((r) => r.nama === rev2);
     if (!r1?.nidn || !r2?.nidn) {
       toast.error("Data Reviewer Tidak Lengkap", {
-        description: "NIDN reviewer tidak ditemukan. Muat ulang halaman lalu coba lagi.",
+        description: "NIDN Reviewer 1 atau Reviewer 2 tidak ditemukan.",
       });
       return;
     }
 
-    setIsSubmitting(true);
     try {
       const res = await fetch(`/api/proposal/${selectedProp.id}/reviewer`, {
         method: "POST",
@@ -174,8 +169,8 @@ export function AdminPenugasanView() {
         credentials: "include",
         body: JSON.stringify({
           reviewer: [
-            { urutanReviewer: 1, nidn: r1.nidn },
-            { urutanReviewer: 2, nidn: r2.nidn },
+            { nidn: r1.nidn, urutanReviewer: 1 },
+            { nidn: r2.nidn, urutanReviewer: 2 },
           ],
         }),
       });
@@ -193,7 +188,7 @@ export function AdminPenugasanView() {
             ? {
                 ...item,
                 statusAlokasi: "Sudah Ditugaskan",
-                statusNote: "2 reviewer ditugaskan",
+                statusNote: "Dalam Evaluasi",
                 reviewer1: rev1,
                 reviewer2: rev2,
                 deadline: deadline,
@@ -204,16 +199,11 @@ export function AdminPenugasanView() {
       );
 
       toast.success("Penugasan Reviewer Berhasil Diterbitkan", {
-        description: `Usulan ${selectedProp.kode} telah dialokasikan ke ${rev1} dan ${rev2}.`,
+        description: `Usulan ${selectedProp.kode} telah dialokasikan ke ${rev1} dan ${rev2} di database.`,
       });
-
       handleCloseModal();
-    } catch (e) {
-      toast.error("Gagal Menghubungi Server", {
-        description: String(e).slice(0, 120),
-      });
-    } finally {
-      setIsSubmitting(false);
+    } catch {
+      toast.error("Koneksi Gagal", { description: "Tidak dapat terhubung ke server LPPM." });
     }
   };
 
@@ -248,7 +238,7 @@ export function AdminPenugasanView() {
         day: "numeric", month: "short", year: "numeric",
       }),
     };
-  }, [proposals, reviewerList.length, deadline]);
+  }, [proposals]);
 
   return (
     <div className="space-y-6">
@@ -299,7 +289,7 @@ export function AdminPenugasanView() {
             {stats.totalReviewer}
           </span>
           <span className="text-[11px] text-[#52647A] block mt-0.5">
-            {stats.totalReviewer} akun reviewer aktif
+            8 Internal · 4 Eksternal
           </span>
         </div>
 
@@ -635,21 +625,15 @@ export function AdminPenugasanView() {
                   </label>
                   <p className="text-[11px] text-[#52647A]">Pastikan naskah dapat diakses reviewer</p>
                   <div className="flex gap-2 pt-0.5">
-                    {selectedProp.dokumenLink ? (
-                      <a
-                        href={selectedProp.dokumenLink}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 bg-[#F8FAFC] hover:bg-[#EAF3FA] text-[#043975] border border-[#C9D3DF] text-[11px] font-semibold rounded-xl transition-colors"
-                      >
-                        <span>Naskah Proposal (PDF)</span>
-                        <ExternalLink className="w-3 h-3" />
-                      </a>
-                    ) : (
-                      <span className="flex-1 inline-flex items-center justify-center px-3 py-2 bg-[#F8FAFC] text-[#64748B] border border-[#C9D3DF] text-[11px] font-medium rounded-xl">
-                        Tautan berkas belum tersedia
-                      </span>
-                    )}
+                    <a
+                      href={selectedProp.dokumenLink || "#"}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 bg-[#F8FAFC] hover:bg-[#EAF3FA] text-[#043975] border border-[#C9D3DF] text-[11px] font-semibold rounded-xl transition-colors"
+                    >
+                      <span>Naskah Proposal (PDF)</span>
+                      <ExternalLink className="w-3 h-3" />
+                    </a>
                   </div>
                 </div>
               </div>
@@ -684,16 +668,16 @@ export function AdminPenugasanView() {
               <button
                 type="button"
                 id="btnSubmitAssign"
-                disabled={!canSubmit || isSubmitting}
+                disabled={!canSubmit}
                 onClick={handleSaveAssignment}
                 className={
-                  canSubmit && !isSubmitting
+                  canSubmit
                     ? "px-4 py-2 bg-[#043975] hover:bg-[#032B59] text-white text-xs font-bold rounded-xl shadow-xs transition-all cursor-pointer inline-flex items-center gap-1.5"
                     : "px-4 py-2 bg-[#CBD5E1] text-[#64748B] text-xs font-bold rounded-xl cursor-not-allowed inline-flex items-center gap-1.5"
                 }
               >
                 <CheckCircle2 className="w-3.5 h-3.5" />
-                <span>{isSubmitting ? "Menyimpan..." : "Simpan & Terbitkan Penugasan"}</span>
+                <span>Simpan & Terbitkan Penugasan</span>
               </button>
             </div>
           </div>

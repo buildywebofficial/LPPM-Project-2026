@@ -26,15 +26,9 @@ export const proposalSubmissionSchema = z.object({
   tgl_mulai: z.string().min(1, "Tanggal mulai pelaksanaan wajib diisi"),
   tgl_selesai: z.string().min(1, "Tanggal selesai pelaksanaan wajib diisi"),
   target_luaran: z.string().min(1, "Pilih target luaran wajib"),
-  nama_jurnal_target: z.string().optional(),
-}).superRefine((data, ctx) => {
-  if (data.kategori === "penelitian" && (data.nama_jurnal_target ?? "").trim().length < 3) {
-    ctx.addIssue({
-      code: z.ZodIssueCode.custom,
-      path: ["nama_jurnal_target"],
-      message: "Rencana nama jurnal sasaran minimal 3 karakter",
-    });
-  }
+  nama_jurnal_target: z
+    .string()
+    .min(3, "Rencana nama jurnal sasaran minimal 3 karakter"),
 });
 
 export type ProposalSubmissionFormData = z.infer<

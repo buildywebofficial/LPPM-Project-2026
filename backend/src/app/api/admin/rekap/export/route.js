@@ -10,8 +10,8 @@ import { apiError, ctx } from '@/lib/api';
 
 export async function GET(req) {
   const c = ctx(req);
-  if (!c.hasRole('ADMIN')) {
-    return apiError('Export rekap khusus role ADMIN.', 'FORBIDDEN', 403);
+  if (!c.hasRole('ADMIN') && !c.hasRole('KETUA_LPPM') && !c.hasRole('KETUA_STIKOM')) {
+    return apiError('Export rekap khusus role ADMIN / KETUA.', 'FORBIDDEN', 403);
   }
 
   const q = new URL(req.url).searchParams;

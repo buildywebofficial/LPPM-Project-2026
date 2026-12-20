@@ -177,13 +177,3 @@ export function hasRoleAccess(user: UserAccount | null, role: RoleKey): boolean 
   return user.roles.includes(role);
 }
 
-// Fallback demo user jika pengguna langsung mengakses dashboard tanpa login
-export const DEMO_FALLBACK_USER: UserAccount = {
-  nidn: "0714087101",
-  nama: "Dr. Bambang Irawan, M.Kom.",
-  email: "bambang.irawan@stikombanyuwangi.ac.id",
-  jabatan: "Ketua Program Studi S1 Teknik Informatika",
-  prodi: "S1 Teknik Informatika",
-  roles: ["DOSEN", "REVIEWER", "KAPRODI", "ADMIN", "KETUA_LPPM"],
-};
-

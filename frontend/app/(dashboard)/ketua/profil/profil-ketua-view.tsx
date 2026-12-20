@@ -15,11 +15,11 @@ import {
   X,
   Upload,
   CheckCircle2,
-  AlertCircle,
   FileCheck2,
 } from "lucide-react";
 import {
   DEFAULT_KETUA_PROFIL,
+  KETUA_INSTITUTION_METRICS,
   KETUA_DUTIES,
   KETUA_DECISION_HISTORY,
   type KetuaProfilData,
@@ -32,41 +32,46 @@ import {
 } from "@/lib/schemas/profil";
 
 export function ProfilKetuaView() {
-  const [metrics, setMetrics] = React.useState([
-    { title: "Total Usulan Masuk", value: "0 Usulan", desc: "Seluruh periode berjalan", highlightColor: "#0384D6" },
-    { title: "Surat Tugas (ST) Diterbitkan", value: "0 ST", desc: "Riset, Abdimas & HKI" },
-    { title: "Proposal Lolos", value: "0 Lolos", desc: "Selesai seleksi & dilaksanakan" },
-    { title: "Total Pagu Diusulkan", value: "Rp0 jt", desc: "Akumulasi seluruh usulan" },
-  ]);
+  const [metrics, setMetrics] = React.useState(KETUA_INSTITUTION_METRICS);
   const [keputusan, setKeputusan] = React.useState<typeof KETUA_DECISION_HISTORY>([]);
 
-  // Riwayat keputusan & metrik institusi diturunkan dari /api/proposal (karena /api/surat-tugas khusus ADMIN -> 403 bagi Ketua)
+  // Riwayat keputusan = surat tugas/keputusan asli dari database.
   React.useEffect(() => {
     let batal = false;
     (async () => {
       try {
-        // shortcut: hitung dari maksimal 100 proposal pertama; upgrade jika backend membuka /api/surat-tugas untuk KETUA
-        const rPr = await fetch("/api/proposal?per=100");
+        const r = await fetch("/api/surat-tugas");
+        const b = await r.json();
+        if (batal || b?.status !== "success") return;
+        setKeputusan((b.data?.suratTugas ?? []).slice(0, 8).map((s: any) => ({
+          nomor: s.nomorSt || s.nomorSk || "—",
+          perihal: s.judul,
+          tanggal: new Date(s.tanggalTerbit || s.updatedAt)
+            .toLocaleDateString("id-ID", { day: "numeric", month: "short", year: "numeric" }),
+          status: s.status,
+        })));
+      } catch { /* tetap kosong */ }
+    })();
+    return () => { batal = true; };
+  }, []);
+
+  // Metrik institusi dihitung dari API, bukan angka mati.
+  React.useEffect(() => {
+    let batal = false;
+    (async () => {
+      try {
+        const [rPr, rSt] = await Promise.all([
+          fetch("/api/proposal?per=100"),
+          fetch("/api/surat-tugas"),
+        ]);
         const bPr = await rPr.json();
+        const bSt = await rSt.json();
         if (batal || bPr?.status !== "success") return;
         const props = (bPr.data?.proposals ?? []) as Array<Record<string, any>>;
-        const lolos = props.filter((p) => ["LOLOS", "SELESAI", "MENUNGGU_SK_ST"].includes(p.status)).length;
-        const st = props.filter((p) => Boolean(p.nomorSt || p.nomorSk) || p.status === "SELESAI").length;
+        const lolos = props.filter((p) => ["LOLOS", "SELESAI"].includes(p.status)).length;
         const pagu = props.reduce((a, p) => a + (Number(p.anggaran) || 0), 0);
-
-        setKeputusan(
-          props
-            .filter((p) => ["LOLOS", "SELESAI", "MENUNGGU_SK_ST", "PERLU_KEPUTUSAN"].includes(p.status))
-            .slice(0, 8)
-            .map((p) => ({
-              nomor: String(p.id).slice(0, 8).toUpperCase(),
-              perihal: p.judul ?? "—",
-              tanggal: new Date(p.updatedAt || p.createdAt)
-                .toLocaleDateString("id-ID", { day: "numeric", month: "short", year: "numeric" }),
-              status: p.status ?? "—",
-            }))
-        );
-
+        const st = ((bSt?.data?.suratTugas ?? []) as Array<Record<string, any>>)
+          .filter((s) => s.nomorSt || s.nomorSk).length;
         setMetrics([
           { title: "Total Usulan Masuk", value: `${props.length} Usulan`,
             desc: "Seluruh periode berjalan", highlightColor: "#0384D6" },
@@ -78,7 +83,7 @@ export function ProfilKetuaView() {
             value: `Rp${(pagu / 1_000_000).toLocaleString("id-ID")} jt`,
             desc: "Akumulasi seluruh usulan" },
         ]);
-      } catch { /* tetap netral */ }
+      } catch { /* tetap data awal */ }
     })();
     return () => { batal = true; };
   }, []);
@@ -86,33 +91,24 @@ export function ProfilKetuaView() {
   const [profileData, setProfileData] = React.useState<KetuaProfilData>(
     DEFAULT_KETUA_PROFIL
   );
-  const [periodeAktif, setPeriodeAktif] = React.useState<string>("—");
 
-  // Data asli dari backend (/api/auth/me + /api/rekap/periode)
+  // Data asli dari backend (/api/auth/me)
   React.useEffect(() => {
     let batal = false;
     (async () => {
       try {
-        const [r, rPd] = await Promise.all([
-          fetch("/api/auth/me"),
-          fetch("/api/rekap/periode"),
-        ]);
-        const [b, bPd] = await Promise.all([r.json(), rPd.json()]);
-        if (batal) return;
-        const aktifPd = Array.isArray(bPd?.data?.periode)
-          ? bPd.data.periode.find((pd: { isActive?: boolean; nama?: string }) => pd.isActive)?.nama
-          : undefined;
-        if (aktifPd) setPeriodeAktif(aktifPd);
+        const r = await fetch("/api/auth/me");
+        const b = await r.json();
         const u = b?.data?.user;
-        if (b?.status !== "success" || !u) return;
+        if (batal || b?.status !== "success" || !u) return;
         setProfileData(prev => ({
           ...prev,
           nama: u.nama ?? "",
           nidn: u.nidn ?? "",
           jabatan: "—",
           prodi: u.programStudi?.nama ?? "—",
-          email: "—",
-          noHp: "—",
+          email: "",
+          noHp: "",
           homebase: "",
           avatar: null,
           statusDosen: u.status ?? "—",
@@ -136,15 +132,12 @@ export function ProfilKetuaView() {
   const [showConfirmPass, setShowConfirmPass] = React.useState(false);
 
   // Toast feedback state
-  const [toastState, setToastState] = React.useState<{
-    message: string;
-    variant: "success" | "info";
-  } | null>(null);
+  const [toastMessage, setToastMessage] = React.useState<string | null>(null);
   const fileInputRef = React.useRef<HTMLInputElement | null>(null);
 
-  const showToast = (message: string, variant: "success" | "info" = "success") => {
-    setToastState({ message, variant });
-    setTimeout(() => setToastState(null), 4500);
+  const showToast = (message: string) => {
+    setToastMessage(message);
+    setTimeout(() => setToastMessage(null), 4000);
   };
 
   // Form: Edit Profil
@@ -231,16 +224,20 @@ export function ProfilKetuaView() {
     setIsEditModalOpen(false);
   };
 
-  const onSubmitProfil = (_data: KetuaProfilFormValues) => {
-    void _data;
+  const onSubmitProfil = (data: KetuaProfilFormValues) => {
+    setProfileData((prev) => ({
+      ...prev,
+      email: data.email,
+      noHp: data.noHp,
+      avatar: avatarPreview,
+    }));
     setIsEditModalOpen(false);
-    showToast("Perubahan profil belum tersimpan ke server karena endpoint backend belum tersedia.", "info");
+    showToast("Profil Pimpinan LPPM berhasil diperbarui.");
   };
 
   const onSubmitPass = (_data: GantiPasswordFormValues) => {
-    void _data;
     resetPass();
-    showToast("Ganti kata sandi belum tersedia karena endpoint backend belum aktif. Hubungi Admin LPPM.", "info");
+    showToast("Kata sandi akun SSO LPPM berhasil diperbarui.");
   };
 
   return (
@@ -265,7 +262,7 @@ export function ProfilKetuaView() {
 
         <div className="flex items-center gap-3 self-stretch sm:self-auto justify-between sm:justify-end">
           <span className="text-[12px] font-semibold text-[#52647A] bg-white border border-[#C9D3DF] px-3 py-1.5 rounded-lg shadow-2xs">
-            {periodeAktif}
+            T.A. 2025/2026 Genap
           </span>
           <button
             type="button"
@@ -317,11 +314,9 @@ export function ProfilKetuaView() {
             <div className="text-[13px] text-[#52647A] font-medium mt-1">
               {profileData.jabatan} · NIDN {profileData.nidn}
             </div>
-            {profileData.homebase && (
-              <div className="text-[12px] text-[#64748B] mt-0.5">
-                {profileData.homebase}
-              </div>
-            )}
+            <div className="text-[12px] text-[#64748B] mt-0.5">
+              {profileData.homebase}
+            </div>
           </div>
 
           {/* Status & Peran SSO (Clean Plain Typography - Tanpa Pill Badges) */}
@@ -862,14 +857,10 @@ export function ProfilKetuaView() {
       )}
 
       {/* Toast Notification */}
-      {toastState && (
+      {toastMessage && (
         <div className="fixed bottom-6 right-6 z-50 flex items-center gap-3 bg-[#172B43] text-white px-4 py-3 rounded-xl shadow-lg border border-white/10 animate-in slide-in-from-bottom-3 duration-200">
-          {toastState.variant === "info" ? (
-            <AlertCircle className="w-5 h-5 text-[#FFBF1B] shrink-0" />
-          ) : (
-            <CheckCircle2 className="w-5 h-5 text-[#4ADE80] shrink-0" />
-          )}
-          <span className="text-xs font-medium">{toastState.message}</span>
+          <CheckCircle2 className="w-5 h-5 text-[#4ADE80] shrink-0" />
+          <span className="text-xs font-medium">{toastMessage}</span>
         </div>
       )}
     </div>

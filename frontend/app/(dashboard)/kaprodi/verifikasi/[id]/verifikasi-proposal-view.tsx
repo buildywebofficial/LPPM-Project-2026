@@ -13,7 +13,13 @@ import {
   XCircle,
   HelpCircle,
 } from "lucide-react";
-import { type KaprodiVerifikasiDetail } from "@/lib/data/kaprodi-verifikasi-data";
+import {
+  KaprodiVerifikasiDetail,
+} from "@/lib/data/kaprodi-verifikasi-data";
+
+interface VerifikasiProposalViewProps {
+  initialData?: KaprodiVerifikasiDetail;
+}
 
 export function VerifikasiProposalView({
   initialData,
@@ -23,13 +29,12 @@ export function VerifikasiProposalView({
   proposalId?: string;
 }) {
   const router = useRouter();
-  const [proposalStatus, setProposalStatus] = useState<string>("");
   // Default netral: tanpa data sampai fetch sukses (bukan contoh palsu).
   const [proposal, setProposal] = useState<KaprodiVerifikasiDetail>(
     initialData ?? {
       id: "", code: "—", scheme: "—", budget: "—",
       title: "Memuat data proposal…", author: "—", nidn: "—",
-      prodi: "—", members: "Belum ada anggota", entryDate: "—", deadlineDate: "—",
+      prodi: "—", members: "—", entryDate: "—", deadlineDate: "—",
       driveLink: "", adminVerificationDate: "—",
       abstract: "—", roadmapChecks: [],
     }
@@ -46,26 +51,24 @@ export function VerifikasiProposalView({
         const p = b?.data?.proposal;
         if (batal || b?.status !== "success" || !p) return;
         const anggota = Array.isArray(p.anggota) ? p.anggota : [];
-        const ft = (p.fieldTambahan && typeof p.fieldTambahan === "object" ? p.fieldTambahan : {}) as Record<string, unknown>;
-        const driveUrl = String(ft["Tautan Drive"] ?? ft.tautanDrive ?? ft.driveLink ?? "");
-        const nominal = Number(p.anggaran ?? 0);
 
         // Checklist roadmap DINAMIS dari kondisi proposal ini (bukan teks mati).
+        const ft = p.fieldTambahan || {};
         const roadmapChecks = [
           { domain: "Abstrak & Ruang Lingkup",
             description: p.abstrak
               ? `Terisi (${String(p.abstrak).length} karakter)`
               : "Belum diisi pengusul" },
           { domain: "Pagu Anggaran",
-            description: Number.isFinite(nominal) && nominal > 0
-              ? `Rp${nominal.toLocaleString("id-ID")} tercatat`
+            description: p.anggaran
+              ? `Rp${Number(p.anggaran).toLocaleString("id-ID")} tercatat`
               : "Belum ada anggaran" },
           { domain: "Keanggotaan Tim",
             description: anggota.length
               ? `${anggota.length} anggota terdaftar`
               : "Belum ada anggota" },
           { domain: "Dokumen Naskah (Drive)",
-            description: driveUrl
+            description: ft["Tautan Drive"] || ft.driveLink
               ? "Tautan naskah tersedia"
               : "Tautan belum dilampirkan" },
           { domain: "Verifikasi Admin LPPM",
@@ -74,33 +77,27 @@ export function VerifikasiProposalView({
               : "Menunggu verifikasi Admin" },
         ];
 
-        setProposalStatus(p.status ?? "");
         setProposal(prev => ({
           ...prev,
           id: p.id,
           code: String(p.id).slice(0, 8).toUpperCase(),
           scheme: p.jenis ?? prev.scheme,
           title: p.judul ?? prev.title,
-          author: p.dosen?.nama ?? "—",
-          nidn: p.dosen?.nidn ?? "—",
-          prodi: p.programStudi?.nama ?? "—",
-          budget: Number.isFinite(nominal) && nominal > 0 ? `Rp${nominal.toLocaleString("id-ID")}` : "—",
-          abstract: p.abstrak ?? "—",
+          author: p.pengusulNama ?? prev.author,
+          prodi: p.programStudi?.nama ?? prev.prodi,
+          budget: p.anggaran ? `Rp${Number(p.anggaran).toLocaleString("id-ID")}` : prev.budget,
+          abstract: p.abstrak ?? prev.abstract,
           members: anggota.length
-            ? anggota.map((a: any) => a.user?.nama ?? a.dosen?.nama ?? a.nama ?? "").filter(Boolean).join(", ")
-            : "Belum ada anggota",
+            ? anggota.map((a: any) => a.dosen?.nama ?? a.nama ?? "").filter(Boolean).join(", ")
+            : prev.members,
           entryDate: p.createdAt
             ? new Date(p.createdAt).toLocaleDateString("id-ID",
                 { day: "numeric", month: "long", year: "numeric" })
-            : "—",
-          adminVerificationDate: p.updatedAt
-            ? new Date(p.updatedAt).toLocaleDateString("id-ID",
-                { day: "numeric", month: "long", year: "numeric" })
-            : "—",
-          driveLink: driveUrl,
+            : prev.entryDate,
+          driveLink: p.fieldTambahan?.["Tautan Drive"] ?? prev.driveLink,
           roadmapChecks,
         }));
-      } catch { /* biarkan fallback netral */ }
+      } catch { /* tetap data awal */ }
     })();
     return () => { batal = true; };
   }, [proposalId]);
@@ -277,30 +274,30 @@ export function VerifikasiProposalView({
               <span className="w-44 shrink-0 text-xs font-medium text-[#52647A]">
                 Dokumen Proposal
               </span>
-              {proposal.driveLink ? (
-                <a
-                  href={proposal.driveLink}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1.5 font-semibold text-[#0384D6] hover:underline"
-                >
-                  <span>Buka Berkas Google Drive</span>
-                  <ExternalLink className="w-3.5 h-3.5" />
-                </a>
-              ) : (
-                <span className="text-xs text-[#64748B] font-medium">
-                  Tautan berkas belum tersedia
-                </span>
-              )}
+              <a
+                href={proposal.driveLink}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={(e) => {
+                  e.preventDefault();
+                  showToast(
+                    "Membuka berkas proposal pada Google Drive institusi (simulasi)."
+                  );
+                }}
+                className="inline-flex items-center gap-1.5 font-semibold text-[#0384D6] hover:underline"
+              >
+                <span>Buka Berkas Google Drive</span>
+                <ExternalLink className="w-3.5 h-3.5" />
+              </a>
             </div>
 
             <div className="flex flex-col sm:flex-row sm:items-baseline gap-1 sm:gap-4 md:col-span-2">
               <span className="w-44 shrink-0 text-xs font-medium text-[#52647A]">
-                Status Proposal Saat Ini
+                Status Administrasi
               </span>
-              <span className="font-semibold text-[#043975] flex items-center gap-1.5">
+              <span className="font-semibold text-[#176443] flex items-center gap-1.5">
                 <Check className="w-4 h-4 text-[#176443]" />
-                {proposalStatus ? proposalStatus.replaceAll("_", " ") : "—"} · Diperbarui {proposal.adminVerificationDate}
+                Lolos verifikasi Admin LPPM · {proposal.adminVerificationDate}
               </span>
             </div>
           </div>
@@ -368,36 +365,25 @@ export function VerifikasiProposalView({
             prodi.
           </p>
 
-          {proposalStatus && proposalStatus !== "MENUNGGU_VERIFIKASI_KAPRODI" && (
-            <div className="bg-[#F8FAFC] border border-[#C9D3DF] rounded-lg p-3.5 text-xs text-[#52647A] leading-relaxed">
-              Tombol verifikasi dikunci karena proposal saat ini berstatus{" "}
-              <strong className="text-[#043975]">{proposalStatus.replaceAll("_", " ")}</strong>{" "}
-              (verifikasi Kaprodi hanya berlaku pada status MENUNGGU VERIFIKASI KAPRODI).
-            </div>
-          )}
-
           <div className="flex flex-wrap items-center justify-end gap-3 pt-2 border-t border-[#E4E9F0]">
             <button
               type="button"
-              disabled={proposalStatus !== "MENUNGGU_VERIFIKASI_KAPRODI"}
               onClick={() => setActiveModal("reject")}
-              className="px-4 py-2 text-xs font-semibold rounded-md border border-[#C9D3DF] text-[#172B43] bg-white hover:border-[#B42318] hover:text-[#B42318] hover:bg-[#FDEDEA] transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+              className="px-4 py-2 text-xs font-semibold rounded-md border border-[#C9D3DF] text-[#172B43] bg-white hover:border-[#B42318] hover:text-[#B42318] hover:bg-[#FDEDEA] transition-colors"
             >
               Tolak Proposal
             </button>
             <button
               type="button"
-              disabled={proposalStatus !== "MENUNGGU_VERIFIKASI_KAPRODI"}
               onClick={() => setActiveModal("revise")}
-              className="px-4 py-2 text-xs font-semibold rounded-md border border-[#043975] text-[#043975] bg-white hover:bg-[#EAF3FA] transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+              className="px-4 py-2 text-xs font-semibold rounded-md border border-[#043975] text-[#043975] bg-white hover:bg-[#EAF3FA] transition-colors"
             >
               Minta Revisi
             </button>
             <button
               type="button"
-              disabled={proposalStatus !== "MENUNGGU_VERIFIKASI_KAPRODI"}
               onClick={() => setActiveModal("approve")}
-              className="px-5 py-2 text-xs font-semibold rounded-md bg-[#043975] text-white hover:bg-[#032B59] transition-colors shadow-xs cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+              className="px-5 py-2 text-xs font-semibold rounded-md bg-[#043975] text-white hover:bg-[#032B59] transition-colors shadow-xs"
             >
               Setujui Proposal
             </button>
