@@ -85,22 +85,35 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
     return () => { batal = true; };
   }, [pathname, inferRoleFromPath]);
 
+  const [mobileMenuOpen, setMobileMenuOpen] = React.useState(false);
+
+  // Tutup drawer mobile otomatis saat berpindah halaman
+  React.useEffect(() => {
+    setMobileMenuOpen(false);
+  }, [pathname]);
+
   const handleRoleChange = (newRole: RoleKey) => {
     setActiveRoleState(newRole);
     setActiveRole(newRole);
+    setMobileMenuOpen(false);
   };
 
   return (
-    <div className="flex min-h-screen min-w-[1200px] bg-[#F4F6F9] text-[#172B43] font-montserrat antialiased selection:bg-[#0384D6]/20">
+    <div className="flex min-h-screen w-full overflow-x-clip bg-[#F4F6F9] text-[#172B43] font-montserrat antialiased selection:bg-[#0384D6]/20">
       <DashboardSidebar
         currentRole={activeRole}
         user={user}
         onRoleChanged={handleRoleChange}
+        mobileOpen={mobileMenuOpen}
+        onClose={() => setMobileMenuOpen(false)}
       />
 
-      <div className="flex-1 flex flex-col min-w-0">
-        <DashboardHeader currentRole={activeRole} />
-        <main className="flex-1 p-8 lg:p-10 max-w-[1360px] w-full mx-auto">
+      <div className="flex-1 flex flex-col min-w-0 w-full">
+        <DashboardHeader
+          currentRole={activeRole}
+          onOpenMenu={() => setMobileMenuOpen(true)}
+        />
+        <main className="flex-1 p-4 sm:p-6 lg:p-10 max-w-[1360px] w-full mx-auto min-w-0">
           {children}
         </main>
       </div>

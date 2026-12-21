@@ -480,26 +480,36 @@ export function AdminSuratTugasView() {
                       {/* Aksi */}
                       <td className="py-4 px-5 align-middle text-right">
                         {isIssued ? (
-                          <a
-                            href={item.driveUrl || `/api/proposal/${item.id}/dokumen/st.pdf`}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-[#043975] bg-white border border-[#C9D3DF] hover:bg-[#F4F6F9] rounded-md transition-colors shadow-2xs"
-                            title={item.skema === 'PKM' ? 'Unduh PDF Surat Tugas PKM + SPPD' : 'Unduh PDF Surat Tugas Penelitian'}
-                          >
-                            <svg
-                              className="w-3.5 h-3.5 shrink-0"
-                              viewBox="0 0 24 24"
-                              fill="none"
-                              stroke="currentColor"
-                              strokeWidth="2"
+                          <div className="inline-flex items-center justify-end gap-1.5 flex-wrap">
+                            <a
+                              href={item.driveUrl || `/api/proposal/${item.id}/dokumen/st.pdf`}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1.5 min-h-[36px] px-3 py-1.5 text-xs font-semibold text-[#043975] bg-white border border-[#C9D3DF] hover:bg-[#F4F6F9] rounded-md transition-colors shadow-2xs"
+                              title={item.skema === 'PKM' ? 'Lihat PDF Surat Tugas PKM + SPPD' : 'Lihat PDF Surat Tugas Penelitian'}
                             >
-                              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-                              <polyline points="7 10 12 15 17 10" />
-                              <line x1="12" y1="15" x2="12" y2="3" />
-                            </svg>
-                            <span>{item.skema === 'PKM' ? 'Unduh ST + SPPD' : 'Unduh PDF ST'}</span>
-                          </a>
+                              <span>{item.skema === 'PKM' ? 'Lihat ST + SPPD' : 'Lihat PDF'}</span>
+                            </a>
+                            <a
+                              href={`${item.driveUrl || `/api/proposal/${item.id}/dokumen/st.pdf`}?download=1`}
+                              download
+                              className="inline-flex items-center gap-1 min-h-[36px] px-2.5 py-1.5 text-xs font-semibold text-white bg-[#043975] hover:bg-[#032B59] rounded-md transition-colors shadow-2xs"
+                              title="Unduh file PDF langsung ke perangkat (disarankan untuk HP)"
+                            >
+                              <svg
+                                className="w-3.5 h-3.5 shrink-0"
+                                viewBox="0 0 24 24"
+                                fill="none"
+                                stroke="currentColor"
+                                strokeWidth="2"
+                              >
+                                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                                <polyline points="7 10 12 15 17 10" />
+                                <line x1="12" y1="15" x2="12" y2="3" />
+                              </svg>
+                              <span>Unduh</span>
+                            </a>
+                          </div>
                         ) : (
                           <button
                             type="button"
@@ -566,7 +576,7 @@ export function AdminSuratTugasView() {
             </div>
 
             {/* Modal Body */}
-            <div className="p-6 overflow-y-auto space-y-4 text-xs">
+            <div className="p-4 sm:p-6 overflow-y-auto space-y-4 text-xs">
               {/* Target Summary Card */}
               <div className="bg-[#EAF3FA] border border-[#C9D3DF] rounded-lg p-3.5 space-y-2">
                 <div className="font-bold text-[#043975] text-xs leading-snug">
@@ -611,7 +621,7 @@ export function AdminSuratTugasView() {
               </div>
 
               {/* Tanggal Terbit & Sumber Dana */}
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-[11px] font-semibold text-[#172B43] mb-1">
                     Tanggal Terbit ST <span className="text-red-500">*</span>
@@ -642,7 +652,7 @@ export function AdminSuratTugasView() {
               </div>
 
               {/* Waktu & Tempat Pelaksanaan */}
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-[11px] font-semibold text-[#172B43] mb-1">
                     Waktu Pelaksanaan
@@ -705,7 +715,7 @@ export function AdminSuratTugasView() {
                       onChange={(e) => setAlamatTujuan(e.target.value)}
                     />
                   </div>
-                  <div className="grid grid-cols-2 gap-3">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
                       <label className="block text-[11px] font-semibold text-[#172B43] mb-1">
                         Transportasi

@@ -17,9 +17,9 @@ export default function AuthLayout({
   return (
     <div className="flex flex-col min-h-screen bg-[#F4F6F9]">
       {/* Top Navigation Bar */}
-      <header className="bg-white border-b border-[#C9D3DF] px-6 sm:px-8 py-3.5 flex items-center justify-between">
-        <Link href="/" className="flex items-center gap-3 group">
-          <div className="relative w-10 h-10 shrink-0">
+      <header className="bg-white border-b border-[#C9D3DF] px-4 sm:px-8 py-3 flex items-center justify-between gap-3">
+        <Link href="/" className="flex items-center gap-2.5 sm:gap-3 group min-w-0">
+          <div className="relative w-9 h-9 sm:w-10 sm:h-10 shrink-0">
             <Image
               src="/stikom.png"
               alt="Logo STIKOM PGRI Banyuwangi"
@@ -29,11 +29,11 @@ export default function AuthLayout({
               priority
             />
           </div>
-          <div className="flex flex-col">
-            <span className="text-base font-bold text-[#043975] leading-tight group-hover:text-[#0384D6] transition-colors">
+          <div className="flex flex-col min-w-0">
+            <span className="text-sm sm:text-base font-bold text-[#043975] leading-tight truncate group-hover:text-[#0384D6] transition-colors">
               Sistem Informasi LPPM
             </span>
-            <span className="text-xs text-[#52647A] font-medium">
+            <span className="text-[11px] sm:text-xs text-[#52647A] font-medium truncate">
               STIKOM PGRI Banyuwangi
             </span>
           </div>
@@ -41,10 +41,11 @@ export default function AuthLayout({
 
         <Link
           href="/"
-          className="inline-flex items-center gap-2 text-xs sm:text-sm font-semibold text-[#043975] px-3.5 py-2 rounded border border-[#C9D3DF] bg-white hover:bg-[#EAF3FA] hover:border-[#0384D6] transition-all cursor-pointer"
+          className="inline-flex items-center gap-1.5 sm:gap-2 min-h-[38px] text-xs sm:text-sm font-semibold text-[#043975] px-3 sm:px-3.5 py-2 rounded-lg border border-[#C9D3DF] bg-white hover:bg-[#EAF3FA] hover:border-[#0384D6] transition-all cursor-pointer shrink-0 whitespace-nowrap"
         >
-          <ArrowLeft className="w-4 h-4" />
-          <span>Kembali ke Beranda</span>
+          <ArrowLeft className="w-4 h-4 shrink-0" />
+          <span className="sm:hidden">Beranda</span>
+          <span className="hidden sm:inline">Kembali ke Beranda</span>
         </Link>
       </header>
 

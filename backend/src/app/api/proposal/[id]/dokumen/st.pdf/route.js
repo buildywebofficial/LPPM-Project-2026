@@ -100,12 +100,13 @@ export async function GET(req, { params }) {
 
   const pdf = await renderPdf(html);
   const namaFile = `${dok.nomorSt.replace(/[\/\s]+/g, '-')}.pdf`;
+  const isDownload = new URL(req.url).searchParams.get('download') === '1';
   return new Response(pdf, {
     status: 200,
     headers: {
       'Content-Type': 'application/pdf',
       'Content-Length': String(pdf.length),
-      'Content-Disposition': `inline; filename="${namaFile}"`,
+      'Content-Disposition': `${isDownload ? 'attachment' : 'inline'}; filename="${namaFile}"`,
       'Cache-Control': 'no-store',
     },
   });
