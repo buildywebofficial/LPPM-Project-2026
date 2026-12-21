@@ -140,6 +140,17 @@ export const reviewNilaiSchema = z.object({
 export const dokumenTerbitSchema = z.object({
   jenis: z.enum(['SK', 'ST']),
   tahun: z.number().int().min(2020).max(2100).optional(),
+  tanggalTerbit: z.string().trim().max(40).optional(),
+  waktuPelaksanaan: z.string().trim().max(200).optional(),
+  tempat: z.string().trim().max(255).optional(),
+  alamatTujuan: z.string().trim().max(500).optional(),
+  transportasi: z.string().trim().max(150).optional(),
+  keteranganLain: z.string().trim().max(500).optional(),
+  anggotaMahasiswa: z.array(z.object({
+    nama: z.string().trim().min(1).max(120),
+    nim: z.string().trim().min(1).max(30),
+    prodi: z.string().trim().max(100).optional(),
+  })).max(20).optional(),
 });
 
 export const anggotaTambahSchema = z.object({ nidn: z.string().trim().min(1).max(20) });

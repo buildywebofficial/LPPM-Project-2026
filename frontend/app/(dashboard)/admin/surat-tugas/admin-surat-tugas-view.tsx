@@ -63,9 +63,15 @@ export function AdminSuratTugasView() {
 
   // Modal State
   const [selectedItem, setSelectedItem] = useState<SuratTugasItem | null>(null);
-  const [noST, setNoST] = useState('');
   const [tglST, setTglST] = useState(new Date().toISOString().slice(0, 10));
-  const [driveUrl, setDriveUrl] = useState('');
+  const [sumberDana, setSumberDana] = useState<'INTERNAL' | 'EKSTERNAL' | 'MANDIRI'>('INTERNAL');
+  const [waktuPelaksanaan, setWaktuPelaksanaan] = useState('');
+  const [tempat, setTempat] = useState('Banyuwangi');
+  const [alamatTujuan, setAlamatTujuan] = useState('');
+  const [transportasi, setTransportasi] = useState('Umum / pribadi');
+  const [anggotaMhsText, setAnggotaMhsText] = useState('');
+  const [keteranganLain, setKeteranganLain] = useState('-');
+  const [issuing, setIssuing] = useState(false);
 
   // Toast feedback state
   const [toastMessage, setToastMessage] = useState<string | null>(null);
@@ -112,31 +118,70 @@ export function AdminSuratTugasView() {
   // Handle open issuance modal
   const handleOpenIssueModal = (item: SuratTugasItem) => {
     setSelectedItem(item);
-    setNoST(item.nomorST || '');
-    setTglST(item.tanggalTerbit || new Date().toISOString().slice(0, 10));
-    setDriveUrl(item.driveUrl || '');
+    setTglST(new Date().toISOString().slice(0, 10));
+    setSumberDana(item.skema === 'PKM' ? 'MANDIRI' : 'INTERNAL');
+    setWaktuPelaksanaan('');
+    setTempat('Banyuwangi');
+    setAlamatTujuan('');
+    setTransportasi('Umum / pribadi');
+    setAnggotaMhsText('');
+    setKeteranganLain('-');
   };
+
+  // Parse input "Nama | NIM" atau "Nama | NIM | Prodi" per baris
+  const parseAnggotaMahasiswa = (raw: string) =>
+    raw
+      .split('\n')
+      .map((line) => line.trim())
+      .filter(Boolean)
+      .map((line) => {
+        const [nama, nim, prodi] = line.split('|').map((s) => s.trim());
+        return nama && nim ? { nama, nim, ...(prodi ? { prodi } : {}) } : null;
+      })
+      .filter((x): x is { nama: string; nim: string; prodi?: string } => x !== null);
 
   // Handle confirm issuance
   const handleConfirmIssue = async () => {
-    if (!selectedItem) return;
+    if (!selectedItem || issuing) return;
+    setIssuing(true);
 
     try {
-      // Pastikan sumber dana terisi sebelum menerbitkan ST (syarat backend)
+      const tahunTerbit = tglST
+        ? Number(tglST.slice(0, 4)) || new Date().getFullYear()
+        : new Date().getFullYear();
+
+      // 1. Pastikan sumber dana terisi (syarat backend)
       await fetch(`/api/proposal/${selectedItem.id}/sumber-dana`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include',
-        body: JSON.stringify({ sumberDana: 'INTERNAL' }),
+        body: JSON.stringify({ sumberDana }),
       }).catch(() => {});
 
+      // 2. Pastikan SK sudah terbit sebelum menerbitkan ST (abaikan jika SK sudah ada)
+      await fetch(`/api/proposal/${selectedItem.id}/dokumen`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ jenis: 'SK', tahun: tahunTerbit, tanggalTerbit: tglST }),
+      }).catch(() => {});
+
+      // 3. Terbitkan ST beserta metadata resmi (Penelitian PH-I / PKM-I + SPPD)
+      const anggotaMahasiswa = parseAnggotaMahasiswa(anggotaMhsText);
       const res = await fetch(`/api/proposal/${selectedItem.id}/dokumen`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include',
         body: JSON.stringify({
           jenis: 'ST',
-          tahun: tglST ? Number(tglST.slice(0, 4)) || new Date().getFullYear() : new Date().getFullYear(),
+          tahun: tahunTerbit,
+          tanggalTerbit: tglST,
+          ...(waktuPelaksanaan.trim() ? { waktuPelaksanaan: waktuPelaksanaan.trim() } : {}),
+          ...(tempat.trim() ? { tempat: tempat.trim() } : {}),
+          ...(alamatTujuan.trim() ? { alamatTujuan: alamatTujuan.trim() } : {}),
+          ...(transportasi.trim() ? { transportasi: transportasi.trim() } : {}),
+          ...(keteranganLain.trim() ? { keteranganLain: keteranganLain.trim() } : {}),
+          ...(anggotaMahasiswa.length > 0 ? { anggotaMahasiswa } : {}),
         }),
       });
       const body = await res.json();
@@ -145,7 +190,7 @@ export function AdminSuratTugasView() {
         return;
       }
 
-      const nomorResmi = body?.data?.nomorSt || noST.trim() || 'Terbit';
+      const nomorResmi = body?.data?.nomorSt || 'Terbit';
       const unduhUrl = body?.data?.unduh || `/api/proposal/${selectedItem.id}/dokumen/st.pdf`;
 
       setItems((prev) =>
@@ -156,7 +201,11 @@ export function AdminSuratTugasView() {
               statusST: 'Sudah Terbit',
               subStatus: 'Terarsip di Database LPPM',
               nomorST: nomorResmi,
-              tanggalTerbit: tglST || new Date().toISOString().slice(0, 10),
+              tanggalTerbit: new Date(tglST || Date.now()).toLocaleDateString('id-ID', {
+                day: 'numeric',
+                month: 'long',
+                year: 'numeric',
+              }),
               driveUrl: unduhUrl,
             };
           }
@@ -165,11 +214,13 @@ export function AdminSuratTugasView() {
       );
 
       showToast(
-        `Surat Tugas ${nomorResmi} berhasil diterbitkan dan tersimpan di database.`
+        `Surat Tugas ${nomorResmi} berhasil diterbitkan — PDF siap diunduh.`
       );
       setSelectedItem(null);
     } catch {
       showToast('Tidak dapat terhubung ke server LPPM.');
+    } finally {
+      setIssuing(false);
     }
   };
 
@@ -430,11 +481,11 @@ export function AdminSuratTugasView() {
                       <td className="py-4 px-5 align-middle text-right">
                         {isIssued ? (
                           <a
-                            href={item.driveUrl}
+                            href={item.driveUrl || `/api/proposal/${item.id}/dokumen/st.pdf`}
                             target="_blank"
                             rel="noopener noreferrer"
                             className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-[#043975] bg-white border border-[#C9D3DF] hover:bg-[#F4F6F9] rounded-md transition-colors shadow-2xs"
-                            title="Buka Berkas Surat Tugas di Google Drive"
+                            title={item.skema === 'PKM' ? 'Unduh PDF Surat Tugas PKM + SPPD' : 'Unduh PDF Surat Tugas Penelitian'}
                           >
                             <svg
                               className="w-3.5 h-3.5 shrink-0"
@@ -443,11 +494,11 @@ export function AdminSuratTugasView() {
                               stroke="currentColor"
                               strokeWidth="2"
                             >
-                              <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
-                              <polyline points="15 3 21 3 21 9" />
-                              <line x1="10" y1="14" x2="21" y2="3" />
+                              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                              <polyline points="7 10 12 15 17 10" />
+                              <line x1="12" y1="15" x2="12" y2="3" />
                             </svg>
-                            <span>Buka ST di Drive</span>
+                            <span>{item.skema === 'PKM' ? 'Unduh ST + SPPD' : 'Unduh PDF ST'}</span>
                           </a>
                         ) : (
                           <button
@@ -491,8 +542,9 @@ export function AdminSuratTugasView() {
                   Penerbitan Surat Tugas (ST) LPPM
                 </h3>
                 <p className="text-[11px] text-[#52647A] mt-0.5">
-                  Pencatatan nomor agenda surat resmi dan penautan berkas Surat
-                  Tugas di Google Drive ({selectedItem.id})
+                  {selectedItem.skema === 'PKM'
+                    ? 'Templat Resmi: Surat Tugas PKM (PKM-I) + Lampiran SPPD & Visum (3 Halaman)'
+                    : 'Templat Resmi: Surat Tugas Penelitian (PH-I · Tabel Tim · 1 Halaman)'}
                 </p>
               </div>
               <button
@@ -548,58 +600,137 @@ export function AdminSuratTugasView() {
                 </div>
               </div>
 
-              {/* Form Input No ST */}
-              <div>
-                <label className="block text-[11px] font-semibold text-[#172B43] mb-1">
-                  Nomor Agenda Surat Tugas LPPM <span className="text-red-500">*</span>
-                </label>
-                <input
-                  type="text"
-                  className="w-full text-xs bg-white text-[#172B43] border border-[#C9D3DF] rounded-md px-3 py-2 outline-none focus:border-[#0384D6]"
-                  placeholder="Contoh: 043/ST-LPPM/STIKOM-BWI/X/2026"
-                  value={noST}
-                  onChange={(e) => setNoST(e.target.value)}
-                />
-                <span className="text-[10px] text-[#64748B] mt-1 block">
-                  Sesuai buku agenda penomoran surat keluar resmi LPPM STIKOM PGRI
-                  Banyuwangi
-                </span>
+              {/* Info Penomoran Otomatis */}
+              <div className="bg-slate-50 border border-[#C9D3DF] rounded-md px-3 py-2 text-[11px] text-[#52647A]">
+                Nomor surat digenerate otomatis oleh sistem sesuai format resmi:{' '}
+                <strong className="text-[#043975]">
+                  {selectedItem.skema === 'PKM'
+                    ? 'XXX/LPPM-STIKOM BWI/PKM-I/<Romawi>/<Tahun>'
+                    : 'XX/LPPM-STIKOM BWI/PH-I/<Romawi>/<Tahun>'}
+                </strong>
               </div>
 
-              {/* Form Input Tanggal ST */}
+              {/* Tanggal Terbit & Sumber Dana */}
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-[11px] font-semibold text-[#172B43] mb-1">
+                    Tanggal Terbit ST <span className="text-red-500">*</span>
+                  </label>
+                  <input
+                    type="date"
+                    className="w-full text-xs bg-white text-[#172B43] border border-[#C9D3DF] rounded-md px-3 py-2 outline-none focus:border-[#0384D6]"
+                    value={tglST}
+                    onChange={(e) => setTglST(e.target.value)}
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-semibold text-[#172B43] mb-1">
+                    Pembebanan Anggaran <span className="text-red-500">*</span>
+                  </label>
+                  <select
+                    className="w-full text-xs bg-white text-[#172B43] border border-[#C9D3DF] rounded-md px-3 py-2 outline-none focus:border-[#0384D6]"
+                    value={sumberDana}
+                    onChange={(e) =>
+                      setSumberDana(e.target.value as 'INTERNAL' | 'EKSTERNAL' | 'MANDIRI')
+                    }
+                  >
+                    <option value="INTERNAL">Internal (STIKOM PGRI Banyuwangi)</option>
+                    <option value="EKSTERNAL">Eksternal / Hibah</option>
+                    <option value="MANDIRI">Mandiri</option>
+                  </select>
+                </div>
+              </div>
+
+              {/* Waktu & Tempat Pelaksanaan */}
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-[11px] font-semibold text-[#172B43] mb-1">
+                    Waktu Pelaksanaan
+                  </label>
+                  <input
+                    type="text"
+                    className="w-full text-xs bg-white text-[#172B43] border border-[#C9D3DF] rounded-md px-3 py-2 outline-none focus:border-[#0384D6]"
+                    placeholder={
+                      selectedItem.skema === 'PKM'
+                        ? 'Contoh: 4 s/d 29 Agustus 2026'
+                        : 'Contoh: Februari 2026 – Desember 2026'
+                    }
+                    value={waktuPelaksanaan}
+                    onChange={(e) => setWaktuPelaksanaan(e.target.value)}
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-semibold text-[#172B43] mb-1">
+                    Tempat Pelaksanaan
+                  </label>
+                  <input
+                    type="text"
+                    className="w-full text-xs bg-white text-[#172B43] border border-[#C9D3DF] rounded-md px-3 py-2 outline-none focus:border-[#0384D6]"
+                    placeholder="Contoh: Banyuwangi / Nama Mitra"
+                    value={tempat}
+                    onChange={(e) => setTempat(e.target.value)}
+                  />
+                </div>
+              </div>
+
+              {/* Anggota Mahasiswa (opsional untuk ST Penelitian maupun PKM) */}
               <div>
                 <label className="block text-[11px] font-semibold text-[#172B43] mb-1">
-                  Tanggal Terbit Surat Tugas <span className="text-red-500">*</span>
+                  Anggota Mahasiswa (opsional — 1 baris per mahasiswa)
                 </label>
-                <input
-                  type="date"
+                <textarea
+                  rows={2}
                   className="w-full text-xs bg-white text-[#172B43] border border-[#C9D3DF] rounded-md px-3 py-2 outline-none focus:border-[#0384D6]"
-                  value={tglST}
-                  onChange={(e) => setTglST(e.target.value)}
+                  placeholder={'Format: Nama | NIM | Prodi\nContoh: Sholeh Aathif | 1123102135 | Teknik Informatika'}
+                  value={anggotaMhsText}
+                  onChange={(e) => setAnggotaMhsText(e.target.value)}
                 />
               </div>
 
-              {/* Form Input Drive ST */}
-              <div>
-                <label className="block text-[11px] font-semibold text-[#172B43] mb-1">
-                  Tautan Google Drive Surat Tugas (PDF){' '}
-                  <span className="text-red-500">*</span>
-                </label>
-                <input
-                  type="url"
-                  className="w-full text-xs bg-white text-[#172B43] border border-[#C9D3DF] rounded-md px-3 py-2 outline-none focus:border-[#0384D6]"
-                  placeholder="https://drive.google.com/file/d/..."
-                  value={driveUrl}
-                  onChange={(e) => setDriveUrl(e.target.value)}
-                />
-                <span className="text-[10px] text-[#64748B] mt-1 block">
-                  Pastikan izin akses tautan Google Drive telah disetel ke{' '}
-                  <strong className="text-[#172B43]">
-                    Siapa saja yang memiliki link dapat melihat
-                  </strong>
-                  .
-                </span>
-              </div>
+              {/* Field khusus SPPD (hanya untuk PKM) */}
+              {selectedItem.skema === 'PKM' && (
+                <div className="border-t border-[#C9D3DF] pt-3 space-y-3">
+                  <div className="text-[11px] font-bold text-[#043975] uppercase tracking-wide">
+                    Data Lampiran SPPD (Halaman 2 & 3)
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-semibold text-[#172B43] mb-1">
+                      Alamat Lengkap Tempat Tujuan SPPD
+                    </label>
+                    <input
+                      type="text"
+                      className="w-full text-xs bg-white text-[#172B43] border border-[#C9D3DF] rounded-md px-3 py-2 outline-none focus:border-[#0384D6]"
+                      placeholder="Contoh: Jl. Stasiun Argopuro Blok C50, Kec. Kalipuro, Kab. Banyuwangi"
+                      value={alamatTujuan}
+                      onChange={(e) => setAlamatTujuan(e.target.value)}
+                    />
+                  </div>
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-[11px] font-semibold text-[#172B43] mb-1">
+                        Transportasi
+                      </label>
+                      <input
+                        type="text"
+                        className="w-full text-xs bg-white text-[#172B43] border border-[#C9D3DF] rounded-md px-3 py-2 outline-none focus:border-[#0384D6]"
+                        value={transportasi}
+                        onChange={(e) => setTransportasi(e.target.value)}
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-semibold text-[#172B43] mb-1">
+                        Keterangan Lainnya
+                      </label>
+                      <input
+                        type="text"
+                        className="w-full text-xs bg-white text-[#172B43] border border-[#C9D3DF] rounded-md px-3 py-2 outline-none focus:border-[#0384D6]"
+                        value={keteranganLain}
+                        onChange={(e) => setKeteranganLain(e.target.value)}
+                      />
+                    </div>
+                  </div>
+                </div>
+              )}
             </div>
 
             {/* Modal Footer */}
@@ -613,8 +744,9 @@ export function AdminSuratTugasView() {
               </button>
               <button
                 type="button"
+                disabled={issuing}
                 onClick={handleConfirmIssue}
-                className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-[#043975] hover:bg-[#032B59] rounded-md shadow-xs transition-colors"
+                className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-[#043975] hover:bg-[#032B59] disabled:opacity-50 rounded-md shadow-xs transition-colors"
               >
                 <svg
                   className="w-4 h-4"
@@ -625,7 +757,7 @@ export function AdminSuratTugasView() {
                 >
                   <polyline points="20 6 9 17 4 12" />
                 </svg>
-                <span>Simpan & Terbitkan ST</span>
+                <span>{issuing ? 'Menerbitkan...' : 'Terbitkan ST & Generate PDF'}</span>
               </button>
             </div>
           </div>

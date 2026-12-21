@@ -1,5 +1,5 @@
 // src/modules/dokumen/service.js
-// Penerbitan SK & ST: sumber dana, penomoran otomatis, dan pembuatan record.
+// Penerbitan SK & ST: sumber dana, penomoran otomatis resmi LPPM STIKOM PGRI Banyuwangi.
 import { prisma } from '@/lib/prisma';
 
 export const SUMBER_DANA = ['INTERNAL', 'EKSTERNAL', 'MANDIRI'];
@@ -7,35 +7,62 @@ export const SUMBER_DANA = ['INTERNAL', 'EKSTERNAL', 'MANDIRI'];
 // Status yang boleh menerbitkan dokumen: sudah lolos penilaian reviewer.
 export const STATUS_BOLEH_TERMINBIT = ['LOLOS', 'MENUNGGU_SK_ST'];
 
-/**
- * Penomoran otomatis tahunan.
- *   SK/LPPM/0001/2026
- *   ST/LPPM/0001/2026
- * Nomor dihitung dari record yang sudah ada pada tahun berjalan, lalu
- * dijamin unik oleh unique index di database (lihat migrasi
- * 20261029_unique_nomor_sk_st) — sehingga percobaan serentak tidak
- * pernah menghasilkan nomor ganda, hanya salah satu yang berhasil.
- */
-function susunNomor(prefix, urutan, tahun) {
-  return `${prefix}/LPPM/${String(urutan).padStart(4, '0')}/${tahun}`;
+const BULAN_ROMAWI = [
+  'I', 'II', 'III', 'IV', 'V', 'VI',
+  'VII', 'VIII', 'IX', 'X', 'XI', 'XII',
+];
+
+function bulanRomawi(tanggal) {
+  const d = tanggal ? new Date(tanggal) : new Date();
+  const idx = Number.isNaN(d.getTime()) ? new Date().getMonth() : d.getMonth();
+  return BULAN_ROMAWI[idx] || 'I';
 }
 
-async function nomorBerikutnya(prefix, tahun, tx = prisma) {
-  // Hitung nomor tertinggi yang sudah terpakai pada tahun berjalan.
-  const pola = `${prefix}/LPPM/%/${tahun}`;
+/**
+ * Penomoran otomatis tahunan:
+ * - SK         : SK/LPPM/0001/2026
+ * - ST Penelitian (PH-I) : 01/LPPM-STIKOM BWI/PH-I/IV/2026
+ * - ST Pengabdian (PKM-I): 001/LPPM-STIKOM BWI/PKM-I/VII/2026
+ * Nomor dihitung dari record yang sudah ada pada tahun berjalan, lalu
+ * dijamin unik oleh unique index di database.
+ */
+function susunNomorSk(urutan, tahun) {
+  return `SK/LPPM/${String(urutan).padStart(4, '0')}/${tahun}`;
+}
+
+function susunNomorSt(urutan, jenisProposal, tanggal, tahun) {
+  const isPkm = jenisProposal === 'PENGABDIAN' || jenisProposal === 'KKN';
+  const kode = isPkm ? 'PKM-I' : 'PH-I';
+  const pad = isPkm ? 3 : 2;
+  const romawi = bulanRomawi(tanggal);
+  return `${String(urutan).padStart(pad, '0')}/LPPM-STIKOM BWI/${kode}/${romawi}/${tahun}`;
+}
+
+async function nomorBerikutnyaSk(tahun, tx = prisma) {
+  const pola = `SK/LPPM/%/${tahun}`;
   const row = await tx.$queryRaw`
-    SELECT nomor FROM (
-      SELECT nomor_sk AS nomor FROM documents WHERE nomor_sk LIKE ${pola}
-      UNION ALL
-      SELECT nomor_st AS nomor FROM documents WHERE nomor_st LIKE ${pola}
-    ) t WHERE nomor IS NOT NULL
-    ORDER BY CAST(SUBSTRING_INDEX(nomor, '/', -2) AS UNSIGNED) DESC
+    SELECT nomor_sk AS nomor FROM documents
+    WHERE nomor_sk LIKE ${pola}
+    ORDER BY CAST(SUBSTRING_INDEX(SUBSTRING_INDEX(nomor_sk, '/', 3), '/', -1) AS UNSIGNED) DESC
     LIMIT 1`;
   const terakhir = row?.[0]?.nomor;
-  const urut = terakhir
-    ? parseInt(String(terakhir).split('/')[2], 10) + 1
-    : 1;
-  return { urutan: urut, nomor: susunNomor(prefix, urut, tahun) };
+  const urut = terakhir ? parseInt(String(terakhir).split('/')[2], 10) + 1 : 1;
+  return { urutan: urut, nomor: susunNomorSk(urut, tahun) };
+}
+
+async function nomorBerikutnyaSt(jenisProposal, tanggal, tahun, tx = prisma) {
+  const isPkm = jenisProposal === 'PENGABDIAN' || jenisProposal === 'KKN';
+  const kode = isPkm ? 'PKM-I' : 'PH-I';
+  const pola = `%/LPPM-STIKOM BWI/${kode}/%/${tahun}`;
+  const row = await tx.$queryRaw`
+    SELECT nomor_st AS nomor FROM documents
+    WHERE nomor_st LIKE ${pola}
+    ORDER BY CAST(SUBSTRING_INDEX(nomor_st, '/', 1) AS UNSIGNED) DESC
+    LIMIT 1`;
+  const terakhir = row?.[0]?.nomor;
+  const parsed = terakhir ? parseInt(String(terakhir).split('/')[0], 10) : 0;
+  const urut = Number.isFinite(parsed) && parsed > 0 ? parsed + 1 : 1;
+  return { urutan: urut, nomor: susunNomorSt(urut, jenisProposal, tanggal, tahun) };
 }
 
 /**
@@ -43,32 +70,46 @@ async function nomorBerikutnya(prefix, tahun, tx = prisma) {
  * Semua pemeriksaan berjalan di dalam transaksi agar tidak ada celah
  * antara "dicek" dan "ditulis".
  */
-export async function terbitkanDokumen({ proposal, jenis, userId, tahun }) {
+export async function terbitkanDokumen({ proposal, jenis, userId, tahun, tanggalTerbit }) {
+  const tgl = tanggalTerbit && !Number.isNaN(new Date(tanggalTerbit).getTime())
+    ? new Date(tanggalTerbit)
+    : new Date();
+  const tahunEfektif = tahun || tgl.getFullYear();
+
   return prisma.$transaction(async (tx) => {
     const existing = await tx.documents.findUnique({
       where: { proposalId: proposal.id },
     });
 
     if (jenis === 'SK' && existing?.nomorSk) {
-      return { gagal: 409, code: 'SK_SUDAH_TERBIT',
-               pesan: `SK sudah terbit dengan nomor ${existing.nomorSk}.` };
+      return {
+        gagal: 409,
+        code: 'SK_SUDAH_TERBIT',
+        pesan: `SK sudah terbit dengan nomor ${existing.nomorSk}.`,
+      };
     }
     if (jenis === 'ST' && existing?.nomorSt) {
-      return { gagal: 409, code: 'ST_SUDAH_TERBIT',
-               pesan: `ST sudah terbit dengan nomor ${existing.nomorSt}.` };
+      return {
+        gagal: 409,
+        code: 'ST_SUDAH_TERBIT',
+        pesan: `ST sudah terbit dengan nomor ${existing.nomorSt}.`,
+      };
     }
     // ST mensyaratkan SK lebih dulu — surat tugas tidak mendahului keputusan.
     if (jenis === 'ST' && !existing?.nomorSk) {
-      return { gagal: 409, code: 'SK_BELUM_TERBIT',
-               pesan: 'Surat Tugas hanya dapat diterbitkan setelah SK terbit.' };
+      return {
+        gagal: 409,
+        code: 'SK_BELUM_TERBIT',
+        pesan: 'Surat Tugas hanya dapat diterbitkan setelah SK terbit.',
+      };
     }
 
-    const nSk = jenis === 'SK' ? await nomorBerikutnya('SK', tahun, tx) : null;
-    const nSt = jenis === 'ST' ? await nomorBerikutnya('ST', tahun, tx) : null;
+    const nSk = jenis === 'SK' ? await nomorBerikutnyaSk(tahunEfektif, tx) : null;
+    const nSt = jenis === 'ST' ? await nomorBerikutnyaSt(proposal.jenis, tgl, tahunEfektif, tx) : null;
 
     const data = {
       dibuatOleh: userId,
-      tanggalTerbit: new Date(),
+      tanggalTerbit: tgl,
       ...(nSk ? { nomorSk: nSk.nomor } : {}),
       ...(nSt ? { nomorSt: nSt.nomor } : {}),
     };

@@ -1,5 +1,4 @@
-// GET /api/proposal/[id]/dokumen/st.pdf — unduh Surat Tugas
-// Logika render sama dengan sk.pdf; hanya templat & jenis yang berbeda.
+// GET /api/proposal/[id]/dokumen/st.pdf — unduh Surat Tugas (otomatis pilih templat Penelitian PH-I atau Pengabdian PKM-I + SPPD)
 import { prisma } from '@/lib/prisma';
 import { templateSt } from '@/modules/dokumen/pdf-template';
 import { apiError, ctx } from '@/lib/api';
@@ -15,13 +14,15 @@ async function renderPdf(html) {
   const browser = await puppeteer.launch({
     executablePath: process.env.CHROMIUM_PATH || '/usr/bin/chromium',
     headless: true,
+    env: { ...process.env, XDG_CONFIG_HOME: '/tmp', XDG_CACHE_HOME: '/tmp' },
     args: ['--no-sandbox', '--disable-dev-shm-usage', '--disable-gpu'],
   });
   try {
     const page = await browser.newPage();
-    await page.setContent(html, { waitUntil: 'networkidle0' });
+    await page.setContent(html, { waitUntil: 'load' });
     return await page.pdf({
-      format: 'A4', printBackground: true,
+      format: 'A4',
+      printBackground: true,
       margin: { top: '0', bottom: '0', left: '0', right: '0' },
     });
   } finally {
@@ -43,36 +44,62 @@ export async function GET(req, { params }) {
   const p = await prisma.proposals.findUnique({
     where: { id: params.id },
     select: {
-      judul: true, jenis: true, anggaran: true, sumberDana: true,
+      judul: true,
+      jenis: true,
+      anggaran: true,
+      sumberDana: true,
+      fieldTambahan: true,
       programStudi: { select: { kode: true, nama: true } },
       periode: { select: { nama: true } },
       dosen: { select: { nidn: true, nama: true } },
-      anggota: { select: { user: { select: { nidn: true, nama: true } } } },
+      anggota: {
+        select: {
+          user: {
+            select: {
+              nidn: true,
+              nama: true,
+              programStudi: { select: { nama: true } },
+            },
+          },
+        },
+      },
     },
   });
   if (!p) return apiError('Proposal tidak ditemukan.', 'NOT_FOUND', 404);
 
-  const pembuat = await prisma.documents.findUnique({
-    where: { proposalId: params.id },
-    select: { pembuat: { select: { nidn: true, nama: true } } },
-  });
+  const meta = (p.fieldTambahan && typeof p.fieldTambahan === 'object' && !Array.isArray(p.fieldTambahan))
+    ? (p.fieldTambahan.suratTugas || {})
+    : {};
 
-  const pdf = await renderPdf(templateSt({
-    nomorSk: dok.nomorSk, nomorSt: dok.nomorSt,
+  const html = templateSt({
+    jenis: p.jenis,
+    nomorSk: dok.nomorSk,
+    nomorSt: dok.nomorSt,
     tanggalTerbit: dok.tanggalTerbit,
     judul: p.judul,
     jenisLabel: JENIS_PROPOSAL[p.jenis] ?? p.jenis,
-    ketuaNama: p.dosen?.nama, ketuaNidn: p.dosen?.nidn,
+    ketuaNama: p.dosen?.nama,
+    ketuaNidn: p.dosen?.nidn,
     prodi: p.programStudi ? `${p.programStudi.nama} (${p.programStudi.kode})` : '-',
+    prodiNama: p.programStudi?.nama ?? '-',
     periode: p.periode?.nama ?? '-',
-    sumberDanaLabel: p.sumberDana ?? '-',
+    sumberDanaLabel: p.sumberDana ?? 'MANDIRI',
     anggaran: p.anggaran,
-    anggota: (p.anggota ?? []).map((a) => a.user),
-    penandatanganNama: pembuat?.pembuat?.nama,
-    penandatanganNidn: pembuat?.pembuat?.nidn,
-  }));
+    anggota: (p.anggota ?? []).map((a) => ({
+      nama: a.user?.nama,
+      nidn: a.user?.nidn,
+      prodi: a.user?.programStudi?.nama || p.programStudi?.nama || '-',
+    })),
+    waktuPelaksanaan: meta.waktuPelaksanaan,
+    tempat: meta.tempat,
+    alamatTujuan: meta.alamatTujuan,
+    transportasi: meta.transportasi,
+    keteranganLain: meta.keteranganLain,
+    anggotaMahasiswa: Array.isArray(meta.anggotaMahasiswa) ? meta.anggotaMahasiswa : [],
+  });
 
-  const namaFile = `${dok.nomorSt.replace(/\//g, '-')}.pdf`;
+  const pdf = await renderPdf(html);
+  const namaFile = `${dok.nomorSt.replace(/[\/\s]+/g, '-')}.pdf`;
   return new Response(pdf, {
     status: 200,
     headers: {

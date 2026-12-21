@@ -31,11 +31,12 @@ async function renderPdf(html) {
   const browser = await puppeteer.launch({
     executablePath: process.env.CHROMIUM_PATH || '/usr/bin/chromium',
     headless: true,
+    env: { ...process.env, XDG_CONFIG_HOME: '/tmp', XDG_CACHE_HOME: '/tmp' },
     args: ['--no-sandbox', '--disable-dev-shm-usage', '--disable-gpu'],
   });
   try {
     const page = await browser.newPage();
-    await page.setContent(html, { waitUntil: 'networkidle0' });
+    await page.setContent(html, { waitUntil: 'load' });
     return await page.pdf({
       format: 'A4', printBackground: true,
       margin: { top: '0', bottom: '0', left: '0', right: '0' },
