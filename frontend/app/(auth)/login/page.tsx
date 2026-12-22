@@ -82,7 +82,6 @@ export default function LoginPage() {
   const {
     register,
     handleSubmit,
-    setValue,
     formState: { errors },
   } = useForm<LoginFormData>({
     resolver: zodResolver(loginSchema),
@@ -149,12 +148,6 @@ export default function LoginPage() {
       description: `Mengarahkan ke dashboard...`,
     });
     router.push(def?.url || "/dosen");
-  };
-
-  const handleQuickFill = (nidn: string, pass: string) => {
-    setValue("nidn", nidn, { shouldValidate: true });
-    setValue("password", pass, { shouldValidate: true });
-    setAuthError(null);
   };
 
   return (
@@ -288,66 +281,6 @@ export default function LoginPage() {
               )}
             </button>
           </form>
-
-          {/* Demo Quick-Fill Section */}
-          <div className="mt-7 pt-5 border-t border-[#E4E9F0]">
-            <div className="text-[11px] font-bold text-[#52647A] uppercase tracking-wider mb-3">
-              Akun Uji Coba SSO (Klik untuk Isi Cepat)
-            </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-              <button
-                type="button"
-                onClick={() => handleQuickFill("0412345684", "LppmDemo123!")}
-                className="bg-[#F8FAFC] border border-[#C9D3DF] hover:border-[#0384D6] hover:bg-[#EAF3FA] rounded-lg p-2.5 text-left transition-colors cursor-pointer"
-              >
-                <span className="block text-xs font-bold text-[#043975]">
-                  Prof. Multi Role
-                </span>
-                <span className="block text-[11px] text-[#52647A]">
-                  Dosen · Kaprodi
-                </span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => handleQuickFill("9999999001", "LppmDemo123!")}
-                className="bg-[#F8FAFC] border border-[#C9D3DF] hover:border-[#0384D6] hover:bg-[#EAF3FA] rounded-lg p-2.5 text-left transition-colors cursor-pointer"
-              >
-                <span className="block text-xs font-bold text-[#043975]">
-                  Admin LPPM
-                </span>
-                <span className="block text-[11px] text-[#52647A]">
-                  Tata Kelola &amp; Verifikator
-                </span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => handleQuickFill("0412345678", "LppmDemo123!")}
-                className="bg-[#F8FAFC] border border-[#C9D3DF] hover:border-[#0384D6] hover:bg-[#EAF3FA] rounded-lg p-2.5 text-left transition-colors cursor-pointer"
-              >
-                <span className="block text-xs font-bold text-[#043975]">
-                  Kaprodi TI
-                </span>
-                <span className="block text-[11px] text-[#52647A]">
-                  Verifikasi Keilmuan Prodi
-                </span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => handleQuickFill("9999999003", "LppmDemo123!")}
-                className="bg-[#F8FAFC] border border-[#C9D3DF] hover:border-[#0384D6] hover:bg-[#EAF3FA] rounded-lg p-2.5 text-left transition-colors cursor-pointer"
-              >
-                <span className="block text-xs font-bold text-[#043975]">
-                  Ketua LPPM
-                </span>
-                <span className="block text-[11px] text-[#52647A]">
-                  Pimpinan Lembaga
-                </span>
-              </button>
-            </div>
-          </div>
         </section>
       ) : (
         /* ========================================================

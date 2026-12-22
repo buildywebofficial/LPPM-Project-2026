@@ -251,7 +251,7 @@ export function AdminPenggunaView() {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include',
-        body: JSON.stringify({ password: 'LppmDemo123!' }),
+        body: JSON.stringify({ password: 'StikomBwi2026!' }),
       });
       const body = await res.json();
       if (body?.status !== 'success') {
