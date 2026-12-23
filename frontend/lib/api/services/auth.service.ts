@@ -25,6 +25,7 @@ const ROLE_MAP: Record<string, RoleKey> = {
   ADMIN: "ADMIN",
   KETUA_LPPM: "KETUA_LPPM",
   KETUA_STIKOM: "KETUA_LPPM",
+  PRODI: "KAPRODI",
 };
 
 function petakanAkun(u: AuthLoginResponseData["user"]): UserAccount {

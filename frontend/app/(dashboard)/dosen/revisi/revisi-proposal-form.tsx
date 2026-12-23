@@ -68,6 +68,7 @@ export function RevisiProposalForm({
 
         if (batal) return;
         setData({
+          id: String(target.id),
           code: String(target.id).slice(0, 8).toUpperCase(),
           title: target.judul ?? "",
           scheme: target.jenis ?? "—",
@@ -177,7 +178,7 @@ export function RevisiProposalForm({
       {/* Tombol Navigasi Kembali */}
       <div className="flex items-center justify-between">
         <Link
-          href={`/dosen/proposal/${data.code}`}
+          href={`/dosen/proposal/${data.id}`}
           className="inline-flex items-center gap-2 text-xs font-semibold text-[#043975] hover:text-[#0384D6] transition-colors"
         >
           <ArrowLeft className="w-4 h-4" />
@@ -393,7 +394,7 @@ export function RevisiProposalForm({
 
           <div className="flex items-center gap-3 w-full sm:w-auto">
             <Link
-              href={`/dosen/proposal/${data.code}`}
+              href={`/dosen/proposal/${data.id}`}
               className="w-1/2 sm:w-auto inline-flex items-center justify-center px-5 py-2.5 border border-[#C9D3DF] text-[#52647A] hover:bg-[#F4F6F9] text-xs font-semibold rounded-lg transition-colors"
             >
               Batal

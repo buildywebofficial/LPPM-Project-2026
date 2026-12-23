@@ -287,7 +287,7 @@ export function KaprodiDashboardView({
 
                   <td className="py-4 px-5 align-middle text-right">
                     <Link
-                      href={`/kaprodi/verifikasi/${item.code}`}
+                      href={`/kaprodi/verifikasi/${item.id}`}
                       className="inline-flex items-center justify-center px-4 py-1.5 border border-[#043975] text-[#043975] hover:bg-[#EAF3FA] text-[12px] font-semibold rounded-lg transition-colors whitespace-nowrap"
                     >
                       Proses Verifikasi

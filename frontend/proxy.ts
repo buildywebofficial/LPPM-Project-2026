@@ -12,8 +12,8 @@ const COOKIE = "lppm_token";
 const RULES: Array<[RegExp, string[]]> = [
   [/^\/admin(\/|$)/, ["ADMIN"]],
   [/^\/ketua(\/|$)/, ["KETUA_STIKOM", "KETUA_LPPM"]],
-  [/^\/kaprodi(\/|$)/, ["KAPRODI"]],
-  [/^\/prodi(\/|$)/, ["PRODI"]],
+  [/^\/kaprodi(\/|$)/, ["KAPRODI", "PRODI"]],
+  [/^\/prodi(\/|$)/, ["PRODI", "KAPRODI"]],
   [/^\/reviewer(\/|$)/, ["REVIEWER"]],
   [/^\/dosen(\/|$)/, ["DOSEN"]],
 ];
@@ -24,7 +24,7 @@ const HOME: Record<string, string> = {
   KETUA_STIKOM: "/ketua",
   KETUA_LPPM: "/ketua",
   KAPRODI: "/kaprodi",
-  PRODI: "/prodi",
+  PRODI: "/kaprodi",
   REVIEWER: "/reviewer",
   DOSEN: "/dosen",
 };

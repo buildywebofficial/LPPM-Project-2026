@@ -7,8 +7,8 @@ import { apiSuccess, apiError, ctx } from '@/lib/api';
 
 export async function GET(req) {
   const c = ctx(req);
-  if (!c.hasRole('KAPRODI')) {
-    return apiError('Rekap program studi khusus role KAPRODI.', 'FORBIDDEN', 403);
+  if (!c.hasRole('KAPRODI') && !c.hasRole('PRODI')) {
+    return apiError('Rekap program studi khusus role KAPRODI / PRODI.', 'FORBIDDEN', 403);
   }
 
   const u = await prisma.users.findUnique({

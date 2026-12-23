@@ -35,7 +35,7 @@ const ROLE_RULES = [
   { prefix: '/api/admin/rekap',      roles: ['ADMIN', 'KETUA_STIKOM', 'KETUA_LPPM'] },
   { prefix: '/api/admin',      roles: ['ADMIN'] },
   { prefix: '/api/ketua',      roles: ['KETUA_STIKOM', 'KETUA_LPPM'] },
-  { prefix: '/api/kaprodi',    roles: ['KAPRODI'] },
+  { prefix: '/api/kaprodi',    roles: ['KAPRODI', 'PRODI'] },
   { prefix: '/api/prodi',      roles: ['PRODI'] },
   { prefix: '/api/reviewer',   roles: ['REVIEWER'] },
   { prefix: '/api/verifikasi', roles: ['KAPRODI', 'ADMIN'] },

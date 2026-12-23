@@ -211,7 +211,7 @@ export function AntreanVerifikasiView() {
 
                     <td className="py-4 px-4 align-top text-right">
                       <Link
-                        href={`/kaprodi/verifikasi/${item.code}`}
+                        href={`/kaprodi/verifikasi/${item.id}`}
                         className="inline-flex items-center gap-1.5 px-3.5 py-1.5 border border-[#043975] text-[#043975] hover:bg-[#EAF3FA] text-[11px] font-bold rounded-lg transition-colors whitespace-nowrap"
                       >
                         <span>Verifikasi Usulan</span>

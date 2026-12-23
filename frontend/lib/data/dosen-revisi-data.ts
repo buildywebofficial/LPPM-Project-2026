@@ -10,6 +10,7 @@ export interface RevisiReviewerNote {
 }
 
 export interface RevisiProposalData {
+  id?: string;
   code: string;
   title: string;
   scheme: string;
