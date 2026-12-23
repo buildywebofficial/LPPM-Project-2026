@@ -20,12 +20,17 @@ export async function PATCH(req, { params }) {
   const p = await prisma.berita.findUnique({ where: { id: params.id } });
   if (!p) return apiError('Berita tidak ditemukan.', 'NOT_FOUND', 404);
 
-  if (p.status === 'TERBIT') {
-    return apiError('Berita yang sudah terbit tidak dapat disunting. Tarik dulu ke DRAFT.', 'SUDAH_TAYANG', 409);
-  }
-
-  const { ok: lolos, data: d, res } = parseBody(beritaSchema.partial(), await req.json());
+  const rawBody = await req.json().catch(() => null);
+  const { ok: lolos, data: d, res } = parseBody(beritaSchema.partial(), rawBody);
   if (!lolos) return res;
+
+  const statusReq = rawBody?.status;
+  const statusUpdate =
+    statusReq === 'TERBIT'
+      ? { status: 'TERBIT', publishedAt: p.publishedAt ?? new Date() }
+      : statusReq === 'DRAFT'
+        ? { status: 'DRAFT' }
+        : {};
 
   try {
     const r = await prisma.berita.update({
@@ -35,10 +40,26 @@ export async function PATCH(req, { params }) {
         ...(d.konten !== undefined ? { konten: d.konten } : {}),
         ...(d.kategori !== undefined ? { kategori: d.kategori } : {}),
         ...(d.gambar !== undefined ? { gambar: d.gambar } : {}),
+        ...statusUpdate,
       },
       select: TAMPIL,
     });
     return apiSuccess({ berita: r, message: 'Berita diperbarui.' });
+  } catch (e) {
+    return fromPrisma(e, { sumber: 'Berita' });
+  }
+}
+
+export async function DELETE(req, { params }) {
+  const c = ctx(req);
+  if (!c.hasRole('ADMIN')) return apiError('Khusus role ADMIN.', 'FORBIDDEN', 403);
+
+  const p = await prisma.berita.findUnique({ where: { id: params.id } });
+  if (!p) return apiError('Berita tidak ditemukan.', 'NOT_FOUND', 404);
+
+  try {
+    await prisma.berita.delete({ where: { id: params.id } });
+    return apiSuccess({ id: params.id, message: 'Berita dihapus.' });
   } catch (e) {
     return fromPrisma(e, { sumber: 'Berita' });
   }

@@ -264,6 +264,7 @@ export function AdminBeritaView() {
             judul: newsForm.judul.trim(),
             konten,
             kategori: newsForm.kategori,
+            status: newsForm.status === "Tayang" ? "TERBIT" : "DRAFT",
           }),
         });
         const body = await res.json();
@@ -297,6 +298,7 @@ export function AdminBeritaView() {
             judul: newsForm.judul.trim(),
             konten,
             kategori: newsForm.kategori,
+            status: newsForm.status === "Tayang" ? "TERBIT" : "DRAFT",
           }),
         });
         const body = await res.json();
