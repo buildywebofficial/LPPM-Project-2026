@@ -1,4 +1,5 @@
 // GET /api/publikasi — daftar publikasi (luaran bertipe jurnal) untuk portal publik.
+export const dynamic = 'force-dynamic';
 import { prisma } from '@/lib/prisma';
 import { apiSuccess } from '@/lib/api';
 

@@ -1,5 +1,6 @@
 // GET /api/public/statistik — agregat usulan untuk beranda & halaman analisis publik (tanpa login)
 // Hanya angka agregat dari database, tanpa data identitas pengusul/detail sensitif.
+export const dynamic = 'force-dynamic';
 import { prisma } from '@/lib/prisma';
 import { apiSuccess } from '@/lib/api';
 

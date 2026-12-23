@@ -50,7 +50,7 @@ export async function verifyToken(token) {
 export function setAuthCookie(token) {
   cookies().set(COOKIE_NAME, token, {
     httpOnly: true,
-    secure: process.env.NODE_ENV === 'production',
+    secure: process.env.COOKIE_SECURE === 'true',
     sameSite: 'lax',
     path: '/',
     maxAge: MAX_AGE,

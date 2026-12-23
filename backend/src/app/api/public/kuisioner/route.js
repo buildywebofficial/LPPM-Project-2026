@@ -3,6 +3,7 @@
 //
 // Publik hanya melihat kuisioner AKTIF, dan hanya yang AKTIF yang menerima
 // jawaban — DRAFT belum siap, SELESAI sudah ditutup.
+export const dynamic = 'force-dynamic';
 import { prisma } from '@/lib/prisma';
 import { apiSuccess, apiError } from '@/lib/api';
 import { parseBody, fromPrisma } from '@/lib/validate';
