@@ -214,10 +214,11 @@ const [data, setData] = React.useState(KETUA_NETRAL);
           <Calendar className="w-3.5 h-3.5" />
           <span>
             Data diperbarui:{" "}
-            <strong>
+            <strong suppressHydrationWarning>
               {new Date().toLocaleString("id-ID", {
                 day: "numeric", month: "long", year: "numeric",
                 hour: "2-digit", minute: "2-digit",
+                timeZone: "Asia/Jakarta",
               })}{" "}WIB
             </strong>
           </span>
