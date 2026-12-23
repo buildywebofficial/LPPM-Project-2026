@@ -83,15 +83,11 @@ function PengajuanProposalForm() {
 
     if (dSelesai < dMulai) {
       return {
-        text: "Peringatan: Tanggal selesai tidak boleh mendahului tanggal mulai!",
+        text: "Tanggal selesai tidak boleh mendahului tanggal mulai!",
         isWarning: true,
+        warningText: "Periksa kembali tanggal mulai dan tanggal selesai pelaksanaan.",
       };
     }
-
-    // Peringatan jika melebihi 30 November
-    const isExceedingNovember =
-      dSelesai.getMonth() === 11 ||
-      dSelesai.getFullYear() > dMulai.getFullYear();
 
     let months =
       (dSelesai.getFullYear() - dMulai.getFullYear()) * 12 +
@@ -101,14 +97,17 @@ function PengajuanProposalForm() {
 
     const strMulai = MONTH_NAMES[dMulai.getMonth()];
     const strSelesai = MONTH_NAMES[dSelesai.getMonth()];
+    const tahunMulai = dMulai.getFullYear();
     const tahunSelesai = dSelesai.getFullYear();
+    const rentang =
+      tahunMulai === tahunSelesai
+        ? `${strMulai} – ${strSelesai} ${tahunSelesai}`
+        : `${strMulai} ${tahunMulai} – ${strSelesai} ${tahunSelesai}`;
 
     return {
-      text: `${months} Bulan (${strMulai} – ${strSelesai} ${tahunSelesai})`,
-      isWarning: isExceedingNovember,
-      warningText: isExceedingNovember
-        ? "Peringatan: Seluruh riset wajib selesai sebelum Desember (maksimal akhir November tahun berjalan)!"
-        : undefined,
+      text: `${months} Bulan (${rentang})`,
+      isWarning: false,
+      warningText: undefined,
     };
   }, [watchTglMulai, watchTglSelesai]);
 
@@ -554,11 +553,22 @@ function PengajuanProposalForm() {
                   type="date"
                   id="tgl_mulai"
                   {...register("tgl_mulai")}
-                  className="w-full text-[13px] px-3.5 py-2 border border-[#C9D3DF] rounded-lg bg-white text-[#172B43] focus:outline-none focus:border-[#0384D6]"
+                  className={cn(
+                    "w-full text-[13px] px-3.5 py-2 border rounded-lg bg-white text-[#172B43] focus:outline-none transition-colors",
+                    errors.tgl_mulai
+                      ? "border-red-500"
+                      : "border-[#C9D3DF] focus:border-[#0384D6]"
+                  )}
                 />
-                <span className="text-[11px] text-[#52647A]">
-                  Awal siklus pelaksanaan riset.
-                </span>
+                {errors.tgl_mulai ? (
+                  <span className="text-[11px] text-red-600 font-medium">
+                    {errors.tgl_mulai.message}
+                  </span>
+                ) : (
+                  <span className="text-[11px] text-[#52647A]">
+                    Awal siklus pelaksanaan kegiatan.
+                  </span>
+                )}
               </div>
 
               <div className="flex flex-col gap-2">
@@ -572,13 +582,24 @@ function PengajuanProposalForm() {
                 <input
                   type="date"
                   id="tgl_selesai"
-                  max="2026-11-30"
+                  min={watchTglMulai || undefined}
                   {...register("tgl_selesai")}
-                  className="w-full text-[13px] px-3.5 py-2 border border-[#C9D3DF] rounded-lg bg-white text-[#172B43] focus:outline-none focus:border-[#0384D6]"
+                  className={cn(
+                    "w-full text-[13px] px-3.5 py-2 border rounded-lg bg-white text-[#172B43] focus:outline-none transition-colors",
+                    errors.tgl_selesai
+                      ? "border-red-500"
+                      : "border-[#C9D3DF] focus:border-[#0384D6]"
+                  )}
                 />
-                <span className="text-[11px] text-[#52647A]">
-                  Wajib selesai sebelum Desember (maksimal akhir November tahun berjalan).
-                </span>
+                {errors.tgl_selesai ? (
+                  <span className="text-[11px] text-red-600 font-medium">
+                    {errors.tgl_selesai.message}
+                  </span>
+                ) : (
+                  <span className="text-[11px] text-[#52647A]">
+                    Tanggal berakhirnya pelaksanaan kegiatan (minimal sama dengan tanggal mulai).
+                  </span>
+                )}
               </div>
             </div>
 

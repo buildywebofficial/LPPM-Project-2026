@@ -29,7 +29,16 @@ export const proposalSubmissionSchema = z.object({
   nama_jurnal_target: z
     .string()
     .min(3, "Rencana nama jurnal sasaran minimal 3 karakter"),
-});
+}).refine(
+  (data) => {
+    if (!data.tgl_mulai || !data.tgl_selesai) return true;
+    return data.tgl_selesai >= data.tgl_mulai;
+  },
+  {
+    message: "Tanggal selesai tidak boleh mendahului tanggal mulai",
+    path: ["tgl_selesai"],
+  }
+);
 
 export type ProposalSubmissionFormData = z.infer<
   typeof proposalSubmissionSchema
