@@ -14,8 +14,8 @@ const PETA_ROLE: Record<string, CivitasUser["roles"][number]> = {
   REVIEWER: "Reviewer",
   KAPRODI: "Kaprodi",
   PRODI: "Prodi",
-  KETUA_LPPM: "Ketua LPPM",
-  KETUA_STIKOM: "Ketua STIKOM",
+  KETUA_LPPM: "Ketua",
+  KETUA_STIKOM: "Ketua",
 };
 
 function inisial(nama: string): string {
@@ -182,8 +182,7 @@ export function AdminPenggunaView() {
       Kaprodi: 'KAPRODI',
       Prodi: 'PRODI',
       Admin: 'ADMIN',
-      'Ketua LPPM': 'KETUA_LPPM',
-      'Ketua STIKOM': 'KETUA_STIKOM',
+      Ketua: 'KETUA_LPPM',
     };
     const apiRoles = formRoles.map((r) => ROLE_TO_API[r] ?? 'DOSEN');
     const apiStatus = formStatus === 'Nonaktif' ? 'NONAKTIF' : 'AKTIF';
@@ -323,10 +322,8 @@ export function AdminPenggunaView() {
         return 'text-[#166534] font-semibold';
       case 'Admin':
         return 'text-[#B45309] font-semibold';
-      case 'Ketua LPPM':
+      case 'Ketua':
         return 'text-[#6D28D9] font-semibold';
-      case 'Ketua STIKOM':
-        return 'text-[#4F46E5] font-semibold';
       case 'Prodi':
         return 'text-[#0F766E] font-semibold';
       default:
@@ -455,8 +452,7 @@ export function AdminPenggunaView() {
                 <option value="Kaprodi">Ketua Program Studi (Kaprodi)</option>
                 <option value="Prodi">Staf Program Studi (Prodi)</option>
                 <option value="Admin">Administrator LPPM</option>
-                <option value="Ketua LPPM">Ketua LPPM (Read-Only)</option>
-                <option value="Ketua STIKOM">Ketua STIKOM (Read-Only)</option>
+                <option value="Ketua">Ketua (Read-Only)</option>
               </select>
             </div>
 
@@ -584,10 +580,8 @@ export function AdminPenggunaView() {
                                 ? 'Kaprodi'
                                 : r === 'Prodi'
                                 ? 'Staf Program Studi (Prodi)'
-                                : r === 'Ketua LPPM'
-                                ? 'Ketua LPPM (Read-Only)'
-                                : r === 'Ketua STIKOM'
-                                ? 'Ketua STIKOM (Read-Only)'
+                                : r === 'Ketua'
+                                ? 'Ketua (Read-Only)'
                                 : 'Administrator LPPM'}
                             </span>
                             {idx < user.roles.length - 1 && (
@@ -853,23 +847,11 @@ export function AdminPenggunaView() {
                     <input
                       type="checkbox"
                       className="rounded text-[#043975] focus:ring-0"
-                      checked={formRoles.includes('Ketua LPPM')}
-                      onChange={() => handleToggleRole('Ketua LPPM')}
+                      checked={formRoles.includes('Ketua')}
+                      onChange={() => handleToggleRole('Ketua')}
                     />
                     <span className="text-xs text-[#172B43] font-medium">
-                      Ketua LPPM (Read-Only)
-                    </span>
-                  </label>
-
-                  <label className="flex items-center gap-2 p-2 rounded border border-[#E4E9F0] hover:bg-[#F8FAFC] cursor-pointer">
-                    <input
-                      type="checkbox"
-                      className="rounded text-[#043975] focus:ring-0"
-                      checked={formRoles.includes('Ketua STIKOM')}
-                      onChange={() => handleToggleRole('Ketua STIKOM')}
-                    />
-                    <span className="text-xs text-[#172B43] font-medium">
-                      Ketua STIKOM (Read-Only)
+                      Ketua (Read-Only)
                     </span>
                   </label>
                 </div>

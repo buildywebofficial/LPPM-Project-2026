@@ -4,8 +4,7 @@ export type RoleType =
   | 'Kaprodi'
   | 'Prodi'
   | 'Admin'
-  | 'Ketua LPPM'
-  | 'Ketua STIKOM';
+  | 'Ketua';
 
 export type UserStatus = 'Aktif' | 'Nonaktif';
 
