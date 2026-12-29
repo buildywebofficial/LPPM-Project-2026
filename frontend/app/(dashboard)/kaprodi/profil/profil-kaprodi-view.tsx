@@ -357,9 +357,7 @@ export function ProfilKaprodiView() {
                     placeholder="Masukkan kata sandi lama Anda"
                     className="w-full text-xs sm:text-[13px] px-3.5 py-2.5 pr-10 bg-white border border-[#C9D3DF] rounded-lg text-[#172B43] focus:border-[#0384D6] outline-none transition-colors"
                   />
-                  <button
-                    type="button"
-                    onClick={() => setShowOldPass(!showOldPass)}
+                  <button type="button" aria-label={showOldPass ? "Sembunyikan kata sandi" : "Tampilkan kata sandi"} onClick={() => setShowOldPass(!showOldPass)}
                     className="absolute right-3 top-1/2 -translate-y-1/2 text-[#52647A] hover:text-[#043975] cursor-pointer"
                   >
                     {showOldPass ? (
@@ -396,9 +394,7 @@ export function ProfilKaprodiView() {
                       placeholder="Min. 8 karakter (huruf besar & angka)"
                       className="w-full text-xs sm:text-[13px] px-3.5 py-2.5 pr-10 bg-white border border-[#C9D3DF] rounded-lg text-[#172B43] focus:border-[#0384D6] outline-none transition-colors"
                     />
-                    <button
-                      type="button"
-                      onClick={() => setShowNewPass(!showNewPass)}
+                    <button type="button" aria-label={showNewPass ? "Sembunyikan kata sandi" : "Tampilkan kata sandi"} onClick={() => setShowNewPass(!showNewPass)}
                       className="absolute right-3 top-1/2 -translate-y-1/2 text-[#52647A] hover:text-[#043975] cursor-pointer"
                     >
                       {showNewPass ? (
@@ -434,9 +430,7 @@ export function ProfilKaprodiView() {
                       placeholder="Ulangi kata sandi baru"
                       className="w-full text-xs sm:text-[13px] px-3.5 py-2.5 pr-10 bg-white border border-[#C9D3DF] rounded-lg text-[#172B43] focus:border-[#0384D6] outline-none transition-colors"
                     />
-                    <button
-                      type="button"
-                      onClick={() => setShowConfirmPass(!showConfirmPass)}
+                    <button type="button" aria-label={showConfirmPass ? "Sembunyikan kata sandi" : "Tampilkan kata sandi"} onClick={() => setShowConfirmPass(!showConfirmPass)}
                       className="absolute right-3 top-1/2 -translate-y-1/2 text-[#52647A] hover:text-[#043975] cursor-pointer"
                     >
                       {showConfirmPass ? (

@@ -159,6 +159,12 @@ export function AdminPenggunaView() {
       return;
     }
 
+    if (!formEmail.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formEmail.trim())) {
+      setFormError('Email institusi wajib diisi dengan format yang valid.');
+      showToast('Validasi gagal: Email institusi wajib diisi.');
+      return;
+    }
+
     if (formRoles.length === 0) {
       setFormError('Minimal satu peran SSO wajib dipilih.');
       showToast('Validasi gagal: Minimal satu peran SSO wajib dipilih.');
@@ -254,6 +260,26 @@ export function AdminPenggunaView() {
         showToast(`Civitas baru ${formNama.trim()} berhasil disimpan ke database.`);
       }
       setIsModalOpen(false);
+    } catch {
+      showToast('Tidak dapat terhubung ke server LPPM.');
+    }
+  };
+
+  // Hapus permanen akun melalui backend
+  const handleDeleteUser = async (user: CivitasUser) => {
+    if (!window.confirm(`Hapus permanen akun "${user.nama}" (${user.nidn})?`)) return;
+    try {
+      const res = await fetch(`/api/akun/${user.id}`, {
+        method: 'DELETE',
+        credentials: 'include',
+      });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok || body?.status !== 'success') {
+        showToast(body?.detail ?? `Gagal menghapus pengguna (Status ${res.status})`);
+        return;
+      }
+      setUsers((prev) => prev.filter((u) => u.id !== user.id));
+      showToast(`Akun ${user.nama} berhasil dihapus dari sistem.`);
     } catch {
       showToast('Tidak dapat terhubung ke server LPPM.');
     }
@@ -601,24 +627,34 @@ export function AdminPenggunaView() {
                     </td>
 
                     {/* Aksi */}
-                    <td className="py-3.5 px-5 text-right">
-                      <button
-                        type="button"
-                        onClick={() => handleOpenEditModal(user)}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-[#043975] bg-white border border-[#C9D3DF] hover:bg-[#F4F6F9] rounded-md transition-colors"
-                      >
-                        <svg
-                          className="w-3.5 h-3.5"
-                          viewBox="0 0 24 24"
-                          fill="none"
-                          stroke="currentColor"
-                          strokeWidth="2"
+                    <td className="py-3.5 px-5 text-right whitespace-nowrap">
+                      <div className="inline-flex items-center gap-1.5 justify-end">
+                        <button
+                          type="button"
+                          onClick={() => handleOpenEditModal(user)}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-[#043975] bg-white border border-[#C9D3DF] hover:bg-[#F4F6F9] rounded-md transition-colors cursor-pointer"
                         >
-                          <path d="M12 20h9" />
-                          <path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z" />
-                        </svg>
-                        <span>Kelola</span>
-                      </button>
+                          <svg
+                            className="w-3.5 h-3.5"
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            strokeWidth="2"
+                          >
+                            <path d="M12 20h9" />
+                            <path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z" />
+                          </svg>
+                          <span>Kelola</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteUser(user)}
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-[#B42318] bg-white border border-[#F5C2C0] hover:bg-[#FEF2F2] rounded-md transition-colors cursor-pointer"
+                          title="Hapus Pengguna"
+                        >
+                          <span>Hapus</span>
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 ))

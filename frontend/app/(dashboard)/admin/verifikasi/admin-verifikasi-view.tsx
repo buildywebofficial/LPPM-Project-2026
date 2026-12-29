@@ -34,6 +34,19 @@ const PETA_STATUS: Record<string, StatusVerifikasi> = {
   SELESAI: "LOLOS",
 };
 
+const LABEL_STATUS_NOTE: Record<string, string> = {
+  DRAFT: "Masih Draf",
+  MENUNGGU_VERIFIKASI_KAPRODI: "Menunggu Verifikasi Kaprodi",
+  MENUNGGU_VERIFIKASI_ADMIN: "Menunggu Verifikasi Admin",
+  MENUNGGU_REVIEW: "Dalam Penilaian Reviewer",
+  PERLU_REVISI: "Perlu Revisi Pengusul",
+  PERLU_KEPUTUSAN: "Menunggu Keputusan Pleno",
+  MENUNGGU_SK_ST: "Siap Penerbitan SK/ST",
+  LOLOS: "Lolos Didanai",
+  DITOLAK: "Ditolak",
+  SELESAI: "Selesai",
+};
+
 const PETA_SKEMA: Record<string, SkemaType> = {
   PENELITIAN: "PTU", PENGABDIAN: "PDP", KKN: "PKM",
 };
@@ -76,7 +89,7 @@ export function AdminVerifikasiView() {
           skemaNama: p.jenis ?? "PENELITIAN",
           pagu: p.anggaran && Number(p.anggaran) > 0 ? `Rp ${Number(p.anggaran).toLocaleString("id-ID")}` : "—",
           status: PETA_STATUS[p.status ?? "DRAFT"] ?? "MENUNGGU",
-          statusNote: p.status ?? "",
+          statusNote: LABEL_STATUS_NOTE[p.status ?? ""] ?? p.status ?? "",
           driveLink: p.fieldTambahan?.["Tautan Drive"] ?? "",
         })));
       } catch { /* tetap data awal */ }

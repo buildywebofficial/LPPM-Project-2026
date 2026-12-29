@@ -319,15 +319,22 @@ export function ReviewerTugasView() {
                         {task.prodi} · Anggota: {task.membersInfo}
                       </div>
                       <div>
-                        <a
-                          href={task.proposalPdfUrl}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="text-xs font-medium text-[#0384D6] hover:text-[#026BB0] hover:underline inline-flex items-center gap-1.5"
-                        >
-                          <FileText className="w-3.5 h-3.5 shrink-0" />
-                          <span>Unduh / Buka Naskah Proposal Lengkap (PDF)</span>
-                        </a>
+                        {task.proposalPdfUrl ? (
+                          <a
+                            href={task.proposalPdfUrl}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="text-xs font-medium text-[#0384D6] hover:text-[#026BB0] hover:underline inline-flex items-center gap-1.5"
+                          >
+                            <FileText className="w-3.5 h-3.5 shrink-0" />
+                            <span>Unduh / Buka Naskah Proposal Lengkap (PDF)</span>
+                          </a>
+                        ) : (
+                          <span className="text-xs font-medium text-[#64748B] inline-flex items-center gap-1.5 italic">
+                            <FileText className="w-3.5 h-3.5 shrink-0 text-[#94A3B8]" />
+                            <span>Belum ada tautan dokumen</span>
+                          </span>
+                        )}
                       </div>
                     </td>
 

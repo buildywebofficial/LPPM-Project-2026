@@ -100,16 +100,32 @@ const [data, setData] = React.useState(KETUA_NETRAL);
     const perProdi = Array.from(prodiMap.entries()).map(([programStudi, jumlah]) => ({ programStudi, jumlah }));
     const perJenis = Array.from(jenisMap.entries()).map(([jenis, info]) => ({ jenis, ...info }));
 
-    const daftar = props.slice(0, 5).map((p) => {
+    const LABEL_STATUS_KETUA: Record<string, string> = {
+      LOLOS: "Lolos Didanai",
+      MENUNGGU_SK_ST: "Siap Penerbitan ST",
+      SELESAI: "Selesai",
+    };
+    const LABEL_JENIS_KETUA: Record<string, string> = {
+      PENELITIAN: "Penelitian",
+      PENGABDIAN: "Pengabdian Masyarakat",
+      KKN: "KKN",
+    };
+
+    const siapStProps = props.filter((p) =>
+      ["LOLOS", "MENUNGGU_SK_ST", "SELESAI"].includes(p.status ?? "")
+    );
+    const daftar = siapStProps.slice(0, 5).map((p) => {
       const ang = p.anggaran ? Number(p.anggaran) : 0;
+      const rawFt = (p as Record<string, any>).fieldTambahan;
+      const ft = (rawFt && typeof rawFt === "object" ? rawFt : {}) as Record<string, any>;
       return {
-        id: p.id,
-        skema: p.jenis ?? "PENELITIAN",
+        id: String(p.id).slice(0, 8).toUpperCase(),
+        skema: LABEL_JENIS_KETUA[p.jenis ?? ""] ?? p.jenis ?? "Penelitian",
         judul: p.judul ?? "",
         ketua: p.dosen?.nama ?? "—",
-        target: "—",
+        target: ft["Target Luaran"] || "",
         prodi: p.programStudi?.nama ?? "—",
-        status: p.status ?? "",
+        status: LABEL_STATUS_KETUA[p.status ?? ""] ?? "Lolos Didanai",
         statusNote: tgl(p.createdAt),
         pagu: ang > 0 ? rupiah(ang) : "—",
       };
@@ -457,7 +473,8 @@ const [data, setData] = React.useState(KETUA_NETRAL);
                       {prop.judul}
                     </div>
                     <div className="text-[11px] text-[#52647A] mt-0.5">
-                      Ketua: {prop.ketua} · {prop.target}
+                      Ketua: {prop.ketua}
+                      {prop.target && prop.target !== "—" ? ` · ${prop.target}` : ""}
                     </div>
                   </td>
                   <td className="py-3 px-4 text-[#52647A]">{prop.prodi}</td>

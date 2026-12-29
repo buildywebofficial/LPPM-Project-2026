@@ -2,7 +2,7 @@ import { Metadata } from 'next';
 import { AdminFormulirView } from './admin-formulir-view';
 
 export const metadata: Metadata = {
-  title: 'Konfigurasi Formulir Proposal · Admin LPPM STIKOM PGRI Banyuwangi',
+  title: 'Konfigurasi Formulir Proposal',
   description:
     'Manajemen konfigurasi field formulir proposal dinamis untuk skema penelitian dan pengabdian.',
 };

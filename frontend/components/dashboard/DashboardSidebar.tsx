@@ -214,7 +214,7 @@ export function DashboardSidebar({
                     className={cn(
                       "flex items-center justify-between gap-3 px-3.5 py-2.5 min-h-[42px] rounded-lg text-[13px] font-medium transition-all group",
                       isActive
-                        ? "bg-[#0384D6] text-white font-semibold shadow-xs"
+                        ? "bg-[#026AA7] text-white font-semibold shadow-xs"
                         : "text-[#EAF3FA] hover:bg-white/8 hover:text-white"
                     )}
                   >

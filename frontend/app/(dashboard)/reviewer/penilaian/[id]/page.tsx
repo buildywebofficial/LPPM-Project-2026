@@ -2,7 +2,7 @@ import { Metadata } from "next";
 import { ReviewerPenilaianView } from "./reviewer-penilaian-view";
 
 export const metadata: Metadata = {
-  title: "Telaah Proposal · LPPM STIKOM PGRI Banyuwangi",
+  title: "Telaah Proposal",
   description:
     "Lembar telaah substantif dan keputusan evaluasi proposal hibah institusi.",
 };

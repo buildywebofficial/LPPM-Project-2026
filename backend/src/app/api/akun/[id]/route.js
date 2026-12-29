@@ -93,3 +93,32 @@ export async function PATCH(req, { params }) {
     },
   });
 }
+
+export async function DELETE(req, { params }) {
+  const c = ctx(req);
+  if (!c.hasRole('ADMIN')) {
+    return apiError('Penghapusan pengguna khusus role ADMIN.', 'FORBIDDEN', 403);
+  }
+  if (params.id === c.userId) {
+    return apiError('Tidak dapat menghapus akun Anda sendiri yang sedang aktif.', 'CONFLICT', 409);
+  }
+
+  const target = await prisma.users.findUnique({ where: { id: params.id }, select: { id: true, nama: true } });
+  if (!target) {
+    return apiError('Pengguna tidak ditemukan.', 'NOT_FOUND', 404);
+  }
+
+  try {
+    await prisma.users.delete({ where: { id: params.id } });
+    return apiSuccess({ id: params.id, message: `Pengguna ${target.nama} berhasil dihapus.` });
+  } catch (e) {
+    if (e?.code === 'P2003') {
+      return apiError(
+        'Pengguna sudah memiliki riwayat proposal atau aktivitas di sistem. Ubah status ke Nonaktif sebagai gantinya.',
+        'CONFLICT',
+        409
+      );
+    }
+    return apiError('Gagal menghapus pengguna.', 'INTERNAL_ERROR', 500);
+  }
+}

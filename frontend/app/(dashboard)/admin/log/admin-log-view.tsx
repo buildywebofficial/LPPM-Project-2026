@@ -41,6 +41,26 @@ function petaModul(aksi: string): string {
   return "Hasil Review";
 }
 
+function rapikanKeteranganLog(teks?: string | null): string {
+  if (!teks) return "";
+  return teks
+    .replace(/TERIMA_TERIMA\s*->\s*status\s*LOLOS/gi, "Kedua reviewer menerima — Usulan Lolos")
+    .replace(/ADA_REVISI\s*->\s*status\s*PERLU_REVISI/gi, "Terdapat catatan revisi — Perlu Perbaikan")
+    .replace(/TERIMA_TOLAK\s*->\s*status\s*PERLU_KEPUTUSAN/gi, "Perbedaan rekomendasi — Menunggu Rapat Pleno")
+    .replace(/MENUNGGU_VERIFIKASI_KAPRODI/g, "Menunggu Verifikasi Kaprodi")
+    .replace(/MENUNGGU_VERIFIKASI_ADMIN/g, "Menunggu Verifikasi Admin")
+    .replace(/MENUNGGU_REVIEW/g, "Menunggu Penilaian Reviewer")
+    .replace(/PERLU_KEPUTUSAN/g, "Menunggu Keputusan Pleno")
+    .replace(/PERLU_REVISI/g, "Perlu Revisi")
+    .replace(/MENUNGGU_SK_ST/g, "Menunggu Penerbitan SK/ST")
+    .replace(/\bSETUJUI\b/g, "Disetujui")
+    .replace(/\bLOLOS\b/g, "Lolos")
+    .replace(/\bDITOLAK\b/g, "Ditolak")
+    .replace(/\bINTERNAL\b/g, "Dana Internal")
+    .replace(/\bEKSTERNAL\b/g, "Dana Eksternal")
+    .replace(/\bMANDIRI\b/g, "Dana Mandiri");
+}
+
 function petaAksi(aksi: string, keterangan: string): AdminLogItem["aksi"] {
   const a = aksi.toLowerCase();
   if (a.includes("login")) return "LOGIN";
@@ -80,7 +100,7 @@ export function AdminLogView() {
           userFull: [a.oleh?.nama, a.oleh?.nidn].filter(Boolean).join(" · "),
           modul: petaModul(a.aksi),
           aksi: petaAksi(a.aksi, a.keterangan),
-          detail: a.keterangan ?? "",
+          detail: rapikanKeteranganLog(a.keterangan),
           target: a.proposal?.judul ?? "—",
         })));
       } catch { /* tetap data awal */ }

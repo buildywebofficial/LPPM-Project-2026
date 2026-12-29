@@ -388,11 +388,11 @@ export function ProfilAdminView() {
           <div className="text-[12px] text-[#52647A]">
             Status:{" "}
             <span className="text-[#176443] font-semibold">
-              {profileData.status}
+              {profileData.status === "AKTIF" ? "Aktif" : profileData.status === "NONAKTIF" ? "Nonaktif" : profileData.status || "—"}
             </span>{" "}
             · Peran:{" "}
             <span className="text-[#043975] font-semibold">
-              {profileData.roles.join(", ")}
+              {profileData.roles.map((r) => LABEL_ROLE_ADMIN[r] ?? r).join(", ") || "—"}
             </span>
           </div>
 
@@ -402,7 +402,7 @@ export function ProfilAdminView() {
                 Email Resmi Administrator
               </span>
               <span className="text-[13px] font-medium text-[#172B43] break-all">
-                {profileData.email}
+                {profileData.email || "—"}
               </span>
             </div>
             <div>
@@ -410,7 +410,7 @@ export function ProfilAdminView() {
                 No. WhatsApp / Telepon Dinas
               </span>
               <span className="text-[13px] font-medium text-[#172B43]">
-                {profileData.noHp}
+                {profileData.noHp || "—"}
               </span>
             </div>
           </div>

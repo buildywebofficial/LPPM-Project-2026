@@ -2,7 +2,7 @@ import { Metadata } from 'next';
 import { AdminMonitoringView } from './admin-monitoring-view';
 
 export const metadata: Metadata = {
-  title: 'Monitoring Hasil Review · Admin LPPM STIKOM PGRI Banyuwangi',
+  title: 'Monitoring Hasil Review',
   description:
     'Rekapitulasi telaah reviewer, konsensus hasil evaluasi, dan penetapan sidang pleno usulan proposal LPPM.',
 };

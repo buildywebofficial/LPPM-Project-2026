@@ -225,19 +225,25 @@ export function KaprodiDashboardView({
         </div>
 
         <div className="p-6 grid grid-cols-1 md:grid-cols-3 gap-6 bg-white">
-          {roadmap.map((item, idx) => (
-            <div key={idx} className="flex flex-col gap-1">
-              <span className="text-[12px] font-bold tracking-wide text-[#043975] uppercase">
-                {item.domain}
-              </span>
-              <div className="text-[13px] font-semibold text-[#172B43] leading-snug">
-                {item.title}
+          {roadmap.length > 0 ? (
+            roadmap.map((item, idx) => (
+              <div key={idx} className="flex flex-col gap-1">
+                <span className="text-[12px] font-bold tracking-wide text-[#043975] uppercase">
+                  {item.domain}
+                </span>
+                <div className="text-[13px] font-semibold text-[#172B43] leading-snug">
+                  {item.title}
+                </div>
+                <div className="text-[12px] text-[#52647A]">
+                  {item.description}
+                </div>
               </div>
-              <div className="text-[12px] text-[#52647A]">
-                {item.description}
-              </div>
+            ))
+          ) : (
+            <div className="md:col-span-3 text-xs text-[#52647A] bg-[#F8FAFC] border border-dashed border-[#C9D3DF] rounded-xl p-4">
+              Acuan roadmap penelitian program studi mengacu pada Rencana Induk Penelitian (RIP) LPPM STIKOM PGRI Banyuwangi periode berjalan.
             </div>
-          ))}
+          )}
         </div>
       </div>
 

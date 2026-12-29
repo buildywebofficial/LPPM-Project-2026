@@ -348,11 +348,29 @@ export function ProfilKetuaView() {
           <div className="text-[12px] text-[#52647A]">
             Status:{" "}
             <span className="text-[#176443] font-semibold">
-              {profileData.statusDosen}
+              {profileData.statusDosen === "AKTIF" ? "Aktif" : profileData.statusDosen === "NONAKTIF" ? "Nonaktif" : profileData.statusDosen || "—"}
             </span>{" "}
             · Peran:{" "}
             <span className="text-[#043975] font-semibold">
-              {profileData.roles.join(", ")}
+              {profileData.roles
+                .map((r) =>
+                  r === "KETUA_LPPM"
+                    ? "Ketua LPPM"
+                    : r === "KETUA_STIKOM"
+                      ? "Ketua STIKOM"
+                      : r === "ADMIN"
+                        ? "Administrator LPPM"
+                        : r === "KAPRODI"
+                          ? "Ketua Program Studi"
+                          : r === "PRODI"
+                            ? "Staf Program Studi"
+                            : r === "REVIEWER"
+                              ? "Reviewer"
+                              : r === "DOSEN"
+                                ? "Dosen Pengusul"
+                                : r
+                )
+                .join(", ") || "—"}
             </span>
           </div>
 
@@ -362,7 +380,7 @@ export function ProfilKetuaView() {
                 Email Institusi Resmi
               </span>
               <span className="text-[13px] font-medium text-[#172B43] break-all">
-                {profileData.email}
+                {profileData.email || "—"}
               </span>
             </div>
             <div>
@@ -370,7 +388,7 @@ export function ProfilKetuaView() {
                 No. WhatsApp / Telepon
               </span>
               <span className="text-[13px] font-medium text-[#172B43]">
-                {profileData.noHp}
+                {profileData.noHp || "—"}
               </span>
             </div>
           </div>
