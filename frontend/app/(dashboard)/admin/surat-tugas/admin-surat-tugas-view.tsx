@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useMemo } from 'react';
+import { ModernDatePicker } from "@/components/shared/DatePicker";
 import {
   SuratTugasItem,
   STStatus,
@@ -629,11 +630,10 @@ export function AdminSuratTugasView() {
                   <label className="block text-[11px] font-semibold text-[#172B43] mb-1">
                     Tanggal Terbit ST <span className="text-red-500">*</span>
                   </label>
-                  <input
-                    type="date"
-                    className="w-full text-xs bg-white text-[#172B43] border border-[#C9D3DF] rounded-md px-3 py-2 outline-none focus:border-[#0384D6]"
+                  <ModernDatePicker
                     value={tglST}
-                    onChange={(e) => setTglST(e.target.value)}
+                    onChange={setTglST}
+                    placeholder="Pilih tanggal terbit ST..."
                   />
                 </div>
                 <div>

@@ -14,6 +14,7 @@ import {
   ShieldAlert,
 } from "lucide-react";
 import { toast } from "sonner";
+import { ModernDatePicker } from "@/components/shared/DatePicker";
 import {
   REVIEWER_LIST,
   type ProposalPenugasan,
@@ -646,12 +647,12 @@ export function AdminPenugasanView() {
                     Batas Waktu Penilaian (Deadline) <span className="text-[#B42318]">*</span>
                   </label>
                   <p className="text-[11px] text-[#52647A]">Standar siklus penilaian adalah 7 hari</p>
-                  <input
-                    type="date"
+                  <ModernDatePicker
                     id="inputDeadline"
                     value={deadline}
-                    onChange={(e) => setDeadline(e.target.value)}
-                    className="w-full px-3 py-2 bg-[#F8FAFC] border border-[#C9D3DF] rounded-xl text-xs text-[#172B43] font-medium focus:outline-none focus:ring-2 focus:ring-[#0384D6] transition-all"
+                    onChange={setDeadline}
+                    showQuickWeek
+                    placeholder="Pilih batas waktu penilaian..."
                   />
                 </div>
 

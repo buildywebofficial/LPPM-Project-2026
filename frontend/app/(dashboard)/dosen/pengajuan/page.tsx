@@ -20,6 +20,7 @@ import {
   type ProposalSubmissionFormData,
 } from "@/lib/schemas/proposal";
 import { cn } from "@/lib/utils";
+import { ModernDatePicker, ModernDateRangePicker } from "@/components/shared/DatePicker";
 
 const MONTH_NAMES = [
   "Januari",
@@ -45,6 +46,7 @@ function PengajuanProposalForm() {
     register,
     handleSubmit,
     watch,
+    setValue,
     control,
     formState: { errors, isSubmitting },
   } = useForm<ProposalSubmissionFormData>({
@@ -565,67 +567,82 @@ function PengajuanProposalForm() {
               </div>
             </div>
 
-            {/* Jadwal Pelaksanaan */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
+            {/* Jadwal Pelaksanaan — Modern Date & Range UI Kit */}
+            <div className="flex flex-col gap-4">
               <div className="flex flex-col gap-2">
-                <label
-                  htmlFor="tgl_mulai"
-                  className="text-[11px] font-bold uppercase tracking-[0.5px] text-[#52647A]"
-                >
-                  Tanggal Mulai Pelaksanaan{" "}
-                  <span className="text-red-600">*</span>
+                <label className="text-[11px] font-bold uppercase tracking-[0.5px] text-[#52647A]">
+                  Pilih Cepat Rentang Pelaksanaan (Tanggal / Bulan / Tahun)
                 </label>
-                <input
-                  type="date"
-                  id="tgl_mulai"
-                  {...register("tgl_mulai")}
-                  className={cn(
-                    "w-full text-[13px] px-3.5 py-2 border rounded-lg bg-white text-[#172B43] focus:outline-none transition-colors",
-                    errors.tgl_mulai
-                      ? "border-red-500"
-                      : "border-[#C9D3DF] focus:border-[#0384D6]"
-                  )}
+                <ModernDateRangePicker
+                  startDate={watchTglMulai || ""}
+                  endDate={watchTglSelesai || ""}
+                  error={Boolean(errors.tgl_mulai || errors.tgl_selesai)}
+                  onChange={({ start, end }) => {
+                    setValue("tgl_mulai", start, { shouldValidate: true, shouldDirty: true });
+                    setValue("tgl_selesai", end, { shouldValidate: true, shouldDirty: true });
+                  }}
                 />
-                {errors.tgl_mulai ? (
-                  <span className="text-[11px] text-red-600 font-medium">
-                    {errors.tgl_mulai.message}
-                  </span>
-                ) : (
-                  <span className="text-[11px] text-[#52647A]">
-                    Awal siklus pelaksanaan kegiatan.
-                  </span>
-                )}
               </div>
 
-              <div className="flex flex-col gap-2">
-                <label
-                  htmlFor="tgl_selesai"
-                  className="text-[11px] font-bold uppercase tracking-[0.5px] text-[#52647A]"
-                >
-                  Tanggal Selesai Pelaksanaan{" "}
-                  <span className="text-red-600">*</span>
-                </label>
-                <input
-                  type="date"
-                  id="tgl_selesai"
-                  min={watchTglMulai || undefined}
-                  {...register("tgl_selesai")}
-                  className={cn(
-                    "w-full text-[13px] px-3.5 py-2 border rounded-lg bg-white text-[#172B43] focus:outline-none transition-colors",
-                    errors.tgl_selesai
-                      ? "border-red-500"
-                      : "border-[#C9D3DF] focus:border-[#0384D6]"
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
+                <div className="flex flex-col gap-2">
+                  <label
+                    htmlFor="tgl_mulai"
+                    className="text-[11px] font-bold uppercase tracking-[0.5px] text-[#52647A]"
+                  >
+                    Tanggal Mulai Pelaksanaan{" "}
+                    <span className="text-red-600">*</span>
+                  </label>
+                  <input type="hidden" {...register("tgl_mulai")} />
+                  <ModernDatePicker
+                    id="tgl_mulai"
+                    value={watchTglMulai || ""}
+                    error={Boolean(errors.tgl_mulai)}
+                    placeholder="Pilih tanggal mulai..."
+                    onChange={(iso) =>
+                      setValue("tgl_mulai", iso, { shouldValidate: true, shouldDirty: true })
+                    }
+                  />
+                  {errors.tgl_mulai ? (
+                    <span className="text-[11px] text-red-600 font-medium">
+                      {errors.tgl_mulai.message}
+                    </span>
+                  ) : (
+                    <span className="text-[11px] text-[#52647A]">
+                      Klik bulan/tahun di kalender untuk pindah cepat.
+                    </span>
                   )}
-                />
-                {errors.tgl_selesai ? (
-                  <span className="text-[11px] text-red-600 font-medium">
-                    {errors.tgl_selesai.message}
-                  </span>
-                ) : (
-                  <span className="text-[11px] text-[#52647A]">
-                    Tanggal berakhirnya pelaksanaan kegiatan (minimal sama dengan tanggal mulai).
-                  </span>
-                )}
+                </div>
+
+                <div className="flex flex-col gap-2">
+                  <label
+                    htmlFor="tgl_selesai"
+                    className="text-[11px] font-bold uppercase tracking-[0.5px] text-[#52647A]"
+                  >
+                    Tanggal Selesai Pelaksanaan{" "}
+                    <span className="text-red-600">*</span>
+                  </label>
+                  <input type="hidden" {...register("tgl_selesai")} />
+                  <ModernDatePicker
+                    id="tgl_selesai"
+                    value={watchTglSelesai || ""}
+                    minDate={watchTglMulai || undefined}
+                    error={Boolean(errors.tgl_selesai)}
+                    placeholder="Pilih tanggal selesai..."
+                    onChange={(iso) =>
+                      setValue("tgl_selesai", iso, { shouldValidate: true, shouldDirty: true })
+                    }
+                  />
+                  {errors.tgl_selesai ? (
+                    <span className="text-[11px] text-red-600 font-medium">
+                      {errors.tgl_selesai.message}
+                    </span>
+                  ) : (
+                    <span className="text-[11px] text-[#52647A]">
+                      Tanggal berakhirnya pelaksanaan kegiatan (minimal sama dengan tanggal mulai).
+                    </span>
+                  )}
+                </div>
               </div>
             </div>
 
