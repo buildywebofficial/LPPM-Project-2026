@@ -1,8 +1,7 @@
 // src/modules/verifikasi/service.js
-// Verifikasi berjenjang: Kaprodi(TI/MI) -> Admin LPPM.
-// Pesanan ketat — sumber kebenaran: use-case narrative.
-//   * KAPRODI hanya boleh menyetujui tahap KAPRODI
-//   * ADMIN hanya boleh menyetujui tahap ADMIN, dan hanya setelah tahap Kaprodi selesai
+// Verifikasi berjenjang: Admin LPPM -> Kaprodi (TI/MI) -> Admin memilih Reviewer.
+//   * ADMIN hanya boleh memverifikasi tahap ADMIN (kelengkapan berkas) -> lanjut ke KAPRODI
+//   * KAPRODI/PRODI hanya boleh memverifikasi tahap KAPRODI setelah tahap ADMIN disetujui -> lanjut ke MENUNGGU_REVIEW
 //   * catatan WAJIB diisi saat keputusan REVISI atau TOLAK
 
 import { prisma } from '@/lib/prisma';
@@ -10,15 +9,15 @@ import { cekTransisi, S } from '@/modules/proposal/stateMachine';
 
 export const KEPUTUSAN = { SETUJUI: 'SETUJUI', REVISI: 'REVISI', TOLAK: 'TOLAK' };
 
-// Keputusan -> status tujuan pada mesin transisi.
+// Keputusan -> status tujuan pada mesin transisi (Admin -> Kaprodi -> Review).
 const KEPUTUSAN_KE_STATUS = {
-  SETUJUI: { KAPRODI: S.MENUNGGU_ADMIN, ADMIN: S.MENUNGGU_REVIEW },
-  REVISI: { KAPRODI: S.PERLU_REVISI, ADMIN: S.PERLU_REVISI },
-  TOLAK: { KAPRODI: S.DITOLAK, ADMIN: S.DITOLAK },
+  SETUJUI: { ADMIN: S.MENUNGGU_KAPRODI, KAPRODI: S.MENUNGGU_REVIEW },
+  REVISI: { ADMIN: S.PERLU_REVISI, KAPRODI: S.PERLU_REVISI },
+  TOLAK: { ADMIN: S.DITOLAK, KAPRODI: S.DITOLAK },
 };
 
 // Status yang menandai proposal sedang menunggu tahap tertentu.
-const STATUS_MENUNGGU = { KAPRODI: S.MENUNGGU_KAPRODI, ADMIN: S.MENUNGGU_ADMIN };
+const STATUS_MENUNGGU = { ADMIN: S.MENUNGGU_ADMIN, KAPRODI: S.MENUNGGU_KAPRODI };
 
 /**
  * Validasi permintaan verifikasi tanpa menyentuh tulis data.
@@ -39,16 +38,16 @@ export async function validasiVerifikasi({ proposal, keputusan, catatan, roles }
   if (!tahap) {
     return {
       boleh: false,
-      alasan: `Proposal berstatus ${proposal.status} dan tidak sedang menunggu verifikasi. Tahap aktif hanya saat ${STATUS_MENUNGGU.KAPRODI} atau ${STATUS_MENUNGGU.ADMIN}.`,
+      alasan: `Proposal berstatus ${proposal.status} dan tidak sedang menunggu verifikasi. Tahap aktif hanya saat ${STATUS_MENUNGGU.ADMIN} atau ${STATUS_MENUNGGU.KAPRODI}.`,
     };
   }
 
-  // Role harus sesuai tahap: Kaprodi memverifikasi tahap KAPRODI, Admin tahap ADMIN.
-  const roleTahap = { KAPRODI: 'KAPRODI', ADMIN: 'ADMIN' };
-  if (!roles.includes(roleTahap[tahap])) {
+  // Role harus sesuai tahap: Admin memverifikasi tahap ADMIN, Kaprodi/Prodi tahap KAPRODI.
+  const roleTahap = { ADMIN: ['ADMIN'], KAPRODI: ['KAPRODI', 'PRODI'] };
+  if (!roles.some((r) => roleTahap[tahap].includes(r))) {
     return {
       boleh: false,
-      alasan: `Tahap ${tahap} khusus role ${roleTahap[tahap]}. Role Anda: ${roles.join(', ') || '(kosong)'}.`,
+      alasan: `Tahap ${tahap} khusus role ${roleTahap[tahap].join('/')}. Role Anda: ${roles.join(', ') || '(kosong)'}.`,
     };
   }
 
@@ -57,14 +56,14 @@ export async function validasiVerifikasi({ proposal, keputusan, catatan, roles }
     return { boleh: false, alasan: `Catatan wajib diisi saat keputusan ${keputusan}.` };
   }
 
-  // Tahap ADMIN hanya sah setelah tahap KAPRODI tercatat SETUJUI.
-  if (tahap === 'ADMIN') {
-    const kaprodi = await prisma.verifications.findUnique({
-      where: { proposalId_tahap: { proposalId: proposal.id, tahap: 'KAPRODI' } },
+  // Tahap KAPRODI hanya sah setelah tahap ADMIN tercatat SETUJUI.
+  if (tahap === 'KAPRODI') {
+    const admin = await prisma.verifications.findUnique({
+      where: { proposalId_tahap: { proposalId: proposal.id, tahap: 'ADMIN' } },
       select: { keputusan: true },
     });
-    if (!kaprodi || kaprodi.keputusan !== KEPUTUSAN.SETUJUI) {
-      return { boleh: false, alasan: 'Tahap Kaprodi belum disetujui. Verifikasi Admin belum dapat dilakukan.' };
+    if (!admin || admin.keputusan !== KEPUTUSAN.SETUJUI) {
+      return { boleh: false, alasan: 'Tahap Admin LPPM belum disetujui. Verifikasi Kaprodi belum dapat dilakukan.' };
     }
   }
 

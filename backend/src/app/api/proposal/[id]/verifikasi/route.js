@@ -1,9 +1,9 @@
-// POST /api/proposal/[id]/verifikasi — verifikasi berjenjang Kaprodi -> Admin
+// POST /api/proposal/[id]/verifikasi — verifikasi berjenjang Admin LPPM -> Kaprodi
 // Tahap ditentukan dari status proposal, bukan dari body permintaan,
 // sehingga klien tidak dapat melompati tahap.
 import { prisma } from '@/lib/prisma';
 import { validasiVerifikasi, catatVerifikasi, KEPUTUSAN } from '@/modules/verifikasi/service';
-import { beritahu, ketuaProposal, PESAN } from '@/modules/notifikasi/service';
+import { beritahu, ketuaProposal, kaprodiProdi, penggunaRole, PESAN } from '@/modules/notifikasi/service';
 import { catat, AKSI } from '@/modules/audit/service';
 import { apiSuccess, apiError, ctx } from '@/lib/api';
 import { parseBody, fromPrisma } from '@/lib/validate';
@@ -19,7 +19,7 @@ export async function POST(req, { params }) {
 
   const p = await prisma.proposals.findUnique({
     where: { id: params.id },
-    select: { id: true, judul: true, status: true, jenis: true },
+    select: { id: true, judul: true, status: true, jenis: true, programStudiId: true },
   });
   if (!p) return apiError('Proposal tidak ditemukan.', 'NOT_FOUND', 404);
 
@@ -39,14 +39,20 @@ export async function POST(req, { params }) {
       userId: c.userId,
     });
 
-    // Efek samping — isi pesan mengikuti keputusan & tahap.
+    // Efek samping — isi pesan mengikuti keputusan & tahap (Admin -> Kaprodi -> Review).
     const ketua = await ketuaProposal(p.id);
     const namaTahap = hasil.tahap === 'KAPRODI' ? 'Kaprodi' : 'Admin LPPM';
     let pesan;
     if (d.keputusan === KEPUTUSAN.SETUJUI) {
-      pesan = hasil.tahap === 'KAPRODI'
-        ? PESAN.verifikasiKaprodiSetuju(p.judul)
-        : PESAN.masukReview(p.judul);
+      if (hasil.tahap === 'ADMIN') {
+        pesan = PESAN.verifikasiAdminSetuju(p.judul);
+        const kaprodis = await kaprodiProdi(p.programStudiId);
+        await beritahu(kaprodis, PESAN.verifikasiAdminSetuju(p.judul));
+      } else {
+        pesan = PESAN.masukReview(p.judul);
+        const admins = await penggunaRole('ADMIN');
+        await beritahu(admins, PESAN.masukReview(p.judul));
+      }
     } else if (d.keputusan === KEPUTUSAN.REVISI) {
       pesan = PESAN.verifikasiRevisi(p.judul, namaTahap);
     } else {

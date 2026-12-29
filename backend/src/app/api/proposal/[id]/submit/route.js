@@ -1,9 +1,9 @@
 // POST /api/proposal/[id]/submit — kirim proposal
-// Menerapkan mesin transisi: DRAFT | PERLU_REVISI -> MENUNGGU_VERIFIKASI_KAPRODI
+// Menerapkan mesin transisi: DRAFT | PERLU_REVISI -> MENUNGGU_VERIFIKASI_ADMIN
 import { prisma } from '@/lib/prisma';
 import { proposalService, validasiFieldDinamis } from '@/modules/proposal/service';
 import { cekTransisi, S } from '@/modules/proposal/stateMachine';
-import { beritahu, kaprodiProdi, PESAN } from '@/modules/notifikasi/service';
+import { beritahu, penggunaRole, PESAN } from '@/modules/notifikasi/service';
 import { catat, AKSI } from '@/modules/audit/service';
 import { apiSuccess, apiError, ctx } from '@/lib/api';
 import { fromPrisma } from '@/lib/validate';
@@ -27,7 +27,7 @@ export async function POST(req, { params }) {
   }
 
   // 1) Mesin transisi menolak status yang tidak sah.
-  const t = cekTransisi({ dari: p.status, ke: S.MENUNGGU_KAPRODI, roles: c.roles });
+  const t = cekTransisi({ dari: p.status, ke: S.MENUNGGU_ADMIN, roles: c.roles });
   if (!t.boleh) return apiError(t.alasan, 'TRANSISI_TIDAK_SAHIH', 409);
 
   // 2) Periode masih aktif saat pengiriman.
@@ -45,21 +45,21 @@ export async function POST(req, { params }) {
   try {
     const baru = await prisma.proposals.update({
       where: { id: params.id },
-      data: { status: S.MENUNGGU_KAPRODI },
+      data: { status: S.MENUNGGU_ADMIN },
       select: { id: true, judul: true, status: true, updatedAt: true,
                 programStudiId: true },
     });
 
-    // Efek samping: kabari Kaprodi prodi terkait + tinggalkan jejak audit.
-    const penerima = await kaprodiProdi(baru.programStudiId);
+    // Efek samping: kabari Admin LPPM + tinggalkan jejak audit.
+    const penerima = await penggunaRole('ADMIN');
     await beritahu(penerima, PESAN.submit(baru.judul));
     await catat({ proposalId: baru.id, userId: c.userId, aksi: AKSI.SUBMIT,
-                  keterangan: `Proposal dikirim — status ${S.MENUNGGU_KAPRODI}.` });
+                  keterangan: `Proposal dikirim — status ${S.MENUNGGU_ADMIN}.` });
 
     return apiSuccess({
       proposal: baru,
-      message: `Proposal dikirim — menunggu verifikasi Kaprodi.`,
-      langkahBerikut: 'Kaprodi TI/MI memverifikasi proposal ini.',
+      message: `Proposal dikirim — menunggu verifikasi administratif Admin LPPM.`,
+      langkahBerikut: 'Admin LPPM memverifikasi kelengkapan berkas proposal ini.',
     });
   } catch (e) {
     return fromPrisma(e, { sumber: 'Proposal' });

@@ -54,14 +54,19 @@ export async function kaprodiProdi(programStudiId) {
 // Pesan baku per transisi, supaya nada & isi notifikasi seragam.
 export const PESAN = {
   submit: (judul) => ({
-    judul: 'Proposal menunggu verifikasi',
-    pesan: `Proposal "${judul}" telah dikirim dan menunggu verifikasi Kaprodi.`,
-    link: '/proposal',
+    judul: 'Proposal menunggu verifikasi Admin',
+    pesan: `Proposal "${judul}" telah dikirim dan menunggu verifikasi administratif Admin LPPM.`,
+    link: '/admin/verifikasi',
+  }),
+  verifikasiAdminSetuju: (judul) => ({
+    judul: 'Menunggu verifikasi Kaprodi',
+    pesan: `Admin LPPM menyetujui kelengkapan berkas proposal "${judul}". Menunggu verifikasi keilmuan Kaprodi.`,
+    link: '/kaprodi/antrean',
   }),
   verifikasiKaprodiSetuju: (judul) => ({
-    judul: 'Menunggu verifikasi Admin',
-    pesan: `Kaprodi menyetujui proposal "${judul}". Menunggu verifikasi Admin LPPM.`,
-    link: '/verifikasi',
+    judul: 'Siap penugasan Reviewer',
+    pesan: `Kaprodi menyetujui proposal "${judul}". Admin LPPM kini dapat memilih tim Reviewer.`,
+    link: '/admin/penugasan',
   }),
   verifikasiRevisi: (judul, tahap) => ({
     judul: `Revisi diminta (${tahap})`,

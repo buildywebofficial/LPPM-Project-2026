@@ -56,8 +56,8 @@ const TEKS: Record<string, string> = {
 
 const TAHAP = [
   "Pengajuan Usulan",
-  "Verifikasi Kaprodi",
   "Verifikasi Admin",
+  "Verifikasi Kaprodi",
   "Peninjauan Reviewer",
   "Keputusan LPPM",
   "Penerbitan SK/ST",
@@ -113,11 +113,11 @@ function rapikanTeksAudit(teks: string): string {
     .replace(/\bMANDIRI\b/g, "Dana Mandiri");
 }
 
-// Indeks tahap aktif (0..5) berdasarkan status state machine backend
+// Indeks tahap aktif (0..5) berdasarkan status state machine backend (Dosen -> Admin -> Kaprodi -> Reviewer)
 const POSISI_STATUS: Record<string, number> = {
   DRAFT: 0,
-  MENUNGGU_VERIFIKASI_KAPRODI: 1,
-  MENUNGGU_VERIFIKASI_ADMIN: 2,
+  MENUNGGU_VERIFIKASI_ADMIN: 1,
+  MENUNGGU_VERIFIKASI_KAPRODI: 2,
   PERLU_REVISI: 2,
   MENUNGGU_REVIEW: 3,
   PERLU_KEPUTUSAN: 4,

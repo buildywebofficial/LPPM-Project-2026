@@ -18,8 +18,8 @@ import {
 } from '../src/modules/review/tieBreaker.js';
 
 describe('State Machine Proposal (Verifikasi Formal)', () => {
-  it('mengizinkan DOSEN mengajukan DRAFT -> MENUNGGU_VERIFIKASI_KAPRODI', () => {
-    const r = cekTransisi({ dari: S.DRAFT, ke: S.MENUNGGU_KAPRODI, roles: ['DOSEN'] });
+  it('mengizinkan DOSEN mengajukan DRAFT -> MENUNGGU_VERIFIKASI_ADMIN', () => {
+    const r = cekTransisi({ dari: S.DRAFT, ke: S.MENUNGGU_ADMIN, roles: ['DOSEN'] });
     assert.equal(r.boleh, true);
   });
 
@@ -29,19 +29,19 @@ describe('State Machine Proposal (Verifikasi Formal)', () => {
     assert.match(r.alasan, /tidak sah/i);
   });
 
-  it('menolak DOSEN melakukan verifikasi tahap KAPRODI', () => {
-    const r = cekTransisi({ dari: S.MENUNGGU_KAPRODI, ke: S.MENUNGGU_ADMIN, roles: ['DOSEN'] });
+  it('menolak DOSEN melakukan verifikasi tahap ADMIN', () => {
+    const r = cekTransisi({ dari: S.MENUNGGU_ADMIN, ke: S.MENUNGGU_KAPRODI, roles: ['DOSEN'] });
     assert.equal(r.boleh, false);
     assert.match(r.alasan, /khusus role/i);
   });
 
-  it('mengizinkan urutan berjenjang KAPRODI -> ADMIN -> REVIEW', () => {
+  it('mengizinkan urutan berjenjang ADMIN -> KAPRODI -> REVIEW', () => {
     assert.equal(
-      cekTransisi({ dari: S.MENUNGGU_KAPRODI, ke: S.MENUNGGU_ADMIN, roles: ['KAPRODI'] }).boleh,
+      cekTransisi({ dari: S.MENUNGGU_ADMIN, ke: S.MENUNGGU_KAPRODI, roles: ['ADMIN'] }).boleh,
       true
     );
     assert.equal(
-      cekTransisi({ dari: S.MENUNGGU_ADMIN, ke: S.MENUNGGU_REVIEW, roles: ['ADMIN'] }).boleh,
+      cekTransisi({ dari: S.MENUNGGU_KAPRODI, ke: S.MENUNGGU_REVIEW, roles: ['KAPRODI'] }).boleh,
       true
     );
   });

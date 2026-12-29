@@ -16,8 +16,7 @@ function tgl(iso?: string | null): string {
 }
 
 const PETA_KEPUTUSAN: Record<string, { decision: "approved" | "revised" | "rejected"; label: string }> = {
-  MENUNGGU_VERIFIKASI_ADMIN: { decision: "approved", label: "Disetujui Kaprodi" },
-  MENUNGGU_REVIEW: { decision: "approved", label: "Disetujui" },
+  MENUNGGU_REVIEW: { decision: "approved", label: "Disetujui Kaprodi" },
   PERLU_KEPUTUSAN: { decision: "approved", label: "Disetujui" },
   MENUNGGU_SK_ST: { decision: "approved", label: "Disetujui" },
   LOLOS: { decision: "approved", label: "Disetujui" },

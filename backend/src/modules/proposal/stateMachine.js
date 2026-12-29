@@ -1,12 +1,12 @@
 // src/modules/proposal/stateMachine.js
-// Peta transisi status proposal — sumber kebenaran: use-case narrative.
-// Pesanan verifikasi yang benar: KAPRODI lebih dulu, lalu ADMIN.
+// Peta transisi status proposal — alur resmi LPPM:
+// Dosen (submit) -> Admin (verif berkas) -> Kaprodi (verif keilmuan) -> Admin pilih Reviewer -> Reviewer menilai.
 // Modul ini disengaja bebas-Prisma supaya bisa diuji murni tanpa database.
 
 export const S = {
   DRAFT: 'DRAFT',
-  MENUNGGU_KAPRODI: 'MENUNGGU_VERIFIKASI_KAPRODI',
   MENUNGGU_ADMIN: 'MENUNGGU_VERIFIKASI_ADMIN',
+  MENUNGGU_KAPRODI: 'MENUNGGU_VERIFIKASI_KAPRODI',
   PERLU_REVISI: 'PERLU_REVISI',
   MENUNGGU_REVIEW: 'MENUNGGU_REVIEW',
   PERLU_KEPUTUSAN: 'PERLU_KEPUTUSAN',
@@ -21,32 +21,33 @@ export const S = {
  * Setiap transisi memuat role yang boleh memicunya.
  */
 const TRANSISI = {
-  // Pengusul mengirim proposal. Bisa dari DRAFT maupun saat diminta revisi.
+  // Tahap 1: Pengusul mengirim proposal (DRAFT / PERLU_REVISI) -> masuk ke Admin LPPM dulu.
   [S.DRAFT]: {
-    [S.MENUNGGU_KAPRODI]: ['DOSEN', 'KAPRODI', 'ADMIN'],
+    [S.MENUNGGU_ADMIN]: ['DOSEN', 'KAPRODI', 'ADMIN'],
   },
   [S.PERLU_REVISI]: {
-    [S.MENUNGGU_KAPRODI]: ['DOSEN', 'KAPRODI', 'ADMIN'],
+    [S.MENUNGGU_ADMIN]: ['DOSEN', 'KAPRODI', 'ADMIN'],
   },
-  // Tahap 1: Kaprodi prodi terkait.
-  [S.MENUNGGU_KAPRODI]: {
-    [S.MENUNGGU_ADMIN]: ['KAPRODI', 'ADMIN'],   // setuju -> lanjut tahap 2
-    [S.PERLU_REVISI]: ['KAPRODI', 'ADMIN'],      // minta revisi
-    [S.DITOLAK]: ['KAPRODI', 'ADMIN'],           // tolak
-  },
-  // Tahap 2: Admin LPPM.
+  // Tahap 2: Admin LPPM memverifikasi kelengkapan berkas/administrasi -> teruskan ke Kaprodi.
   [S.MENUNGGU_ADMIN]: {
-    [S.MENUNGGU_REVIEW]: ['ADMIN'],              // setuju -> dikirim ke reviewer
-    [S.PERLU_REVISI]: ['ADMIN'],
-    [S.DITOLAK]: ['ADMIN'],
+    [S.MENUNGGU_KAPRODI]: ['ADMIN'],             // setuju -> lanjut ke Kaprodi
+    [S.PERLU_REVISI]: ['ADMIN'],                 // minta revisi ke Dosen
+    [S.DITOLAK]: ['ADMIN'],                      // tolak
   },
-  // Setelah verifikasi 2 tahap: penugasan & penilaian reviewer (M3).
+  // Tahap 3: Kaprodi prodi terkait memverifikasi kesesuaian keilmuan -> siap ditugaskan Reviewer oleh Admin.
+  [S.MENUNGGU_KAPRODI]: {
+    [S.MENUNGGU_REVIEW]: ['KAPRODI', 'PRODI', 'ADMIN'],  // setuju -> Admin memilih 2 Reviewer
+    [S.PERLU_REVISI]: ['KAPRODI', 'PRODI', 'ADMIN'],
+    [S.DITOLAK]: ['KAPRODI', 'PRODI', 'ADMIN'],
+  },
+  // Tahap 4 & 5: Admin memilih 2 Reviewer -> Reviewer melihat & menilai (M3).
   // Hasil tie-breaker menentukan status akhir penilaian:
-  //   TERIMA+TERIMA -> LOLOS · ada REVISI -> PERLU_REVISI · TERIMA+TOLAK -> PERLU_KEPUTUSAN
+  //   TERIMA+TERIMA -> LOLOS · ada REVISI -> PERLU_REVISI · TERIMA+TOLAK -> PERLU_KEPUTUSAN · TOLAK+TOLAK -> DITOLAK
   [S.MENUNGGU_REVIEW]: {
     [S.PERLU_KEPUTUSAN]: ['ADMIN', 'REVIEWER'],
     [S.LOLOS]: ['ADMIN', 'REVIEWER'],
     [S.PERLU_REVISI]: ['ADMIN', 'REVIEWER'],
+    [S.DITOLAK]: ['ADMIN', 'REVIEWER'],
   },
   [S.PERLU_KEPUTUSAN]: {
     [S.MENUNGGU_SK_ST]: ['ADMIN'],               // lolos, menunggu penerbitan

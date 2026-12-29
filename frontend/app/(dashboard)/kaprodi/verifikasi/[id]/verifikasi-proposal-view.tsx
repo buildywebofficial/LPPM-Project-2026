@@ -58,12 +58,20 @@ export function VerifikasiProposalView({
           ...extraTim.map((m: any) => m?.nama ? `${m.nama}${m.nidn ? ` (${m.nidn})` : ""}` : "").filter(Boolean),
         ];
 
-        const lolosAdmin = ["MENUNGGU_REVIEW", "PERLU_KEPUTUSAN", "MENUNGGU_SK_ST", "LOLOS", "SELESAI", "DITOLAK"].includes(p.status);
+        const lolosAdmin = [
+          "MENUNGGU_VERIFIKASI_KAPRODI",
+          "MENUNGGU_REVIEW",
+          "PERLU_KEPUTUSAN",
+          "MENUNGGU_SK_ST",
+          "LOLOS",
+          "SELESAI",
+          "DITOLAK",
+        ].includes(p.status);
         const statusAdminText = lolosAdmin
-          ? "Lolos verifikasi Admin LPPM"
+          ? "Lolos verifikasi administratif Admin LPPM"
           : p.status === "MENUNGGU_VERIFIKASI_ADMIN"
-            ? "Disetujui Kaprodi — Menunggu verifikasi Admin LPPM"
-            : "Menunggu verifikasi Kaprodi (belum masuk tahap Admin)";
+            ? "Menunggu verifikasi administratif Admin LPPM"
+            : "Belum masuk tahap verifikasi Admin LPPM";
 
         // Checklist roadmap DINAMIS dari kondisi proposal ini (bukan teks mati).
         const roadmapChecks = [
