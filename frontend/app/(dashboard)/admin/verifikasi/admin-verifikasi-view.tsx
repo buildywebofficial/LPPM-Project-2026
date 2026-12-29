@@ -90,6 +90,7 @@ export function AdminVerifikasiView() {
           pagu: p.anggaran && Number(p.anggaran) > 0 ? `Rp ${Number(p.anggaran).toLocaleString("id-ID")}` : "—",
           status: PETA_STATUS[p.status ?? "DRAFT"] ?? "MENUNGGU",
           statusNote: LABEL_STATUS_NOTE[p.status ?? ""] ?? p.status ?? "",
+          rawStatus: p.status ?? "",
           driveLink: p.fieldTambahan?.["Tautan Drive"] ?? "",
         })));
       } catch { /* tetap data awal */ }
@@ -158,13 +159,15 @@ export function AdminVerifikasiView() {
         return;
       }
 
+      const nextRaw = body?.data?.proposal?.status ?? "MENUNGGU_VERIFIKASI_KAPRODI";
       setItems((prev) =>
         prev.map((item) =>
           item.id === selectedProposal.id
             ? {
                 ...item,
                 status: "LOLOS",
-                statusNote: body?.data?.proposal?.status ?? "MENUNGGU_REVIEW",
+                statusNote: LABEL_STATUS_NOTE[nextRaw] ?? nextRaw,
+                rawStatus: nextRaw,
                 catatanAdmin: catatanAdmin,
               }
             : item
@@ -172,7 +175,7 @@ export function AdminVerifikasiView() {
       );
 
       toast.success("Proposal Lolos Verifikasi Administratif", {
-        description: `Usulan ${selectedProposal.kode} berhasil disetujui dan diteruskan ke tahap penugasan Reviewer.`,
+        description: `Usulan ${selectedProposal.kode} berhasil disetujui dan diteruskan ke Kaprodi untuk verifikasi keilmuan.`,
       });
       handleCloseModal();
     } catch {
@@ -426,7 +429,7 @@ export function AdminVerifikasiView() {
 
                       <td className="py-4 px-4 sm:px-5 align-top text-center">
                         <div className="flex items-center justify-center gap-1.5">
-                          {prop.statusNote === "MENUNGGU_VERIFIKASI_ADMIN" ? (
+                          {(prop as ProposalVerifikasi & { rawStatus?: string }).rawStatus === "MENUNGGU_VERIFIKASI_ADMIN" ? (
                             <button
                               type="button"
                               onClick={() => handleOpenModal(prop)}
@@ -434,12 +437,12 @@ export function AdminVerifikasiView() {
                             >
                               Periksa Berkas
                             </button>
-                          ) : prop.statusNote === "MENUNGGU_VERIFIKASI_KAPRODI" ? (
+                          ) : (prop as ProposalVerifikasi & { rawStatus?: string }).rawStatus === "MENUNGGU_VERIFIKASI_KAPRODI" ? (
                             <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-amber-50 text-amber-800 border border-amber-200 text-[11px] font-semibold">
                               <Clock className="w-3 h-3" />
                               Menunggu Kaprodi
                             </span>
-                          ) : prop.statusNote === "DRAFT" ? (
+                          ) : (prop as ProposalVerifikasi & { rawStatus?: string }).rawStatus === "DRAFT" ? (
                             <span className="inline-flex items-center px-2.5 py-1 rounded-md bg-slate-100 text-slate-600 border border-slate-200 text-[11px] font-semibold">
                               Draf Dosen
                             </span>
@@ -451,7 +454,7 @@ export function AdminVerifikasiView() {
                           ) : (
                             <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-red-50 text-red-700 border border-red-200 text-[11px] font-semibold">
                               <AlertCircle className="w-3 h-3" />
-                              {prop.statusNote.replaceAll("_", " ")}
+                              {prop.statusNote}
                             </span>
                           )}
                           {prop.driveLink && (
