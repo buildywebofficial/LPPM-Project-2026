@@ -103,7 +103,7 @@ export function ProfilAdminView() {
           fetch("/api/auth/me"),
           fetch("/api/surat-tugas"),
           fetch("/api/akun"),
-          fetch("/api/proposal?per=1"),
+          fetch("/api/proposal?per=100"),
         ]);
         const bMe = await rMe.json();
         const bSt = await rSt.json();
@@ -117,7 +117,7 @@ export function ProfilAdminView() {
           (s: any) => s.nomorSt || s.nomorSk
         ).length;
         const pengguna = bAk?.data?.total ?? 0;
-        const usulan = Array.isArray(bPr?.data?.proposals) ? bPr.data.proposals.length : 0;
+        const usulan = bPr?.data?.pagination?.total ?? bPr?.data?.total ?? (Array.isArray(bPr?.data?.proposals) ? bPr.data.proposals.length : 0);
         setMetrics([
           { title: "Hak Akses Sistem", value: roles, desc: "Role aktif pada sesi ini",
             highlightColor: "#0384D6" },
@@ -154,7 +154,7 @@ export function ProfilAdminView() {
           nip: u.nidn ?? "",
           jabatan: "—",
           unit: u.programStudi?.nama ?? "—",
-          email: "",
+          email: u.email ?? "",
           noHp: "",
           golongan: "",
           avatar: null,
@@ -271,15 +271,30 @@ export function ProfilAdminView() {
     setIsEditModalOpen(false);
   };
 
-  const onSubmitProfil = (data: AdminProfilFormValues) => {
-    setProfileData((prev) => ({
-      ...prev,
-      email: data.email,
-      noHp: data.noHp,
-      avatar: avatarPreview,
-    }));
-    setIsEditModalOpen(false);
-    showToast("Profil Administrator berhasil diperbarui.");
+  const onSubmitProfil = async (data: AdminProfilFormValues) => {
+    try {
+      const res = await fetch("/api/auth/me", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({ email: data.email.trim() }),
+      });
+      const body = await res.json().catch(() => null);
+      if (body?.status !== "success") {
+        showToast(`Gagal memperbarui profil: ${body?.detail ?? `Status ${res.status}`}`);
+        return;
+      }
+      setProfileData((prev) => ({
+        ...prev,
+        email: data.email.trim(),
+        noHp: data.noHp,
+        avatar: avatarPreview,
+      }));
+      setIsEditModalOpen(false);
+      showToast("Profil Administrator berhasil disimpan ke database.");
+    } catch {
+      showToast("Gagal terhubung ke server saat menyimpan profil.");
+    }
   };
 
   const onSubmitPass = async (data: GantiPasswordFormValues) => {

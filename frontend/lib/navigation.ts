@@ -75,8 +75,10 @@ export const ROLE_NAVIGATION: Record<RoleKey, NavGroup[]> = {
       label: "Tata Kelola & Terbitan",
       items: [
         { title: "Kelola Pengguna", href: "/admin/pengguna", iconName: "user" },
+        { title: "Konfigurasi Formulir", href: "/admin/formulir", iconName: "clipboard-check" },
         { title: "Penerbitan Surat Tugas", href: "/admin/surat-tugas", iconName: "file-text" },
-        { title: "Berita Publik", href: "/admin/berita", iconName: "newspaper" },
+        { title: "Rekapitulasi Usulan", href: "/ketua/rekap", iconName: "bar-chart" },
+        { title: "Berita & Dokumen Publik", href: "/admin/berita", iconName: "newspaper" },
       ],
     },
     {

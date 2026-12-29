@@ -250,6 +250,50 @@ export function AdminBeritaView() {
   }, [docList, filterDocCat, filterDocStatus, searchDoc]);
 
   // Handlers: Berita
+  const handleUnpublishNews = async (item: AdminNewsItem) => {
+    if (!window.confirm(`Tarik berita "${item.judul}" dari portal publik (kembali ke Draft)?`)) {
+      return;
+    }
+    try {
+      const res = await fetch(`/api/admin/berita/${item.id}/tarik`, {
+        method: "POST",
+        credentials: "include",
+      });
+      const body = await res.json().catch(() => null);
+      if (body?.status !== "success") {
+        showToast(`Gagal menarik berita: ${body?.detail ?? `Status ${res.status}`}`);
+        return;
+      }
+      setNewsList((prev) =>
+        prev.map((n) => (n.id === item.id ? { ...n, status: "Draft" } : n))
+      );
+      showToast(`Berita "${item.judul}" berhasil ditarik ke Draft.`);
+    } catch {
+      showToast("Gagal terhubung ke server saat menarik berita.");
+    }
+  };
+
+  const handleDeleteDoc = async (item: AdminDocumentItem) => {
+    if (!window.confirm(`Hapus dokumen publik "${item.nama}" dari katalog?`)) {
+      return;
+    }
+    try {
+      const res = await fetch(`/api/admin/dokumen-publik/${item.id}`, {
+        method: "DELETE",
+        credentials: "include",
+      });
+      const body = await res.json().catch(() => null);
+      if (body?.status !== "success") {
+        showToast(`Gagal menghapus dokumen: ${body?.detail ?? `Status ${res.status}`}`);
+        return;
+      }
+      setDocList((prev) => prev.filter((d) => d.id !== item.id));
+      showToast(`Dokumen "${item.nama}" berhasil dihapus.`);
+    } catch {
+      showToast("Gagal terhubung ke server saat menghapus dokumen.");
+    }
+  };
+
   const handleOpenCreateNews = () => {
     setEditingNews(null);
     setNewsForm({
@@ -870,6 +914,16 @@ export function AdminBeritaView() {
                                 <span>Lihat</span>
                               </Link>
                             )}
+                            {item.status === "Tayang" && (
+                              <button
+                                type="button"
+                                onClick={() => handleUnpublishNews(item)}
+                                className="inline-flex items-center gap-1 px-2 py-1 text-xs font-semibold text-[#704B00] bg-[#FFF5D6] hover:bg-[#FDE68A] border border-[#F5D075] rounded-md transition-colors cursor-pointer"
+                                title="Tarik dari Portal Publik"
+                              >
+                                <span>Tarik</span>
+                              </button>
+                            )}
                             <button
                               type="button"
                               onClick={() => handleOpenEditNews(item)}
@@ -1185,6 +1239,15 @@ export function AdminBeritaView() {
                           >
                             <Edit2 className="w-3 h-3" />
                             <span>Edit</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteDoc(item)}
+                            className="inline-flex items-center gap-1 px-2 py-1 text-xs font-semibold text-[#B42318] bg-white hover:bg-[#FEF2F2] border border-[#F5C2C0] rounded-md transition-colors cursor-pointer"
+                            title="Hapus Dokumen Publik"
+                          >
+                            <Trash2 className="w-3 h-3" />
+                            <span>Hapus</span>
                           </button>
                         </div>
                       </td>

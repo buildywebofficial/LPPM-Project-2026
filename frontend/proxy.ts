@@ -11,7 +11,7 @@ const COOKIE = "lppm_token";
 // prefix halaman -> role yang diizinkan membukanya
 const RULES: Array<[RegExp, string[]]> = [
   [/^\/admin(\/|$)/, ["ADMIN"]],
-  [/^\/ketua(\/|$)/, ["KETUA_STIKOM", "KETUA_LPPM"]],
+  [/^\/ketua(\/|$)/, ["KETUA_STIKOM", "KETUA_LPPM", "ADMIN"]],
   [/^\/kaprodi(\/|$)/, ["KAPRODI", "PRODI"]],
   [/^\/prodi(\/|$)/, ["PRODI", "KAPRODI"]],
   [/^\/reviewer(\/|$)/, ["REVIEWER"]],

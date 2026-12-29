@@ -18,8 +18,8 @@ const PETA_KEPUTUSAN: Record<string, KeputusanStatus> = {
   DRAFT: "Belum Lengkap",
   MENUNGGU_VERIFIKASI_KAPRODI: "Belum Lengkap",
   MENUNGGU_VERIFIKASI_ADMIN: "Belum Lengkap",
-  MENUNGGU_REVIEW: "Menunggu Pleno",
-  MENUNGGU_SK_ST: "Menunggu Pleno",
+  MENUNGGU_REVIEW: "Belum Lengkap",
+  MENUNGGU_SK_ST: "Lolos",
 };
 
 const PETA_SKEMA: Record<string, { skema: "PDP" | "PKM"; full: string }> = {
@@ -135,6 +135,27 @@ export function AdminMonitoringView() {
 
     return { total, pdpCount, pkmCount, lolos, revisi, pleno };
   }, [proposals]);
+
+  const handleDeleteProposal = async (item: ProposalMonitoringItem) => {
+    if (!window.confirm(`Hapus permanen proposal "${item.judul}"?\nSeluruh data verifikasi, review, dan dokumen terkait akan ikut dihapus.`)) {
+      return;
+    }
+    try {
+      const res = await fetch(`/api/proposal/${item.id}`, {
+        method: 'DELETE',
+        credentials: 'include',
+      });
+      const body = await res.json().catch(() => null);
+      if (body?.status !== 'success') {
+        showToast(`Gagal menghapus proposal: ${body?.detail ?? `Status ${res.status}`}`);
+        return;
+      }
+      setProposals((prev) => prev.filter((p) => p.id !== item.id));
+      showToast(`Proposal "${item.judul}" berhasil dihapus permanen.`);
+    } catch {
+      showToast('Gagal terhubung ke server saat menghapus proposal.');
+    }
+  };
 
   // Filtered proposals
   const filteredProposals = useMemo(() => {
@@ -578,35 +599,45 @@ export function AdminMonitoringView() {
 
                       {/* Aksi */}
                       <td className="py-4 px-5 align-middle text-right">
-                        {isBelumLengkap ? (
+                        <div className="inline-flex items-center justify-end gap-1.5">
+                          {isBelumLengkap ? (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                showToast(
+                                  `Surat pengingat telaah telah dikirimkan ke email ${item.reviewer2.nama}.`
+                                )
+                              }
+                              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-[#043975] bg-white border border-[#C9D3DF] hover:bg-[#F4F6F9] rounded-md transition-colors cursor-pointer"
+                            >
+                              Ingatkan Reviewer
+                            </button>
+                          ) : isPleno ? (
+                            <button
+                              type="button"
+                              onClick={() => handleOpenModal(item)}
+                              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-[#043975] hover:bg-[#032B59] rounded-md shadow-xs transition-colors cursor-pointer"
+                            >
+                              Tinjau Pleno
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => handleOpenModal(item)}
+                              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-[#043975] bg-white border border-[#C9D3DF] hover:bg-[#F4F6F9] rounded-md transition-colors cursor-pointer"
+                            >
+                              Detail & Putusan
+                            </button>
+                          )}
                           <button
                             type="button"
-                            onClick={() =>
-                              showToast(
-                                `Surat pengingat telaah telah dikirimkan ke email ${item.reviewer2.nama}.`
-                              )
-                            }
-                            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-[#043975] bg-white border border-[#C9D3DF] hover:bg-[#F4F6F9] rounded-md transition-colors"
+                            onClick={() => handleDeleteProposal(item)}
+                            className="inline-flex items-center px-2.5 py-1.5 text-xs font-semibold text-[#B42318] bg-white border border-[#F5C2C0] hover:bg-[#FEF2F2] rounded-md transition-colors cursor-pointer"
+                            title="Hapus Proposal Permanen"
                           >
-                            Ingatkan Reviewer
+                            Hapus
                           </button>
-                        ) : isPleno ? (
-                          <button
-                            type="button"
-                            onClick={() => handleOpenModal(item)}
-                            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-[#043975] hover:bg-[#032B59] rounded-md shadow-xs transition-colors"
-                          >
-                            Tinjau Pleno
-                          </button>
-                        ) : (
-                          <button
-                            type="button"
-                            onClick={() => handleOpenModal(item)}
-                            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-[#043975] bg-white border border-[#C9D3DF] hover:bg-[#F4F6F9] rounded-md transition-colors"
-                          >
-                            Detail & Putusan
-                          </button>
-                        )}
+                        </div>
                       </td>
                     </tr>
                   );

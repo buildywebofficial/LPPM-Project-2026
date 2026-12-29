@@ -1,7 +1,11 @@
-// GET /api/proposal/[id] — detail proposal + anggota + riwayat status
+// GET    /api/proposal/[id] — detail proposal + anggota + riwayat status
+// PATCH  /api/proposal/[id] — ubah proposal (ADMIN semua status; DOSEN saat DRAFT/PERLU_REVISI)
+// DELETE /api/proposal/[id] — hapus proposal (ADMIN semua status; DOSEN saat DRAFT)
 import { prisma } from '@/lib/prisma';
 import { proposalService } from '@/modules/proposal/service';
+import { catat, AKSI } from '@/modules/audit/service';
 import { apiSuccess, apiError, ctx } from '@/lib/api';
+import { fromPrisma } from '@/lib/validate';
 
 export async function GET(req, { params }) {
   const c = ctx(req);
@@ -76,5 +80,102 @@ export async function GET(req, { params }) {
       },
     });
     return apiSuccess({ proposal: p, riwayat });
+  }
+}
+
+export async function PATCH(req, { params }) {
+  const c = ctx(req);
+  if (!c.userId) return apiError('Sesi tidak ditemukan.', 'UNAUTHENTICATED', 401);
+
+  const p = await prisma.proposals.findUnique({
+    where: { id: params.id },
+    select: { id: true, dosenId: true, status: true, judul: true, fieldTambahan: true },
+  });
+  if (!p) return apiError('Proposal tidak ditemukan.', 'NOT_FOUND', 404);
+
+  const isAdmin = c.hasRole('ADMIN');
+  const isOwnerEditable = p.dosenId === c.userId && (p.status === 'DRAFT' || p.status === 'PERLU_REVISI');
+  if (!isAdmin && !isOwnerEditable) {
+    return apiError('Anda tidak memiliki izin mengubah proposal ini.', 'FORBIDDEN', 403);
+  }
+
+  const body = await req.json().catch(() => null);
+  if (!body || typeof body !== 'object') {
+    return apiError('Body permintaan tidak valid.', 'VALIDATION', 400);
+  }
+
+  const data = {};
+  if (typeof body.judul === 'string' && body.judul.trim().length >= 3) {
+    data.judul = body.judul.trim();
+  }
+  if (typeof body.abstrak === 'string') {
+    data.abstrak = body.abstrak.trim() || null;
+  }
+  if (body.anggaran !== undefined && body.anggaran !== null) {
+    const n = Number(body.anggaran);
+    if (!Number.isFinite(n) || n < 0) {
+      return apiError('Anggaran tidak valid.', 'VALIDATION', 422);
+    }
+    data.anggaran = n;
+  }
+  if (body.fieldTambahan && typeof body.fieldTambahan === 'object' && !Array.isArray(body.fieldTambahan)) {
+    const prev = p.fieldTambahan && typeof p.fieldTambahan === 'object' && !Array.isArray(p.fieldTambahan)
+      ? p.fieldTambahan
+      : {};
+    data.fieldTambahan = { ...prev, ...body.fieldTambahan };
+  }
+
+  if (Object.keys(data).length === 0) {
+    return apiError('Tidak ada perubahan yang dikirim.', 'VALIDATION', 422);
+  }
+
+  try {
+    const updated = await prisma.proposals.update({
+      where: { id: params.id },
+      data,
+      select: { id: true, judul: true, status: true, anggaran: true, fieldTambahan: true, updatedAt: true },
+    });
+    await catat({
+      proposalId: p.id,
+      userId: c.userId,
+      aksi: AKSI.UBAH_PROPOSAL ?? 'UBAH_PROPOSAL',
+      keterangan: `Proposal "${updated.judul}" diperbarui.`,
+    });
+    return apiSuccess({ proposal: updated, message: 'Proposal berhasil diperbarui.' });
+  } catch (e) {
+    return fromPrisma(e, { sumber: 'Proposal' });
+  }
+}
+
+export async function DELETE(req, { params }) {
+  const c = ctx(req);
+  if (!c.userId) return apiError('Sesi tidak ditemukan.', 'UNAUTHENTICATED', 401);
+
+  const p = await prisma.proposals.findUnique({
+    where: { id: params.id },
+    select: { id: true, dosenId: true, status: true, judul: true },
+  });
+  if (!p) return apiError('Proposal tidak ditemukan.', 'NOT_FOUND', 404);
+
+  const isAdmin = c.hasRole('ADMIN');
+  const isOwnerDraft = p.dosenId === c.userId && p.status === 'DRAFT';
+  if (!isAdmin && !isOwnerDraft) {
+    return apiError('Penghapusan proposal khusus ADMIN LPPM (atau pengusul saat masih DRAFT).', 'FORBIDDEN', 403);
+  }
+
+  try {
+    await prisma.$transaction(async (tx) => {
+      await tx.activityLogs.deleteMany({ where: { proposalId: p.id } });
+      await tx.verifications.deleteMany({ where: { proposalId: p.id } });
+      await tx.reviews.deleteMany({ where: { proposalId: p.id } });
+      await tx.reviewEvaluations.deleteMany({ where: { proposalId: p.id } });
+      await tx.documents.deleteMany({ where: { proposalId: p.id } });
+      await tx.luaran.deleteMany({ where: { proposalId: p.id } });
+      await tx.proposalMembers.deleteMany({ where: { proposalId: p.id } });
+      await tx.proposals.delete({ where: { id: p.id } });
+    });
+    return apiSuccess({ id: p.id, message: `Proposal "${p.judul}" berhasil dihapus.` });
+  } catch (e) {
+    return fromPrisma(e, { sumber: 'Proposal' });
   }
 }
