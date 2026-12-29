@@ -617,6 +617,12 @@ function PengajuanProposalForm() {
                   {...register("target_luaran")}
                   className="w-full text-[13px] px-3.5 py-2 border border-[#C9D3DF] rounded-lg bg-white text-[#172B43] focus:outline-none focus:border-[#0384D6] cursor-pointer"
                 >
+                  <option value="scopus">
+                    Jurnal Internasional Bereputasi (Scopus / WoS)
+                  </option>
+                  <option value="sinta1">
+                    Artikel Jurnal Nasional SINTA 1
+                  </option>
                   <option value="sinta2">
                     Artikel Jurnal Nasional SINTA 2
                   </option>
@@ -626,8 +632,20 @@ function PengajuanProposalForm() {
                   <option value="sinta4">
                     Artikel Jurnal Nasional SINTA 4
                   </option>
+                  <option value="sinta56">
+                    Artikel Jurnal Nasional SINTA 5 / 6
+                  </option>
+                  <option value="prosiding">
+                    Prosiding Seminar Nasional / Internasional
+                  </option>
                   <option value="hki">
-                    Hak Cipta Perangkat Lunak / Paten Sederhana
+                    Hak Cipta Perangkat Lunak / Paten Sederhana (HKI)
+                  </option>
+                  <option value="buku">
+                    Buku Ajar / Monograf / Book Chapter (ISBN)
+                  </option>
+                  <option value="produk">
+                    Produk / Teknologi Tepat Guna / Model
                   </option>
                 </select>
               </div>

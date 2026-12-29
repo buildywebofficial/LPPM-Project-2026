@@ -24,9 +24,9 @@ const PETA_STATUS: Record<string, StatusVerifikasi> = {
   DRAFT: "MENUNGGU",
   MENUNGGU_VERIFIKASI_KAPRODI: "MENUNGGU",
   MENUNGGU_VERIFIKASI_ADMIN: "MENUNGGU",
-  MENUNGGU_REVIEW: "MENUNGGU",
-  PERLU_KEPUTUSAN: "MENUNGGU",
-  MENUNGGU_SK_ST: "MENUNGGU",
+  MENUNGGU_REVIEW: "LOLOS",
+  PERLU_KEPUTUSAN: "LOLOS",
+  MENUNGGU_SK_ST: "LOLOS",
   PERLU_REVISI: "REVISI",
   DITOLAK: "REVISI",
   LOLOS: "LOLOS",
@@ -62,6 +62,7 @@ export function AdminVerifikasiView() {
           status?: string; createdAt?: string;
           dosen?: { nidn?: string; nama?: string };
           programStudi?: { kode?: string; nama?: string };
+          fieldTambahan?: Record<string, string> | null;
         }) => ({
           id: p.id,
           kode: p.id.slice(0, 8).toUpperCase(),
@@ -76,7 +77,7 @@ export function AdminVerifikasiView() {
           pagu: typeof p.anggaran === "number" ? `Rp ${p.anggaran.toLocaleString("id-ID")}` : "—",
           status: PETA_STATUS[p.status ?? "DRAFT"] ?? "MENUNGGU",
           statusNote: p.status ?? "",
-          driveLink: "",
+          driveLink: p.fieldTambahan?.["Tautan Drive"] ?? "",
         })));
       } catch { /* tetap data awal */ }
     })();
@@ -125,13 +126,6 @@ export function AdminVerifikasiView() {
   // Action: Lolos Administratif
   const handleApprove = async () => {
     if (!selectedProposal) return;
-    const allChecked = checkFormat && checkTtd && checkPernyataan && checkRab && checkDrive;
-    if (!allChecked) {
-      toast.error("Kelengkapan Berkas Belum Penuh", {
-        description: "Harap centang semua butir kelengkapan administrasi sebelum meloloskan usulan.",
-      });
-      return;
-    }
 
     try {
       const res = await fetch(`/api/proposal/${selectedProposal.id}/verifikasi`, {
@@ -151,15 +145,13 @@ export function AdminVerifikasiView() {
         return;
       }
 
-      const updatedTarget = targetKaprodi === "TI" ? "Kaprodi TI" : "Kaprodi MI";
       setItems((prev) =>
         prev.map((item) =>
           item.id === selectedProposal.id
             ? {
                 ...item,
                 status: "LOLOS",
-                statusNote: body?.data?.proposal?.status ?? `Diteruskan`,
-                targetKaprodi: targetKaprodi,
+                statusNote: body?.data?.proposal?.status ?? "MENUNGGU_REVIEW",
                 catatanAdmin: catatanAdmin,
               }
             : item
@@ -167,7 +159,7 @@ export function AdminVerifikasiView() {
       );
 
       toast.success("Proposal Lolos Verifikasi Administratif", {
-        description: `Usulan ${selectedProposal.kode} berhasil diverifikasi di database (${updatedTarget}).`,
+        description: `Usulan ${selectedProposal.kode} berhasil disetujui dan diteruskan ke tahap penugasan Reviewer.`,
       });
       handleCloseModal();
     } catch {
@@ -421,22 +413,45 @@ export function AdminVerifikasiView() {
 
                       <td className="py-4 px-4 sm:px-5 align-top text-center">
                         <div className="flex items-center justify-center gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() => handleOpenModal(prop)}
-                            className="px-3 py-1.5 bg-[#043975] hover:bg-[#032B59] text-white text-xs font-semibold rounded-lg shadow-2xs transition-all cursor-pointer"
-                          >
-                            {prop.status === "MENUNGGU" ? "Periksa Berkas" : "Periksa Ulang"}
-                          </button>
-                          <a
-                            href={prop.driveLink}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="p-1.5 bg-[#EAF3FA] hover:bg-[#D4E8F8] text-[#043975] border border-[#C9D3DF] rounded-lg transition-colors"
-                            title="Buka Dokumen Google Drive di tab baru"
-                          >
-                            <ExternalLink className="w-3.5 h-3.5" />
-                          </a>
+                          {prop.statusNote === "MENUNGGU_VERIFIKASI_ADMIN" ? (
+                            <button
+                              type="button"
+                              onClick={() => handleOpenModal(prop)}
+                              className="px-3 py-1.5 bg-[#043975] hover:bg-[#032B59] text-white text-xs font-semibold rounded-lg shadow-2xs transition-all cursor-pointer"
+                            >
+                              Periksa Berkas
+                            </button>
+                          ) : prop.statusNote === "MENUNGGU_VERIFIKASI_KAPRODI" ? (
+                            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-amber-50 text-amber-800 border border-amber-200 text-[11px] font-semibold">
+                              <Clock className="w-3 h-3" />
+                              Menunggu Kaprodi
+                            </span>
+                          ) : prop.statusNote === "DRAFT" ? (
+                            <span className="inline-flex items-center px-2.5 py-1 rounded-md bg-slate-100 text-slate-600 border border-slate-200 text-[11px] font-semibold">
+                              Draf Dosen
+                            </span>
+                          ) : prop.status === "LOLOS" ? (
+                            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200 text-[11px] font-semibold">
+                              <CheckCircle2 className="w-3 h-3" />
+                              Sudah Diverifikasi
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-red-50 text-red-700 border border-red-200 text-[11px] font-semibold">
+                              <AlertCircle className="w-3 h-3" />
+                              {prop.statusNote.replaceAll("_", " ")}
+                            </span>
+                          )}
+                          {prop.driveLink && (
+                            <a
+                              href={prop.driveLink}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="p-1.5 bg-[#EAF3FA] hover:bg-[#D4E8F8] text-[#043975] border border-[#C9D3DF] rounded-lg transition-colors"
+                              title="Buka Dokumen Google Drive di tab baru"
+                            >
+                              <ExternalLink className="w-3.5 h-3.5" />
+                            </a>
+                          )}
                         </div>
                       </td>
                     </tr>
@@ -518,122 +533,6 @@ export function AdminVerifikasiView() {
                 </div>
               </div>
 
-              {/* Checklist 5 Butir Instrumen */}
-              <div className="space-y-2">
-                <label className="text-xs font-bold text-[#172B43] block">
-                  Instrumen Ceklis Format Administrasi:
-                </label>
-
-                {/* 1. Format Templat */}
-                <label className="flex items-start gap-3 p-2.5 bg-[#F8FAFC] border border-[#E4E9F0] rounded-xl hover:bg-[#F1F5F9] transition-colors cursor-pointer select-none">
-                  <input
-                    type="checkbox"
-                    checked={checkFormat}
-                    onChange={(e) => setCheckFormat(e.target.checked)}
-                    className="mt-0.5 rounded border-[#C9D3DF] text-[#0384D6] focus:ring-[#0384D6] cursor-pointer"
-                  />
-                  <div className="flex-1 text-xs">
-                    <span className="font-bold text-[#043975] block">
-                      1. Format Templat Proposal Sesuai Panduan LPPM 2026
-                    </span>
-                    <span className="text-[11px] text-[#52647A] block mt-0.5">
-                      Memuat Halaman Sampul, Biodata Tim, Bab 1-4, Jadwal Riset, dan Lampiran.
-                    </span>
-                  </div>
-                </label>
-
-                {/* 2. Lembar Pengesahan */}
-                <label className="flex items-start gap-3 p-2.5 bg-[#F8FAFC] border border-[#E4E9F0] rounded-xl hover:bg-[#F1F5F9] transition-colors cursor-pointer select-none">
-                  <input
-                    type="checkbox"
-                    checked={checkTtd}
-                    onChange={(e) => setCheckTtd(e.target.checked)}
-                    className="mt-0.5 rounded border-[#C9D3DF] text-[#0384D6] focus:ring-[#0384D6] cursor-pointer"
-                  />
-                  <div className="flex-1 text-xs">
-                    <span className="font-bold text-[#043975] block">
-                      2. Lembar Pengesahan Valid & Bertanda Tangan
-                    </span>
-                    <span className="text-[11px] text-[#52647A] block mt-0.5">
-                      Telah ditandatangani oleh Ketua Pengusul dan diketahui pimpinan unit kerja.
-                    </span>
-                  </div>
-                </label>
-
-                {/* 3. Surat Pernyataan */}
-                <label className="flex items-start gap-3 p-2.5 bg-[#F8FAFC] border border-[#E4E9F0] rounded-xl hover:bg-[#F1F5F9] transition-colors cursor-pointer select-none">
-                  <input
-                    type="checkbox"
-                    checked={checkPernyataan}
-                    onChange={(e) => setCheckPernyataan(e.target.checked)}
-                    className="mt-0.5 rounded border-[#C9D3DF] text-[#0384D6] focus:ring-[#0384D6] cursor-pointer"
-                  />
-                  <div className="flex-1 text-xs">
-                    <span className="font-bold text-[#043975] block">
-                      3. Surat Pernyataan Orisinalitas & Kesanggupan Riset
-                    </span>
-                    <span className="text-[11px] text-[#52647A] block mt-0.5">
-                      Surat pernyataan orisinalitas riset bermeterai Rp 10.000 terlampir utuh.
-                    </span>
-                  </div>
-                </label>
-
-                {/* 4. Kesesuaian RAB */}
-                <label className="flex items-start gap-3 p-2.5 bg-[#F8FAFC] border border-[#E4E9F0] rounded-xl hover:bg-[#F1F5F9] transition-colors cursor-pointer select-none">
-                  <input
-                    type="checkbox"
-                    checked={checkRab}
-                    onChange={(e) => setCheckRab(e.target.checked)}
-                    className="mt-0.5 rounded border-[#C9D3DF] text-[#0384D6] focus:ring-[#0384D6] cursor-pointer"
-                  />
-                  <div className="flex-1 text-xs">
-                    <span className="font-bold text-[#043975] block">
-                      4. Kesesuaian Rincian Anggaran Biaya (RAB)
-                    </span>
-                    <span className="text-[11px] text-[#52647A] block mt-0.5">
-                      Total anggaran tidak melebihi batas pagu skema yang diusulkan ({selectedProposal.pagu}).
-                    </span>
-                  </div>
-                </label>
-
-                {/* 5. Hak Akses Drive */}
-                <label className="flex items-start gap-3 p-2.5 bg-[#F8FAFC] border border-[#E4E9F0] rounded-xl hover:bg-[#F1F5F9] transition-colors cursor-pointer select-none">
-                  <input
-                    type="checkbox"
-                    checked={checkDrive}
-                    onChange={(e) => setCheckDrive(e.target.checked)}
-                    className="mt-0.5 rounded border-[#C9D3DF] text-[#0384D6] focus:ring-[#0384D6] cursor-pointer"
-                  />
-                  <div className="flex-1 text-xs">
-                    <span className="font-bold text-[#043975] block">
-                      5. Akses Izin Google Drive Terbuka Publik
-                    </span>
-                    <span className="text-[11px] text-[#52647A] block mt-0.5">
-                      Perizinan file diatur 'Anyone with the link can view' (tidak terkunci privat).
-                    </span>
-                  </div>
-                </label>
-              </div>
-
-              {/* Tujuan Disposisi Kaprodi */}
-              <div className="space-y-1">
-                <label htmlFor="select-disposisi" className="text-xs font-bold text-[#172B43] block">
-                  Tujuan Disposisi Kaprodi:
-                </label>
-                <select
-                  id="select-disposisi"
-                  value={targetKaprodi}
-                  onChange={(e) => setTargetKaprodi(e.target.value as ProdiType)}
-                  className="w-full px-3 py-2 bg-[#F8FAFC] border border-[#C9D3DF] rounded-xl text-xs sm:text-sm text-[#172B43] font-medium focus:outline-none focus:ring-2 focus:ring-[#0384D6] transition-all cursor-pointer"
-                >
-                  <option value="TI">Kaprodi S1 Teknik Informatika (TI)</option>
-                  <option value="MI">Kaprodi D3 Manajemen Informatika (MI)</option>
-                </select>
-                <p className="text-[11px] text-[#52647A]">
-                  Tentukan Kaprodi tujuan yang akan memvalidasi kesesuaian roadmap keilmuan usulan proposal ini.
-                </p>
-              </div>
-
               {/* Catatan Admin / Keterangan Revisi */}
               <div className="space-y-1">
                 <label htmlFor="input-catatan" className="text-xs font-bold text-[#172B43] block">
@@ -644,12 +543,12 @@ export function AdminVerifikasiView() {
                   rows={3}
                   value={catatanAdmin}
                   onChange={(e) => setCatatanAdmin(e.target.value)}
-                  placeholder="Tuliskan catatan jika ada berkas yang kurang lengkap atau izin tautan Drive bermasalah..."
+                  placeholder="Tuliskan catatan verifikasi atau keterangan revisi jika ada berkas yang kurang lengkap..."
                   className="w-full px-3 py-2 bg-[#F8FAFC] border border-[#C9D3DF] rounded-xl text-xs sm:text-sm text-[#172B43] placeholder-[#52647A] focus:outline-none focus:ring-2 focus:ring-[#0384D6] focus:bg-white transition-all resize-y"
                   suppressHydrationWarning
                 />
                 <p className="text-[11px] text-[#52647A]">
-                  Catatan ini akan langsung diterima oleh Dosen Pengusul jika Anda memilih tindakan "Minta Revisi ke Dosen".
+                  Proposal ini sudah disetujui Kaprodi. Setujui untuk meneruskan ke tahap Penugasan Reviewer, atau minta revisi ke Dosen jika ada kekurangan berkas.
                 </p>
               </div>
             </div>
@@ -679,7 +578,7 @@ export function AdminVerifikasiView() {
                   className="flex-1 sm:flex-none px-4 py-2 bg-[#176443] hover:bg-[#114b32] text-white text-xs font-bold rounded-xl shadow-xs transition-all cursor-pointer inline-flex items-center justify-center gap-1.5"
                 >
                   <CheckCircle2 className="w-3.5 h-3.5" />
-                  <span>Lolos & Teruskan ke Kaprodi</span>
+                  <span>Setujui & Teruskan ke Reviewer</span>
                 </button>
               </div>
             </div>

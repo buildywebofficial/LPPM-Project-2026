@@ -60,6 +60,8 @@ export function AdminLogView() {
   const [activeModalItem, setActiveModalItem] =
     React.useState<AdminLogItem | null>(null);
   const [logItems, setLogItems] = React.useState<AdminLogItem[]>([]);
+  const [currentPage, setCurrentPage] = React.useState<number>(1);
+  const PAGE_SIZE = 10;
 
   // Data asli dari backend
   React.useEffect(() => {
@@ -115,6 +117,16 @@ export function AdminLogView() {
       return true;
     });
   }, [logItems, selectedModul, selectedAksi, searchQuery]);
+
+  // Reset ke halaman 1 setiap kali filter berubah
+  React.useEffect(() => {
+    setCurrentPage(1);
+  }, [selectedModul, selectedAksi, searchQuery]);
+
+  const totalPages = Math.max(1, Math.ceil(filteredItems.length / PAGE_SIZE));
+  const safePage = Math.min(currentPage, totalPages);
+  const startIndex = (safePage - 1) * PAGE_SIZE;
+  const paginatedItems = filteredItems.slice(startIndex, startIndex + PAGE_SIZE);
 
   const renderActionBadge = (aksi: AdminLogItem["aksi"]) => {
     switch (aksi) {
@@ -305,7 +317,7 @@ export function AdminLogView() {
                   </td>
                 </tr>
               ) : (
-                filteredItems.map((item) => (
+                paginatedItems.map((item) => (
                   <tr
                     key={item.id}
                     className="hover:bg-[#F8FAFD] transition-colors"
@@ -352,15 +364,43 @@ export function AdminLogView() {
           </table>
         </div>
 
-        {/* Footer info */}
-        <div className="p-3 sm:px-4 border-t border-[#E4E9F0] bg-[#F8FAFC] flex items-center justify-between text-[11px] text-[#52647A]">
+        {/* Footer info + Pagination */}
+        <div className="p-3 sm:px-4 border-t border-[#E4E9F0] bg-[#F8FAFC] flex flex-col sm:flex-row items-center justify-between gap-3 text-[11px] text-[#52647A]">
           <span>
-            Menampilkan <strong>{filteredItems.length}</strong> dari{" "}
-            <strong>{filteredItems.length}</strong> log transaksi audit
+            Menampilkan{" "}
+            <strong>
+              {filteredItems.length === 0 ? 0 : startIndex + 1}–
+              {Math.min(startIndex + PAGE_SIZE, filteredItems.length)}
+            </strong>{" "}
+            dari <strong>{filteredItems.length}</strong> log transaksi audit
           </span>
-          <span className="font-semibold text-[#176443]">
-            Sistem Audit Trail Aktif (RFC 5424)
-          </span>
+          {totalPages > 1 ? (
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                disabled={safePage <= 1}
+                onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                className="px-2.5 py-1 rounded-md border border-[#C9D3DF] bg-white text-[#043975] font-semibold hover:bg-[#EAF3FA] disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+              >
+                Sebelumnya
+              </button>
+              <span className="px-2 font-semibold text-[#172B43]">
+                Hal. {safePage} / {totalPages}
+              </span>
+              <button
+                type="button"
+                disabled={safePage >= totalPages}
+                onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+                className="px-2.5 py-1 rounded-md border border-[#C9D3DF] bg-white text-[#043975] font-semibold hover:bg-[#EAF3FA] disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+              >
+                Berikutnya
+              </button>
+            </div>
+          ) : (
+            <span className="font-semibold text-[#176443]">
+              Sistem Audit Trail Aktif (RFC 5424)
+            </span>
+          )}
         </div>
       </div>
 

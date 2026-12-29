@@ -55,31 +55,45 @@ export function AdminPenugasanView() {
         const bList = await rList.json();
         const semua = (bList?.data?.proposals ?? []) as Array<Record<string, any>>;
 
-        const daftar: ProposalPenugasan[] = semua.map((p) => {
-          const g = perProp.get(p.id);
-          const rev1 = g?.revs?.[1];
-          const rev2 = g?.revs?.[2];
-          const ditugaskan = !!(rev1 || rev2);
-          const ang = p.anggaran ? Number(p.anggaran) : 0;
-          return {
-            id: p.id,
-            kode: String(p.id).slice(0, 8).toUpperCase(),
-            skema: PETA_SKEMA[p.jenis] ?? p.jenis ?? "—",
-            pagu: ang ? `Rp${ang.toLocaleString("id-ID")}` : "—",
-            judul: p.judul ?? "",
-            pengusulNama: p.pengusulNama ?? "—",
-            pengusulNidn: p.pengusulNidn ?? "—",
-            prodi: p.programStudi?.nama ?? "—",
-            bidangFokus: "—",
-            statusAlokasi: ditugaskan ? "Sudah Ditugaskan" : "Belum Ditugaskan",
-            statusNote: ditugaskan
-              ? `${[rev1, rev2].filter(Boolean).length} reviewer ditugaskan`
-              : "Menunggu penugasan reviewer",
-            disetujuiKaprodiInfo: (p.status ?? "").replaceAll("_", " "),
-            reviewer1: rev1,
-            reviewer2: rev2,
-          };
-        });
+        // Hanya tampilkan proposal yang sudah lolos verifikasi Kaprodi & Admin (tahap review ke atas)
+        const STATUS_TAHAP_REVIEW = new Set([
+          "MENUNGGU_REVIEW",
+          "PERLU_KEPUTUSAN",
+          "MENUNGGU_SK_ST",
+          "LOLOS",
+          "SELESAI",
+        ]);
+        const daftar: ProposalPenugasan[] = semua
+          .filter((p) => STATUS_TAHAP_REVIEW.has(String(p.status ?? "")))
+          .map((p) => {
+            const g = perProp.get(p.id);
+            const rev1 = g?.revs?.[1];
+            const rev2 = g?.revs?.[2];
+            const ditugaskan = !!(rev1 || rev2);
+            const ang = p.anggaran ? Number(p.anggaran) : 0;
+            const rawStatus = String(p.status ?? "");
+            return {
+              id: p.id,
+              kode: String(p.id).slice(0, 8).toUpperCase(),
+              skema: PETA_SKEMA[p.jenis] ?? p.jenis ?? "—",
+              pagu: ang ? `Rp${ang.toLocaleString("id-ID")}` : "—",
+              judul: p.judul ?? "",
+              pengusulNama: p.dosen?.nama ?? p.pengusulNama ?? "—",
+              pengusulNidn: p.dosen?.nidn ?? p.pengusulNidn ?? "—",
+              prodi: p.programStudi?.nama ?? "—",
+              bidangFokus: p.jenis ?? "—",
+              statusAlokasi: ditugaskan ? "Sudah Ditugaskan" : "Belum Ditugaskan",
+              statusNote:
+                rawStatus === "MENUNGGU_REVIEW"
+                  ? ditugaskan
+                    ? `${[rev1, rev2].filter(Boolean).length} reviewer ditugaskan`
+                    : "Menunggu penugasan reviewer"
+                  : `Tahap review selesai (${rawStatus.replaceAll("_", " ")})`,
+              disetujuiKaprodiInfo: rawStatus.replaceAll("_", " "),
+              reviewer1: rev1,
+              reviewer2: rev2,
+            };
+          });
         if (!batal) setProposals(daftar);
       } catch { /* tetap data awal */ }
     })();
@@ -469,17 +483,24 @@ export function AdminPenugasanView() {
                       </td>
 
                       <td className="py-4 px-4 sm:px-5 align-top text-right">
-                        <button
-                          type="button"
-                          onClick={() => handleOpenModal(prop)}
-                          className={
-                            isAssigned
-                              ? "px-3.5 py-1.5 bg-[#EAF3FA] hover:bg-[#D4E8F8] text-[#043975] text-xs font-semibold rounded-lg border border-[#C9D3DF] transition-all cursor-pointer"
-                              : "px-3.5 py-1.5 bg-[#043975] hover:bg-[#032B59] text-white text-xs font-semibold rounded-lg shadow-2xs transition-all cursor-pointer"
-                          }
-                        >
-                          {isAssigned ? "Ubah Reviewer" : "Tugaskan Reviewer"}
-                        </button>
+                        {prop.disetujuiKaprodiInfo === "MENUNGGU REVIEW" ? (
+                          <button
+                            type="button"
+                            onClick={() => handleOpenModal(prop)}
+                            className={
+                              isAssigned
+                                ? "px-3.5 py-1.5 bg-[#EAF3FA] hover:bg-[#D4E8F8] text-[#043975] text-xs font-semibold rounded-lg border border-[#C9D3DF] transition-all cursor-pointer"
+                                : "px-3.5 py-1.5 bg-[#043975] hover:bg-[#032B59] text-white text-xs font-semibold rounded-lg shadow-2xs transition-all cursor-pointer"
+                            }
+                          >
+                            {isAssigned ? "Ubah Reviewer" : "Tugaskan Reviewer"}
+                          </button>
+                        ) : (
+                          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200 text-[11px] font-semibold">
+                            <CheckCircle2 className="w-3 h-3" />
+                            {prop.disetujuiKaprodiInfo}
+                          </span>
+                        )}
                       </td>
                     </tr>
                   );

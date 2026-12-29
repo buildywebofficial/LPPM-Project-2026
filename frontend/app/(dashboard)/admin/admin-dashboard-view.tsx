@@ -26,9 +26,9 @@ function tgl(iso?: string | null): string {
 
 const HITUNG: Record<string, "verifikasi" | "reviewer" | "dokumen" | null> = {
   MENUNGGU_VERIFIKASI_ADMIN: "verifikasi",
-  MENUNGGU_VERIFIKASI_KAPRODI: "verifikasi",
   MENUNGGU_REVIEW: "reviewer",
   PERLU_KEPUTUSAN: "reviewer",
+  MENUNGGU_SK_ST: "dokumen",
 };
 
 export function AdminDashboardView() {
@@ -76,10 +76,10 @@ export function AdminDashboardView() {
           }));
 
         setKpi(ADMIN_KPI_METRICS.map((m, i) => {
-          if (i === 0) return { ...m, value: String(hitung(s => s.startsWith("MENUNGGU_VERIFIKASI"))) };
-          if (i === 1) return { ...m, value: String(hitung(s => s === "DITERIMA_KAPRODI")) };
-          if (i === 2) return { ...m, value: String(hitung(s => s === "MENUNGGU_REVIEW" || s === "PERLU_KEPUTUSAN")) };
-          return { ...m, value: String(hitung(s => s === "MENUNGGU_SK_ST")) };
+          if (i === 0) return { ...m, value: String(hitung(s => s === "MENUNGGU_VERIFIKASI_ADMIN")) };
+          if (i === 1) return { ...m, value: String(hitung(s => s === "MENUNGGU_REVIEW")) };
+          if (i === 2) return { ...m, value: String(hitung(s => s === "PERLU_KEPUTUSAN")) };
+          return { ...m, value: String(hitung(s => s === "MENUNGGU_SK_ST" || s === "LOLOS")) };
         }));
       } catch { /* tetap data awal */ }
     })();
@@ -98,33 +98,35 @@ export function AdminDashboardView() {
       reviewer: queueItems.filter((i) => i.type === "reviewer").length,
       dokumen: queueItems.filter((i) => i.type === "dokumen").length,
     };
-  }, []);
+  }, [queueItems]);
 
   return (
     <div className="space-y-6">
-      {/* Alert Banner: Notifikasi Operasional Berkas Masuk */}
-      <div className="bg-[#FFF5D6] border border-[#F5D075] rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-xs">
-        <div className="flex items-start gap-3">
-          <div className="w-8 h-8 rounded-lg bg-[#FFE79A] text-[#704B00] flex items-center justify-center shrink-0 mt-0.5">
-            <AlertTriangle className="w-4 h-4" />
+      {/* Alert Banner: hanya tampil bila benar-benar ada usulan menunggu verifikasi admin */}
+      {counts.verifikasi > 0 && (
+        <div className="bg-[#FFF5D6] border border-[#F5D075] rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-xs">
+          <div className="flex items-start gap-3">
+            <div className="w-8 h-8 rounded-lg bg-[#FFE79A] text-[#704B00] flex items-center justify-center shrink-0 mt-0.5">
+              <AlertTriangle className="w-4 h-4" />
+            </div>
+            <div>
+              <h3 className="text-sm font-bold text-[#704B00] leading-snug">
+                Antrean Verifikasi Administratif Menunggu Pemeriksaan
+              </h3>
+              <p className="text-xs text-[#704B00]/90 mt-1 leading-relaxed">
+                Terdapat <strong>{counts.verifikasi} usulan proposal baru</strong> yang sudah disetujui Kaprodi dan menunggu verifikasi administratif LPPM.
+              </p>
+            </div>
           </div>
-          <div>
-            <h3 className="text-sm font-bold text-[#704B00] leading-snug">
-              Antrean Verifikasi Administratif Menunggu Pemeriksaan
-            </h3>
-            <p className="text-xs text-[#704B00]/90 mt-1 leading-relaxed">
-              Terdapat <strong>{queueItems.length} usulan proposal baru</strong> dari dosen pengusul yang menunggu verifikasi kelengkapan berkas serta validasi izin tautan Google Drive.
-            </p>
-          </div>
+          <Link
+            href="/admin/verifikasi"
+            className="inline-flex items-center gap-2 px-4 py-2 text-xs font-bold rounded-lg bg-[#043975] text-white hover:bg-[#032B59] transition-colors shrink-0 shadow-xs w-fit"
+          >
+            <span>Proses Verifikasi Sekarang</span>
+            <ArrowRight className="w-3.5 h-3.5" />
+          </Link>
         </div>
-        <Link
-          href="/admin/verifikasi"
-          className="inline-flex items-center gap-2 px-4 py-2 text-xs font-bold rounded-lg bg-[#043975] text-white hover:bg-[#032B59] transition-colors shrink-0 shadow-xs w-fit"
-        >
-          <span>Proses Verifikasi Sekarang</span>
-          <ArrowRight className="w-3.5 h-3.5" />
-        </Link>
-      </div>
+      )}
 
       {/* KPI Metrics Grid (4 Kartu) */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
