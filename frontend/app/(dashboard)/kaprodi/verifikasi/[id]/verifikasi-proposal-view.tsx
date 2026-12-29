@@ -95,6 +95,7 @@ export function VerifikasiProposalView({
             description: statusAdminText },
         ];
 
+        setRawStatus(p.status ?? "");
         setProposal(prev => ({
           ...prev,
           id: p.id,
@@ -119,6 +120,8 @@ export function VerifikasiProposalView({
     })();
     return () => { batal = true; };
   }, [proposalId]);
+
+  const [rawStatus, setRawStatus] = useState<string>("");
 
   // Modal states
   const [activeModal, setActiveModal] = useState<
@@ -374,28 +377,38 @@ export function VerifikasiProposalView({
           </span>
         </div>
         <div className="p-6 space-y-5">
-          <p className="text-sm text-[#52647A] leading-relaxed">
-            Pilih satu tindakan. Setujui untuk meneruskan usulan ke Admin LPPM
-            sebagai kandidat penugasan reviewer, atau minta revisi bila substansi
-            keilmuan perlu diperbaiki oleh dosen pengusul.
-          </p>
+          {rawStatus === "MENUNGGU_VERIFIKASI_KAPRODI" ? (
+            <>
+              <p className="text-sm text-[#52647A] leading-relaxed">
+                Pilih satu tindakan. Setujui untuk meneruskan usulan ke Admin LPPM
+                sebagai kandidat penugasan reviewer, atau minta revisi bila substansi
+                keilmuan perlu diperbaiki oleh dosen pengusul.
+              </p>
 
-          <div className="flex flex-wrap items-center justify-end gap-3 pt-2 border-t border-[#E4E9F0]">
-            <button
-              type="button"
-              onClick={() => setActiveModal("revise")}
-              className="px-4 py-2 text-xs font-semibold rounded-md border border-[#043975] text-[#043975] bg-white hover:bg-[#EAF3FA] transition-colors cursor-pointer"
-            >
-              Minta Revisi
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveModal("approve")}
-              className="px-5 py-2 text-xs font-semibold rounded-md bg-[#043975] text-white hover:bg-[#032B59] transition-colors shadow-xs cursor-pointer"
-            >
-              Setujui Proposal
-            </button>
-          </div>
+              <div className="flex flex-wrap items-center justify-end gap-3 pt-2 border-t border-[#E4E9F0]">
+                <button
+                  type="button"
+                  onClick={() => setActiveModal("revise")}
+                  className="px-4 py-2 text-xs font-semibold rounded-md border border-[#043975] text-[#043975] bg-white hover:bg-[#EAF3FA] transition-colors cursor-pointer"
+                >
+                  Minta Revisi
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveModal("approve")}
+                  className="px-5 py-2 text-xs font-semibold rounded-md bg-[#043975] text-white hover:bg-[#032B59] transition-colors shadow-xs cursor-pointer"
+                >
+                  Setujui Proposal
+                </button>
+              </div>
+            </>
+          ) : (
+            <div className="rounded-lg border border-[#C9D3DF] bg-[#F8FAFC] p-4 text-sm text-[#52647A]">
+              {rawStatus
+                ? `Proposal ini sedang berada pada tahap "${rawStatus.replaceAll("_", " ")}" dan tidak lagi berada di antrean verifikasi Kaprodi.`
+                : "Memuat status verifikasi proposal…"}
+            </div>
+          )}
         </div>
       </section>
 

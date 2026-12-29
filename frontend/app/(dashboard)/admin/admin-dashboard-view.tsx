@@ -24,11 +24,23 @@ function tgl(iso?: string | null): string {
   } catch { return "—"; }
 }
 
+const LABEL_STATUS_ADMIN: Record<string, string> = {
+  MENUNGGU_VERIFIKASI_ADMIN: "Menunggu Verifikasi Admin",
+  MENUNGGU_VERIFIKASI_KAPRODI: "Menunggu Verifikasi Kaprodi",
+  MENUNGGU_REVIEW: "Menunggu Penugasan / Review",
+  PERLU_KEPUTUSAN: "Menunggu Keputusan Pleno",
+  MENUNGGU_SK_ST: "Siap Penerbitan SK/ST",
+  LOLOS: "Lolos Didanai",
+  PERLU_REVISI: "Perlu Revisi",
+  SELESAI: "Selesai",
+};
+
 const HITUNG: Record<string, "verifikasi" | "reviewer" | "dokumen" | null> = {
   MENUNGGU_VERIFIKASI_ADMIN: "verifikasi",
   MENUNGGU_REVIEW: "reviewer",
   PERLU_KEPUTUSAN: "reviewer",
   MENUNGGU_SK_ST: "dokumen",
+  LOLOS: "dokumen",
 };
 
 export function AdminDashboardView() {
@@ -56,7 +68,13 @@ export function AdminDashboardView() {
           .filter(p => HITUNG[p.status ?? ""] != null)
           .slice(0, 8)
           .map(p => {
-            const tipe = HITUNG[p.status ?? ""] as "verifikasi" | "reviewer";
+            const tipe = HITUNG[p.status ?? ""] as "verifikasi" | "reviewer" | "dokumen";
+            const href =
+              tipe === "verifikasi"
+                ? "/admin/verifikasi"
+                : tipe === "reviewer"
+                  ? "/admin/penugasan"
+                  : "/admin/surat-tugas";
             return {
               id: p.id,
               code: p.id.slice(0, 8).toUpperCase(),
@@ -66,11 +84,11 @@ export function AdminDashboardView() {
               nidn: p.dosen?.nidn ?? "—",
               prodi: p.programStudi?.nama ?? "—",
               metaSubtext: `Diajukan ${tgl(p.createdAt)}`,
-              status: (tipe === "verifikasi" ? "warning" : "info") as "warning" | "info" | "success",
-              statusLabel: (p.status ?? "").replaceAll("_", " "),
+              status: (tipe === "verifikasi" ? "warning" : tipe === "dokumen" ? "success" : "info") as "warning" | "info" | "success",
+              statusLabel: LABEL_STATUS_ADMIN[p.status ?? ""] ?? (p.status ?? "").replaceAll("_", " "),
               statusNote: "",
-              actionText: "Buka",
-              actionHref: `/admin/verifikasi`,
+              actionText: tipe === "verifikasi" ? "Verifikasi" : tipe === "reviewer" ? "Tugaskan" : "Terbitkan ST",
+              actionHref: href,
               actionType: "primary" as const,
             };
           }));
@@ -114,7 +132,7 @@ export function AdminDashboardView() {
                 Antrean Verifikasi Administratif Menunggu Pemeriksaan
               </h3>
               <p className="text-xs text-[#704B00]/90 mt-1 leading-relaxed">
-                Terdapat <strong>{counts.verifikasi} usulan proposal baru</strong> yang sudah disetujui Kaprodi dan menunggu verifikasi administratif LPPM.
+                Terdapat <strong>{counts.verifikasi} usulan proposal baru</strong> dari dosen pengusul yang menunggu verifikasi kelengkapan berkas administratif LPPM.
               </p>
             </div>
           </div>

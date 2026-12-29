@@ -70,7 +70,10 @@ export function AdminVerifikasiView() {
         const r = await fetch("/api/proposal?per=100");
         const b = await r.json();
         if (batal || b?.status !== "success" || !Array.isArray(b.data?.proposals)) return;
-        setItems(b.data.proposals.map((p: {
+        setItems(
+          b.data.proposals
+            .filter((p: { status?: string }) => p.status !== "DRAFT")
+            .map((p: {
           id: string; jenis?: string; judul?: string; anggaran?: number | null;
           status?: string; createdAt?: string;
           dosen?: { nidn?: string; nama?: string };

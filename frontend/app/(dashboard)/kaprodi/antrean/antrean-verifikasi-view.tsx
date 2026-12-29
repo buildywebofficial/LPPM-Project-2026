@@ -30,12 +30,25 @@ export function AntreanVerifikasiView() {
         const r = await fetch("/api/proposal?per=100");
         const b = await r.json();
         if (batal || b?.status !== "success" || !Array.isArray(b.data?.proposals)) return;
-        setAntrean(b.data.proposals.map((p: {
+        const LABEL_STATUS: Record<string, string> = {
+          MENUNGGU_VERIFIKASI_KAPRODI: "Menunggu Verifikasi",
+          MENUNGGU_REVIEW: "Dalam Penilaian Reviewer",
+          PERLU_REVISI: "Perlu Revisi Pengusul",
+          PERLU_KEPUTUSAN: "Menunggu Pleno",
+          MENUNGGU_SK_ST: "Siap Penerbitan SK/ST",
+          LOLOS: "Lolos Didanai",
+          SELESAI: "Selesai",
+        };
+        setAntrean(
+          b.data.proposals
+            .filter((p: { status?: string }) => p.status !== "DRAFT" && p.status !== "MENUNGGU_VERIFIKASI_ADMIN")
+            .map((p: {
           id: string; jenis?: string; judul?: string; anggaran?: number | null;
           status?: string; createdAt?: string;
           dosen?: { nama?: string };
         }) => {
           const menunggu = p.status === "MENUNGGU_VERIFIKASI_KAPRODI";
+          const revisi = p.status === "PERLU_REVISI";
           const kategori = p.jenis === "PENGABDIAN" || p.jenis === "KKN" ? "Pengabdian" as const : "Penelitian" as const;
           const ang = p.anggaran ? Number(p.anggaran) : 0;
           return {
@@ -50,10 +63,8 @@ export function AntreanVerifikasiView() {
             entryDate: tgl(p.createdAt),
             deadlineDate: "—",
             status: menunggu ? "menunggu" as const : "proses" as const,
-            statusText: menunggu
-              ? "MENUNGGU VERIFIKASI"
-              : (p.status ?? "DALAM PROSES").replaceAll("_", " "),
-            statusVariant: menunggu ? "warning" as const : "success" as const,
+            statusText: LABEL_STATUS[p.status ?? ""] ?? (p.status ?? "Dalam Proses").replaceAll("_", " "),
+            statusVariant: menunggu ? "warning" as const : revisi ? "danger" as const : "success" as const,
           };
         }));
       } catch { /* tetap data awal */ }

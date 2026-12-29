@@ -22,7 +22,7 @@ function tgl(iso?: string | null): string {
 const LABEL_STATUS_KAPRODI: Record<string, string> = {
   DRAFT: "Masih Draf",
   MENUNGGU_VERIFIKASI_KAPRODI: "Menunggu Verifikasi",
-  MENUNGGU_VERIFIKASI_ADMIN: "Diteruskan ke Admin",
+  MENUNGGU_VERIFIKASI_ADMIN: "Menunggu Verifikasi Admin",
   MENUNGGU_REVIEW: "Dalam Review",
   PERLU_REVISI: "Perlu Revisi",
   PERLU_KEPUTUSAN: "Menunggu Pleno",
@@ -57,7 +57,7 @@ export function KaprodiDashboardView({
       try {
         const [r1, r2] = await Promise.all([
           fetch("/api/kaprodi/rekap"),
-          fetch("/api/proposal?per=5"),
+          fetch("/api/proposal?per=100"),
         ]);
         const [b1, b2] = await Promise.all([r1.json(), r2.json()]);
         if (batal) return;

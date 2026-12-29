@@ -35,6 +35,8 @@ export function RevisiProposalForm({
   const router = useRouter();
   const [data, setData] = React.useState<RevisiProposalData>(initialData);
   const [proposalId, setProposalId] = React.useState<string>("");
+  const [loading, setLoading] = React.useState<boolean>(true);
+  const [existingFieldTambahan, setExistingFieldTambahan] = React.useState<Record<string, unknown>>({});
 
   // Data asli: proposal milik dosen berstatus PERLU_REVISI + catatan reviewer
   // (endpoint khusus pengusul — nama reviewer tidak dibuka/blinding).
@@ -46,8 +48,16 @@ export function RevisiProposalForm({
         const bList = await rList.json();
         const props = bList?.data?.proposals ?? [];
         const target = props.find((p: any) => p.status === "PERLU_REVISI");
-        if (batal || !target) return;
+        if (batal) return;
+        if (!target) {
+          setLoading(false);
+          return;
+        }
         setProposalId(String(target.id));
+        const ft = (target.fieldTambahan && typeof target.fieldTambahan === "object")
+          ? target.fieldTambahan
+          : {};
+        setExistingFieldTambahan(ft);
 
         const rCat = await fetch(`/api/proposal/${target.id}/catatan-review`);
         const bCat = await rCat.json();
@@ -74,11 +84,14 @@ export function RevisiProposalForm({
           scheme: target.jenis ?? "—",
           deadlineText: "Belum ditentukan — ikuti jadwal LPPM",
           deadlineWarning:
-            "Jawab seluruh catatan reviewer pada lembar tanggapan dan tandai bagian naskah yang diperbaiki.",
+            "Perbaiki naskah sesuai catatan revisi, perbarui tautan Google Drive, lalu kirim ulang untuk masuk kembali ke verifikasi Admin LPPM.",
           reviewerNotes: notes,
-          defaultDriveLink: "",
+          defaultDriveLink: String(ft["Tautan Drive"] ?? ""),
         });
-      } catch { /* tetap data awal */ }
+      } catch { /* biarkan empty state */ }
+      finally {
+        if (!batal) setLoading(false);
+      }
     })();
     return () => { batal = true; };
   }, []);
@@ -124,7 +137,7 @@ export function RevisiProposalForm({
     });
   };
 
-  const onSubmit = async (_nilai: RevisiProposalFormValues) => {
+  const onSubmit = async (nilai: RevisiProposalFormValues) => {
     if (!proposalId) {
       setModalState({
         isOpen: true,
@@ -135,6 +148,21 @@ export function RevisiProposalForm({
       return;
     }
     try {
+      // Simpan dulu pembaruan tautan Drive sebelum submit ulang
+      if (nilai.driveRevision?.trim()) {
+        await fetch(`/api/proposal/${proposalId}`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          credentials: "include",
+          body: JSON.stringify({
+            fieldTambahan: {
+              ...existingFieldTambahan,
+              "Tautan Drive": nilai.driveRevision.trim(),
+            },
+          }),
+        });
+      }
+
       const res = await fetch(`/api/proposal/${proposalId}/submit`, {
         method: "POST",
         credentials: "include",
@@ -153,7 +181,7 @@ export function RevisiProposalForm({
         isOpen: true,
         type: "submit",
         title: "Naskah Revisi Berhasil Dikirim",
-        message: `Perbaikan proposal ${data.code} berhasil dikirim ulang ke alur verifikasi/penerbitan LPPM dan tercatat di database.`,
+        message: `Perbaikan proposal ${data.code} berhasil dikirim ulang ke tahap Verifikasi Admin LPPM dan tercatat di database.`,
       });
     } catch {
       setModalState({
@@ -172,6 +200,43 @@ export function RevisiProposalForm({
       router.push(`/dosen/proposal/${proposalId || data.code}`);
     }
   };
+
+  if (loading) {
+    return (
+      <div className="flex flex-col gap-6 pb-16 font-montserrat max-w-[1360px] mx-auto w-full">
+        <div className="bg-white border border-[#C9D3DF] rounded-2xl p-8 text-center text-sm text-[#52647A]">
+          Memeriksa daftar usulan yang memerlukan revisi…
+        </div>
+      </div>
+    );
+  }
+
+  if (!proposalId) {
+    return (
+      <div className="flex flex-col gap-6 pb-16 font-montserrat max-w-[1360px] mx-auto w-full">
+        <div className="bg-white border border-[#C9D3DF] rounded-2xl p-8 sm:p-10 text-center space-y-3 shadow-xs">
+          <div className="w-12 h-12 rounded-full bg-[#EAF5EF] text-[#176443] flex items-center justify-center mx-auto">
+            <CheckCircle2 className="w-6 h-6" />
+          </div>
+          <h1 className="text-lg sm:text-xl font-bold text-[#043975]">
+            Tidak Ada Proposal yang Memerlukan Revisi
+          </h1>
+          <p className="text-xs sm:text-sm text-[#52647A] max-w-md mx-auto">
+            Seluruh usulan proposal Anda saat ini tidak berstatus Perlu Revisi. Anda dapat memantau progres usulan melalui Daftar Usulan.
+          </p>
+          <div className="pt-2">
+            <Link
+              href="/dosen/proposal"
+              className="inline-flex items-center gap-2 px-4 py-2 bg-[#043975] hover:bg-[#032B59] text-white text-xs font-semibold rounded-xl transition-colors"
+            >
+              <ArrowLeft className="w-4 h-4" />
+              <span>Buka Daftar Usulan</span>
+            </Link>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="flex flex-col gap-6 pb-16 font-montserrat max-w-[1360px] mx-auto w-full">
