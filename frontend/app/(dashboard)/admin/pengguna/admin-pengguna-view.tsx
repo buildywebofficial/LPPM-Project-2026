@@ -9,8 +9,13 @@ import {
 } from "@/lib/data/admin-pengguna-data";
 
 const PETA_ROLE: Record<string, CivitasUser["roles"][number]> = {
-  ADMIN: "Admin", DOSEN: "Dosen", REVIEWER: "Reviewer", KAPRODI: "Kaprodi",
-  PRODI: "Prodi", KETUA_STIKOM: "Ketua", KETUA_LPPM: "Ketua",
+  ADMIN: "Admin",
+  DOSEN: "Dosen",
+  REVIEWER: "Reviewer",
+  KAPRODI: "Kaprodi",
+  PRODI: "Prodi",
+  KETUA_LPPM: "Ketua LPPM",
+  KETUA_STIKOM: "Ketua STIKOM",
 };
 
 function inisial(nama: string): string {
@@ -175,9 +180,10 @@ export function AdminPenggunaView() {
       Dosen: 'DOSEN',
       Reviewer: 'REVIEWER',
       Kaprodi: 'KAPRODI',
-      Admin: 'ADMIN',
-      Ketua: 'KETUA_LPPM',
       Prodi: 'PRODI',
+      Admin: 'ADMIN',
+      'Ketua LPPM': 'KETUA_LPPM',
+      'Ketua STIKOM': 'KETUA_STIKOM',
     };
     const apiRoles = formRoles.map((r) => ROLE_TO_API[r] ?? 'DOSEN');
     const apiStatus = formStatus === 'Nonaktif' ? 'NONAKTIF' : 'AKTIF';
@@ -317,8 +323,10 @@ export function AdminPenggunaView() {
         return 'text-[#166534] font-semibold';
       case 'Admin':
         return 'text-[#B45309] font-semibold';
-      case 'Ketua':
+      case 'Ketua LPPM':
         return 'text-[#6D28D9] font-semibold';
+      case 'Ketua STIKOM':
+        return 'text-[#4F46E5] font-semibold';
       case 'Prodi':
         return 'text-[#0F766E] font-semibold';
       default:
@@ -444,8 +452,11 @@ export function AdminPenggunaView() {
                 <option value="all">Semua Peran</option>
                 <option value="Dosen">Dosen Pengusul</option>
                 <option value="Reviewer">Reviewer Proposal</option>
-                <option value="Kaprodi">Ketua Program Studi</option>
+                <option value="Kaprodi">Ketua Program Studi (Kaprodi)</option>
+                <option value="Prodi">Staf Program Studi (Prodi)</option>
                 <option value="Admin">Administrator LPPM</option>
+                <option value="Ketua LPPM">Ketua LPPM (Read-Only)</option>
+                <option value="Ketua STIKOM">Ketua STIKOM (Read-Only)</option>
               </select>
             </div>
 
@@ -571,10 +582,12 @@ export function AdminPenggunaView() {
                                 ? 'Reviewer'
                                 : r === 'Kaprodi'
                                 ? 'Kaprodi'
-                                : r === 'Ketua'
-                                ? 'Ketua STIKOM / LPPM (Read-Only)'
                                 : r === 'Prodi'
-                                ? 'Staf Program Studi'
+                                ? 'Staf Program Studi (Prodi)'
+                                : r === 'Ketua LPPM'
+                                ? 'Ketua LPPM (Read-Only)'
+                                : r === 'Ketua STIKOM'
+                                ? 'Ketua STIKOM (Read-Only)'
                                 : 'Administrator LPPM'}
                             </span>
                             {idx < user.roles.length - 1 && (
@@ -816,11 +829,47 @@ export function AdminPenggunaView() {
                     <input
                       type="checkbox"
                       className="rounded text-[#043975] focus:ring-0"
+                      checked={formRoles.includes('Prodi')}
+                      onChange={() => handleToggleRole('Prodi')}
+                    />
+                    <span className="text-xs text-[#172B43] font-medium">
+                      Staf Program Studi (Prodi)
+                    </span>
+                  </label>
+
+                  <label className="flex items-center gap-2 p-2 rounded border border-[#E4E9F0] hover:bg-[#F8FAFC] cursor-pointer">
+                    <input
+                      type="checkbox"
+                      className="rounded text-[#043975] focus:ring-0"
                       checked={formRoles.includes('Admin')}
                       onChange={() => handleToggleRole('Admin')}
                     />
                     <span className="text-xs text-[#172B43] font-medium">
                       Administrator LPPM
+                    </span>
+                  </label>
+
+                  <label className="flex items-center gap-2 p-2 rounded border border-[#E4E9F0] hover:bg-[#F8FAFC] cursor-pointer">
+                    <input
+                      type="checkbox"
+                      className="rounded text-[#043975] focus:ring-0"
+                      checked={formRoles.includes('Ketua LPPM')}
+                      onChange={() => handleToggleRole('Ketua LPPM')}
+                    />
+                    <span className="text-xs text-[#172B43] font-medium">
+                      Ketua LPPM (Read-Only)
+                    </span>
+                  </label>
+
+                  <label className="flex items-center gap-2 p-2 rounded border border-[#E4E9F0] hover:bg-[#F8FAFC] cursor-pointer">
+                    <input
+                      type="checkbox"
+                      className="rounded text-[#043975] focus:ring-0"
+                      checked={formRoles.includes('Ketua STIKOM')}
+                      onChange={() => handleToggleRole('Ketua STIKOM')}
+                    />
+                    <span className="text-xs text-[#172B43] font-medium">
+                      Ketua STIKOM (Read-Only)
                     </span>
                   </label>
                 </div>
