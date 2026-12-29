@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { createPortal } from "react-dom";
 import {
   Calendar,
   ChevronLeft,
@@ -12,6 +13,55 @@ import {
   CalendarClock,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+
+function usePopoverPosition(
+  open: boolean,
+  triggerRef: React.RefObject<HTMLElement | null>,
+  popoverWidth: number,
+  estimatedHeight: number
+) {
+  const [style, setStyle] = React.useState<React.CSSProperties>({
+    position: "fixed",
+    top: -9999,
+    left: -9999,
+    zIndex: 9999,
+  });
+
+  const update = React.useCallback(() => {
+    const el = triggerRef.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const width = Math.min(popoverWidth, vw - 24);
+    const spaceBelow = vh - rect.bottom;
+    const openUp = spaceBelow < estimatedHeight && rect.top > spaceBelow;
+    const top = openUp
+      ? Math.max(12, rect.top - estimatedHeight - 8)
+      : Math.min(vh - estimatedHeight - 12, rect.bottom + 8);
+    const left = Math.max(12, Math.min(rect.left, vw - width - 12));
+    setStyle({
+      position: "fixed",
+      top,
+      left,
+      width,
+      zIndex: 9999,
+    });
+  }, [triggerRef, popoverWidth, estimatedHeight]);
+
+  React.useEffect(() => {
+    if (!open) return;
+    update();
+    window.addEventListener("scroll", update, true);
+    window.addEventListener("resize", update);
+    return () => {
+      window.removeEventListener("scroll", update, true);
+      window.removeEventListener("resize", update);
+    };
+  }, [open, update]);
+
+  return style;
+}
 
 const BULAN_PENDEK = [
   "Jan", "Feb", "Mar", "Apr", "Mei", "Jun",
@@ -97,6 +147,8 @@ export function ModernDatePicker({
     Math.floor((parsed?.y ?? 2026) / 12) * 12
   );
   const containerRef = React.useRef<HTMLDivElement>(null);
+  const popoverRef = React.useRef<HTMLDivElement>(null);
+  const popoverStyle = usePopoverPosition(open, containerRef, 308, 350);
 
   React.useEffect(() => {
     const p = parseIso(value);
@@ -110,7 +162,10 @@ export function ModernDatePicker({
   React.useEffect(() => {
     if (!open) return;
     const onDown = (e: MouseEvent) => {
-      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
+      const target = e.target as Node;
+      const inTrigger = containerRef.current?.contains(target);
+      const inPopover = popoverRef.current?.contains(target);
+      if (!inTrigger && !inPopover) {
         setOpen(false);
       }
     };
@@ -214,8 +269,12 @@ export function ModernDatePicker({
         )}
       </button>
 
-      {open && (
-        <div className="absolute left-0 mt-2 z-50 w-[308px] bg-white border border-[#C9D3DF] rounded-2xl shadow-xl p-3.5 animate-in fade-in zoom-in-95 duration-150">
+      {open && typeof document !== "undefined" && createPortal(
+        <div
+          ref={popoverRef}
+          style={popoverStyle}
+          className="bg-white border border-[#C9D3DF] rounded-2xl shadow-2xl p-3.5 animate-in fade-in zoom-in-95 duration-150"
+        >
           {/* Header Navigasi: Quick Month & Quick Year */}
           <div className="flex items-center justify-between gap-1 mb-3">
             <button
@@ -399,7 +458,8 @@ export function ModernDatePicker({
               Tutup
             </button>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
     </div>
   );
@@ -448,6 +508,8 @@ export function ModernDateRangePicker({
   const [yStart, setYStart] = React.useState<number | null>(null);
 
   const containerRef = React.useRef<HTMLDivElement>(null);
+  const popoverRef = React.useRef<HTMLDivElement>(null);
+  const popoverStyle = usePopoverPosition(open, containerRef, 370, 420);
 
   React.useEffect(() => {
     setDraftStart(startDate);
@@ -463,7 +525,10 @@ export function ModernDateRangePicker({
   React.useEffect(() => {
     if (!open) return;
     const onDown = (e: MouseEvent) => {
-      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
+      const target = e.target as Node;
+      const inTrigger = containerRef.current?.contains(target);
+      const inPopover = popoverRef.current?.contains(target);
+      if (!inTrigger && !inPopover) {
         setOpen(false);
       }
     };
@@ -637,9 +702,13 @@ export function ModernDateRangePicker({
         </div>
       </button>
 
-      {/* Popover Modern Date Kit */}
-      {open && (
-        <div className="absolute left-0 mt-2 z-50 w-full sm:w-[370px] bg-white border border-[#C9D3DF] rounded-2xl shadow-xl p-4 animate-in fade-in zoom-in-95 duration-150">
+      {/* Popover Modern Date Kit (Portal di document.body, z-index 9999) */}
+      {open && typeof document !== "undefined" && createPortal(
+        <div
+          ref={popoverRef}
+          style={popoverStyle}
+          className="bg-white border border-[#C9D3DF] rounded-2xl shadow-2xl p-4 animate-in fade-in zoom-in-95 duration-150"
+        >
           {/* 3 Mode Tabs: Rentang Tanggal | Rentang Bulan | Rentang Tahun */}
           <div className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-[#F1F5F9] mb-3.5">
             {(
@@ -984,7 +1053,8 @@ export function ModernDateRangePicker({
               Tutup
             </button>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
     </div>
   );
