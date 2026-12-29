@@ -556,7 +556,7 @@ export function AdminPenggunaView() {
 
                     {/* Email */}
                     <td className="py-3.5 px-5 text-[#52647A] font-mono text-[11px]">
-                      {user.email}
+                      {user.email || '—'}
                     </td>
 
                     {/* Peran Aktif */}
@@ -571,6 +571,10 @@ export function AdminPenggunaView() {
                                 ? 'Reviewer'
                                 : r === 'Kaprodi'
                                 ? 'Kaprodi'
+                                : r === 'Ketua'
+                                ? 'Ketua STIKOM / LPPM (Read-Only)'
+                                : r === 'Prodi'
+                                ? 'Staf Program Studi'
                                 : 'Administrator LPPM'}
                             </span>
                             {idx < user.roles.length - 1 && (
