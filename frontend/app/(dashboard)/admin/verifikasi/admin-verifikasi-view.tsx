@@ -564,7 +564,7 @@ export function AdminVerifikasiView() {
                   suppressHydrationWarning
                 />
                 <p className="text-[11px] text-[#52647A]">
-                  Proposal ini sudah disetujui Kaprodi. Setujui untuk meneruskan ke tahap Penugasan Reviewer, atau minta revisi ke Dosen jika ada kekurangan berkas.
+                  Periksa kelengkapan berkas dan tautan Google Drive. Setujui untuk meneruskan ke Kaprodi untuk verifikasi keilmuan, atau minta revisi ke Dosen jika ada kekurangan berkas.
                 </p>
               </div>
             </div>
@@ -594,7 +594,7 @@ export function AdminVerifikasiView() {
                   className="flex-1 sm:flex-none px-4 py-2 bg-[#176443] hover:bg-[#114b32] text-white text-xs font-bold rounded-xl shadow-xs transition-all cursor-pointer inline-flex items-center justify-center gap-1.5"
                 >
                   <CheckCircle2 className="w-3.5 h-3.5" />
-                  <span>Setujui & Teruskan ke Reviewer</span>
+                  <span>Setujui & Teruskan ke Kaprodi</span>
                 </button>
               </div>
             </div>
