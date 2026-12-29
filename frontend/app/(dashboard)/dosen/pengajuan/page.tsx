@@ -455,7 +455,7 @@ function PengajuanProposalForm() {
                 Pastikan berkas dokumen PDF usulan proposal diunggah ke Google
                 Drive institusi Anda dan disetel ke mode{" "}
                 <strong>&ldquo;Anyone with the link can view&rdquo; (Viewer)</strong>
-                . Tautan yang berstatus terbatas (*restricted*) akan menghambat
+                . Tautan yang berstatus terbatas (<em>restricted</em>) akan menghambat
                 proses telaah administratif oleh tim reviewer.
               </div>
             </div>

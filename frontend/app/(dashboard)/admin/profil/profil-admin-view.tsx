@@ -33,6 +33,41 @@ import {
   type GantiPasswordFormValues,
 } from "@/lib/schemas/profil";
 
+const LABEL_AKSI_ADMIN: Record<string, string> = {
+  submit: "Pengajuan Proposal",
+  verifikasi: "Verifikasi Berkas",
+  tugaskan_reviewer: "Menugaskan Reviewer",
+  review: "Penilaian Reviewer",
+  hasil_kombinasi: "Konsolidasi Hasil Review",
+  keputusan: "Keputusan Rapat Pleno",
+  isi_sumber_dana: "Penetapan Sumber Dana",
+  generate_sk: "Menerbitkan SK",
+  generate_st: "Menerbitkan Surat Tugas",
+};
+
+const LABEL_STATUS_ADMIN: Record<string, string> = {
+  DRAFT: "Draf",
+  MENUNGGU_VERIFIKASI_KAPRODI: "Menunggu Kaprodi",
+  MENUNGGU_VERIFIKASI_ADMIN: "Menunggu Admin",
+  MENUNGGU_REVIEW: "Dalam Review",
+  PERLU_REVISI: "Perlu Revisi",
+  PERLU_KEPUTUSAN: "Menunggu Pleno",
+  MENUNGGU_SK_ST: "Siap SK/ST",
+  LOLOS: "Lolos Didanai",
+  DITOLAK: "Ditolak",
+  SELESAI: "Selesai",
+};
+
+const LABEL_ROLE_ADMIN: Record<string, string> = {
+  ADMIN: "Administrator LPPM",
+  DOSEN: "Dosen Pengusul",
+  KAPRODI: "Ketua Program Studi",
+  PRODI: "Staf Program Studi",
+  REVIEWER: "Reviewer Independen",
+  KETUA_LPPM: "Ketua LPPM",
+  KETUA_STIKOM: "Ketua STIKOM",
+};
+
 export function ProfilAdminView() {
   const [metrics, setMetrics] = React.useState(ADMIN_PROFILE_METRICS);
   const [sesi, setSesi] = React.useState<typeof ADMIN_SESSION_HISTORY>([]);
@@ -49,9 +84,9 @@ export function ProfilAdminView() {
           id: a.id,
           time: new Date(a.waktu).toLocaleString("id-ID",
             { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }),
-          action: a.aksi,
+          action: LABEL_AKSI_ADMIN[String(a.aksi ?? "").toLowerCase()] ?? a.aksi ?? "Aktivitas",
           target: a.proposal?.judul ?? a.keterangan ?? "—",
-          status: a.proposal?.status ?? "—",
+          status: LABEL_STATUS_ADMIN[String(a.proposal?.status ?? "")] ?? a.proposal?.status ?? "—",
           statusColor: "#176443",
         })));
       } catch { /* tetap kosong */ }
@@ -75,7 +110,9 @@ export function ProfilAdminView() {
         const bAk = await rAk.json();
         const bPr = await rPr.json();
         if (batal) return;
-        const roles = (bMe?.data?.user?.roles ?? []).join(" · ") || "—";
+        const roles = (bMe?.data?.user?.roles ?? [])
+          .map((rr: string) => LABEL_ROLE_ADMIN[rr] ?? rr)
+          .join(" · ") || "—";
         const st = (bSt?.data?.suratTugas ?? []).filter(
           (s: any) => s.nomorSt || s.nomorSk
         ).length;
@@ -245,9 +282,27 @@ export function ProfilAdminView() {
     showToast("Profil Administrator berhasil diperbarui.");
   };
 
-  const onSubmitPass = (_data: GantiPasswordFormValues) => {
-    resetPass();
-    showToast("Kata sandi akun SSO LPPM berhasil diperbarui.");
+  const onSubmitPass = async (data: GantiPasswordFormValues) => {
+    try {
+      const res = await fetch("/api/auth/password", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({
+          passwordLama: data.passwordLama,
+          passwordBaru: data.passwordBaru,
+        }),
+      });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok || body?.status !== "success") {
+        showToast(body?.detail || "Kata sandi saat ini tidak sesuai.");
+        return;
+      }
+      resetPass();
+      showToast("Kata sandi akun SSO LPPM berhasil diperbarui.");
+    } catch {
+      showToast("Gagal terhubung ke server untuk memperbarui kata sandi.");
+    }
   };
 
   return (

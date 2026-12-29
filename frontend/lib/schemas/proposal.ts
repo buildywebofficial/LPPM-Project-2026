@@ -22,7 +22,15 @@ export const proposalSubmissionSchema = z.object({
       (url) => url.includes("drive.google.com"),
       "Tautan harus mengarah ke dokumen Google Drive (drive.google.com)"
     ),
-  total_rab: z.string().min(1, "Total usulan anggaran biaya wajib diisi"),
+  total_rab: z
+    .string()
+    .min(1, "Total usulan anggaran biaya wajib diisi")
+    .refine((val) => {
+      const trimmed = val.trim();
+      if (trimmed.startsWith("-")) return false;
+      const num = Number(trimmed.replace(/[^\d.-]/g, ""));
+      return Number.isFinite(num) && num > 0;
+    }, "Total usulan anggaran harus berupa angka positif lebih dari Rp 0"),
   tgl_mulai: z.string().min(1, "Tanggal mulai pelaksanaan wajib diisi"),
   tgl_selesai: z.string().min(1, "Tanggal selesai pelaksanaan wajib diisi"),
   target_luaran: z.string().min(1, "Pilih target luaran wajib"),

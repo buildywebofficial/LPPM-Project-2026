@@ -62,7 +62,14 @@ export function LaporanKegiatanView() {
             title: p.judul ?? "",
             scheme: p.jenis ?? "—",
             category: (p.jenis === "PENGABDIAN" ? "Pengabdian" : p.jenis === "KKN" ? "KKN" : "Penelitian") as FundedProposalReport["category"],
-            fundingSource: p.sumberDana || "Hibah Internal",
+            fundingSource:
+              p.sumberDana === "INTERNAL"
+                ? "Hibah Internal STIKOM"
+                : p.sumberDana === "EKSTERNAL"
+                  ? "Hibah Eksternal"
+                  : p.sumberDana === "MANDIRI"
+                    ? "Dana Mandiri"
+                    : p.sumberDana || "Hibah Internal STIKOM",
             approvedBudget: rupiah(p.anggaran),
             kemajuan: {
               driveLink: p.linkLaporanKemajuan || "",

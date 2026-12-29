@@ -251,15 +251,21 @@ export function AdminPenugasanView() {
   const stats = React.useMemo(() => {
     const siap = proposals.filter((p) => p.statusAlokasi === "Belum Ditugaskan").length;
     const sedang = proposals.filter((p) => p.statusAlokasi === "Sudah Ditugaskan").length;
+    const sampleDl = deadline || proposals.find((p) => p.deadline)?.deadline || "";
+    const parsedDl = sampleDl ? new Date(sampleDl) : null;
+    const deadlineText =
+      parsedDl && !Number.isNaN(parsedDl.getTime())
+        ? parsedDl.toLocaleDateString("id-ID", {
+            day: "numeric", month: "short", year: "numeric",
+          })
+        : "7 Hari Kalender";
     return {
       siap,
       sedang,
       totalReviewer: reviewerList.length,
-      deadlineText: new Date(deadline).toLocaleDateString("id-ID", {
-        day: "numeric", month: "short", year: "numeric",
-      }),
+      deadlineText,
     };
-  }, [proposals]);
+  }, [proposals, reviewerList, deadline]);
 
   return (
     <div className="space-y-6">
@@ -310,7 +316,9 @@ export function AdminPenugasanView() {
             {stats.totalReviewer}
           </span>
           <span className="text-[11px] text-[#52647A] block mt-0.5">
-            8 Internal · 4 Eksternal
+            {stats.totalReviewer > 0
+              ? `${stats.totalReviewer} Reviewer Aktif di Sistem`
+              : "Belum ada reviewer terdaftar"}
           </span>
         </div>
 

@@ -164,10 +164,12 @@ const [data, setData] = React.useState(KETUA_NETRAL);
           </div>
           <div>
             <span className="font-bold text-[#176443] text-sm block">
-              Progres Seleksi Hibah Internal 2026 Berjalan 88%
+              {kpi.totalUsulan > 0
+                ? `Progres Seleksi Hibah Internal — ${kpi.lolosSubtext}`
+                : "Belum Ada Usulan pada Tahun Anggaran Terpilih"}
             </span>
             <p className="text-xs text-[#172B43] mt-0.5">
-              Sebanyak <strong>16 usulan</strong> telah selesai dinilai oleh reviewer dan siap untuk penerbitan Surat Tugas (ST).
+              Sebanyak <strong>{kpi.lolos} dari {kpi.totalUsulan} usulan</strong> telah disetujui dan siap untuk penerbitan Surat Tugas (ST).
             </p>
           </div>
         </div>
@@ -396,8 +398,15 @@ const [data, setData] = React.useState(KETUA_NETRAL);
             ))}
 
             <div className="pt-3 border-t border-[#E4E9F0] flex items-center justify-between text-xs text-[#52647A]">
-              <span>Rasio Pendanaan Terbesar</span>
-              <strong className="text-[#043975]">Skema Penelitian Riset (62.5%)</strong>
+              <span>Rasio Usulan Terbesar</span>
+              <strong className="text-[#043975]">
+                {activityStats.length > 0
+                  ? (() => {
+                      const top = [...activityStats].sort((a, b) => b.total - a.total)[0];
+                      return `${top.kategori} (${top.persentase}%)`;
+                    })()
+                  : "—"}
+              </strong>
             </div>
           </div>
         </div>

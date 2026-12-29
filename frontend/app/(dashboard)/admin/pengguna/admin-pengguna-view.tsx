@@ -10,7 +10,7 @@ import {
 
 const PETA_ROLE: Record<string, CivitasUser["roles"][number]> = {
   ADMIN: "Admin", DOSEN: "Dosen", REVIEWER: "Reviewer", KAPRODI: "Kaprodi",
-  PRODI: "Dosen", KETUA_STIKOM: "Dosen", KETUA_LPPM: "Dosen",
+  PRODI: "Prodi", KETUA_STIKOM: "Ketua", KETUA_LPPM: "Ketua",
 };
 
 function inisial(nama: string): string {
@@ -32,7 +32,7 @@ export function AdminPenggunaView() {
           id: u.id,
           nama: u.nama,
           nidn: u.nidn,
-          email: "",
+          email: u.email || "",
           unit: u.unit || "Eksternal",
           roles: (u.roles ?? []).map((rr: string) => PETA_ROLE[rr] ?? "Dosen"),
           status: u.status === "AKTIF" ? "Aktif" : "Nonaktif",
@@ -64,8 +64,18 @@ export function AdminPenggunaView() {
   const [formRoles, setFormRoles] = useState<RoleType[]>(['Dosen']);
   const [formStatus, setFormStatus] = useState<UserStatus>('Aktif');
 
-  // Toast feedback state
+  // Toast & Form Error feedback state
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [formError, setFormError] = useState<string | null>(null);
+
+  // Tutup modal dengan tombol Escape
+  React.useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setIsModalOpen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
 
   const showToast = (msg: string) => {
     setToastMessage(msg);
@@ -74,14 +84,12 @@ export function AdminPenggunaView() {
     }, 3500);
   };
 
-  // KPI Metrics Calculation
+  // KPI Metrics Calculation (100% dari database)
   const metrics = useMemo(() => {
-    const total = 43 + users.length;
-    const dosenCount = 34 + users.filter((u) => u.roles.includes('Dosen')).length;
-    const reviewerCount =
-      10 + users.filter((u) => u.roles.includes('Reviewer')).length;
-    const multiRoleCount =
-      4 + users.filter((u) => u.roles.length > 1).length;
+    const total = users.length;
+    const dosenCount = users.filter((u) => u.roles.includes('Dosen')).length;
+    const reviewerCount = users.filter((u) => u.roles.includes('Reviewer')).length;
+    const multiRoleCount = users.filter((u) => u.roles.length > 1).length;
 
     return { total, dosenCount, reviewerCount, multiRoleCount };
   }, [users]);
@@ -109,6 +117,7 @@ export function AdminPenggunaView() {
   const handleOpenAddModal = () => {
     setIsEditMode(false);
     setSelectedUserId(null);
+    setFormError(null);
     setFormNama('');
     setFormNidn('');
     setFormEmail('');
@@ -122,6 +131,7 @@ export function AdminPenggunaView() {
   const handleOpenEditModal = (user: CivitasUser) => {
     setIsEditMode(true);
     setSelectedUserId(user.id);
+    setFormError(null);
     setFormNama(user.nama);
     setFormNidn(user.nidn);
     setFormEmail(user.email);
@@ -142,13 +152,16 @@ export function AdminPenggunaView() {
 
   // Save user data
   const handleSaveUser = async () => {
+    setFormError(null);
     if (!formNama.trim() || !formNidn.trim()) {
-      alert('Nama lengkap dan NIDN/NIP wajib diisi.');
+      setFormError('Nama lengkap dan NIDN/NIP wajib diisi.');
+      showToast('Validasi gagal: Nama lengkap dan NIDN/NIP wajib diisi.');
       return;
     }
 
     if (formRoles.length === 0) {
-      alert('Minimal satu peran SSO wajib dipilih.');
+      setFormError('Minimal satu peran SSO wajib dipilih.');
+      showToast('Validasi gagal: Minimal satu peran SSO wajib dipilih.');
       return;
     }
 
@@ -158,6 +171,7 @@ export function AdminPenggunaView() {
       Kaprodi: 'KAPRODI',
       Admin: 'ADMIN',
       Ketua: 'KETUA_LPPM',
+      Prodi: 'PRODI',
     };
     const apiRoles = formRoles.map((r) => ROLE_TO_API[r] ?? 'DOSEN');
     const apiStatus = formStatus === 'Nonaktif' ? 'NONAKTIF' : 'AKTIF';
@@ -177,6 +191,7 @@ export function AdminPenggunaView() {
           body: JSON.stringify({
             nama: formNama.trim(),
             nidn: formNidn.trim(),
+            email: formEmail.trim() || null,
             unit: formUnit,
             roles: apiRoles,
             status: apiStatus,
@@ -212,6 +227,7 @@ export function AdminPenggunaView() {
           body: JSON.stringify({
             nama: formNama.trim(),
             nidn: formNidn.trim(),
+            email: formEmail.trim() || null,
             unit: formUnit,
             roles: apiRoles,
             status: apiStatus,
@@ -227,7 +243,7 @@ export function AdminPenggunaView() {
           id: saved?.id ?? `USR-${Date.now()}`,
           nama: saved?.nama ?? formNama.trim(),
           nidn: saved?.nidn ?? formNidn.trim(),
-          email: formEmail.trim() || `${formNidn.trim()}@stikombanyuwangi.ac.id`,
+          email: saved?.email ?? formEmail.trim(),
           unit: (saved?.unit ?? formUnit) as UnitType,
           roles: formRoles,
           status: formStatus,
@@ -275,6 +291,10 @@ export function AdminPenggunaView() {
         return 'text-[#166534] font-semibold';
       case 'Admin':
         return 'text-[#B45309] font-semibold';
+      case 'Ketua':
+        return 'text-[#6D28D9] font-semibold';
+      case 'Prodi':
+        return 'text-[#0F766E] font-semibold';
       default:
         return 'text-slate-600 font-medium';
     }
@@ -784,30 +804,38 @@ export function AdminPenggunaView() {
                   </select>
                 </div>
 
-                <div>
-                  <label className="block text-[11px] font-semibold text-[#172B43] mb-1">
-                    Tindakan Keamanan Akun
-                  </label>
-                  <button
-                    type="button"
-                    onClick={handleResetPassword}
-                    className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold text-[#043975] bg-white border border-[#C9D3DF] hover:bg-[#F4F6F9] rounded-md transition-colors"
-                  >
-                    <svg
-                      className="w-3.5 h-3.5"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="2"
+                {isEditMode && (
+                  <div>
+                    <label className="block text-[11px] font-semibold text-[#172B43] mb-1">
+                      Tindakan Keamanan Akun
+                    </label>
+                    <button
+                      type="button"
+                      onClick={handleResetPassword}
+                      className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold text-[#043975] bg-white border border-[#C9D3DF] hover:bg-[#F4F6F9] rounded-md transition-colors"
                     >
-                      <circle cx="7.5" cy="15.5" r="5.5" />
-                      <path d="m21 2-9.6 9.6" />
-                      <path d="m15.5 7.5 3 3L22 7l-3-3" />
-                    </svg>
-                    <span>Kirim Tautan Reset Sandi</span>
-                  </button>
-                </div>
+                      <svg
+                        className="w-3.5 h-3.5"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="2"
+                      >
+                        <circle cx="7.5" cy="15.5" r="5.5" />
+                        <path d="m21 2-9.6 9.6" />
+                        <path d="m15.5 7.5 3 3L22 7l-3-3" />
+                      </svg>
+                      <span>Kirim Tautan Reset Sandi</span>
+                    </button>
+                  </div>
+                )}
               </div>
+
+              {formError && (
+                <div className="rounded-lg border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-semibold text-red-700">
+                  {formError}
+                </div>
+              )}
             </div>
 
             {/* Modal Footer */}

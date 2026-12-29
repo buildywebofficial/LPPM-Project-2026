@@ -145,7 +145,7 @@ export function PublicFooter() {
             © 2026 LPPM STIKOM PGRI Banyuwangi. Seluruh hak cipta dilindungi.
           </span>
           <span className="text-[11px] text-[#8E9BAE]">
-            Sistem Informasi LPPM Next.js 16
+            Sistem Informasi LPPM STIKOM PGRI Banyuwangi
           </span>
         </div>
       </div>

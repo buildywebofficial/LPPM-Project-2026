@@ -48,7 +48,14 @@ export function ProfilKetuaView() {
           perihal: s.judul,
           tanggal: new Date(s.tanggalTerbit || s.updatedAt)
             .toLocaleDateString("id-ID", { day: "numeric", month: "short", year: "numeric" }),
-          status: s.status,
+          status:
+            s.status === "LOLOS"
+              ? "Lolos Didanai"
+              : s.status === "SELESAI"
+                ? "Selesai"
+                : s.status === "MENUNGGU_SK_ST"
+                  ? "Siap SK/ST"
+                  : s.status || "—",
         })));
       } catch { /* tetap kosong */ }
     })();
@@ -235,9 +242,27 @@ export function ProfilKetuaView() {
     showToast("Profil Pimpinan LPPM berhasil diperbarui.");
   };
 
-  const onSubmitPass = (_data: GantiPasswordFormValues) => {
-    resetPass();
-    showToast("Kata sandi akun SSO LPPM berhasil diperbarui.");
+  const onSubmitPass = async (data: GantiPasswordFormValues) => {
+    try {
+      const res = await fetch("/api/auth/password", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({
+          passwordLama: data.passwordLama,
+          passwordBaru: data.passwordBaru,
+        }),
+      });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok || body?.status !== "success") {
+        showToast(body?.detail || "Kata sandi saat ini tidak sesuai.");
+        return;
+      }
+      resetPass();
+      showToast("Kata sandi akun SSO LPPM berhasil diperbarui.");
+    } catch {
+      showToast("Gagal terhubung ke server untuk memperbarui kata sandi.");
+    }
   };
 
   return (
@@ -407,7 +432,7 @@ export function ProfilKetuaView() {
         </div>
 
         {/* Panel 2: Riwayat Penetapan ST & Berita Acara Terkini */}
-        <div className="bg-white border border-[#C9D3DF] rounded-2xl shadow-xs overflow-hidden flex flex-col">
+        <div className="min-w-0 bg-white border border-[#C9D3DF] rounded-2xl shadow-xs overflow-hidden flex flex-col">
           <div className="p-4 sm:px-6 border-b border-[#E4E9F0] flex items-center justify-between bg-[#F8FAFC]">
             <h2 className="text-[15px] font-bold text-[#043975]">
               Riwayat Surat Tugas & Keputusan Terkini

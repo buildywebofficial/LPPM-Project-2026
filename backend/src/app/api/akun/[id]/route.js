@@ -44,6 +44,7 @@ export async function PATCH(req, { params }) {
   const data = {};
   if (body?.nama !== undefined) data.nama = String(body.nama).trim();
   if (body?.nidn !== undefined) data.nidn = String(body.nidn).trim();
+  if (body?.email !== undefined) data.email = body.email ? String(body.email).trim() : null;
   if (body?.status === 'AKTIF' || body?.status === 'NONAKTIF') data.status = body.status;
   if (body?.unit !== undefined || body?.programStudiId !== undefined) {
     data.programStudiId = await cariProdiId(body?.programStudiId || body?.unit);
@@ -70,6 +71,7 @@ export async function PATCH(req, { params }) {
         id: true,
         nidn: true,
         nama: true,
+        email: true,
         status: true,
         updatedAt: true,
         programStudi: { select: { nama: true } },
@@ -83,6 +85,7 @@ export async function PATCH(req, { params }) {
       id: u.id,
       nidn: u.nidn,
       nama: u.nama,
+      email: u.email || null,
       status: u.status,
       unit: u.programStudi?.nama || null,
       roles: u.roles.map((r) => r.role),

@@ -63,6 +63,56 @@ const TAHAP = [
   "Penerbitan SK/ST",
 ];
 
+const LABEL_JENIS: Record<string, string> = {
+  PENELITIAN: "Penelitian",
+  PENGABDIAN: "Pengabdian Masyarakat",
+  KKN: "Kuliah Kerja Nyata (KKN)",
+};
+
+const LABEL_LUARAN: Record<string, string> = {
+  sinta2: "Artikel Jurnal Nasional SINTA 2",
+  sinta3: "Artikel Jurnal Nasional SINTA 3",
+  sinta4: "Artikel Jurnal Nasional SINTA 4",
+  sinta5: "Artikel Jurnal Nasional SINTA 5",
+  sinta6: "Artikel Jurnal Nasional SINTA 6",
+  scopus: "Artikel Jurnal Internasional Bereputasi (Scopus / WoS)",
+  prosiding: "Artikel Prosiding Seminar Nasional / Internasional",
+  hki: "Hak Cipta Perangkat Lunak / Paten Sederhana",
+  buku: "Buku Ajar / Buku Referensi ber-ISBN",
+  produk: "Produk / Prototipe Teknologi Tepat Guna",
+};
+
+const LABEL_AKSI: Record<string, string> = {
+  submit: "Pengajuan Proposal Dikirim",
+  verifikasi: "Verifikasi Berkas & Kelayakan",
+  tugaskan_reviewer: "Penugasan Tim Reviewer",
+  review: "Penilaian Substantif Reviewer",
+  hasil_kombinasi: "Konsolidasi Hasil Penilaian Reviewer",
+  keputusan: "Keputusan Rapat Pleno LPPM",
+  isi_sumber_dana: "Penetapan Sumber Pendanaan",
+  generate_sk: "Penerbitan Surat Keputusan (SK)",
+  generate_st: "Penerbitan Surat Tugas (ST)",
+  revisi: "Pengiriman Naskah Revisi",
+};
+
+function rapikanTeksAudit(teks: string): string {
+  return teks
+    .replace(/TERIMA_TERIMA\s*->\s*status\s*LOLOS/gi, "Kedua reviewer merekomendasikan Terima — Usulan Lolos")
+    .replace(/ADA_REVISI\s*->\s*status\s*PERLU_REVISI/gi, "Terdapat rekomendasi Revisi — Perlu Perbaikan Naskah")
+    .replace(/TERIMA_TOLAK\s*->\s*status\s*PERLU_KEPUTUSAN/gi, "Perbedaan rekomendasi reviewer — Menunggu Rapat Pleno")
+    .replace(/MENUNGGU_VERIFIKASI_KAPRODI/g, "Menunggu Verifikasi Kaprodi")
+    .replace(/MENUNGGU_VERIFIKASI_ADMIN/g, "Menunggu Verifikasi Admin")
+    .replace(/MENUNGGU_REVIEW/g, "Menunggu Penilaian Reviewer")
+    .replace(/PERLU_KEPUTUSAN/g, "Menunggu Keputusan Pleno")
+    .replace(/PERLU_REVISI/g, "Perlu Revisi")
+    .replace(/MENUNGGU_SK_ST/g, "Menunggu Penerbitan SK/ST")
+    .replace(/\bLOLOS\b/g, "Lolos Didanai")
+    .replace(/\bDITOLAK\b/g, "Ditolak")
+    .replace(/\bINTERNAL\b/g, "Dana Internal")
+    .replace(/\bEKSTERNAL\b/g, "Dana Eksternal")
+    .replace(/\bMANDIRI\b/g, "Dana Mandiri");
+}
+
 // Indeks tahap aktif (0..5) berdasarkan status state machine backend
 const POSISI_STATUS: Record<string, number> = {
   DRAFT: 0,
@@ -138,7 +188,8 @@ export function ProposalDetailView({ id }: ProposalDetailViewProps) {
           (ft["Tanggal Mulai"] && ft["Tanggal Selesai"]
             ? `${ft["Tanggal Mulai"]} s/d ${ft["Tanggal Selesai"]}`
             : "—");
-        const targetLuaran = [ft["Target Luaran"], ft["Nama Jurnal Target"]]
+        const rawLuaran = ft["Target Luaran"] ? (LABEL_LUARAN[String(ft["Target Luaran"])] ?? String(ft["Target Luaran"])) : "";
+        const targetLuaran = [rawLuaran, ft["Nama Jurnal Target"]]
           .filter(Boolean)
           .join(" — ") || "—";
 
@@ -150,9 +201,9 @@ export function ProposalDetailView({ id }: ProposalDetailViewProps) {
             ? "Batas perbaikan menyusul"
             : `Diajukan ${formatTanggal(p.createdAt)}`,
           title: p.judul ?? "",
-          scheme: p.jenis ?? "—",
+          scheme: LABEL_JENIS[p.jenis] ?? p.jenis ?? "—",
           submitDate: formatTanggal(p.createdAt),
-          budget: p.anggaran ? `Rp ${Number(p.anggaran).toLocaleString("id-ID")}` : "Belum ada pagu",
+          budget: p.anggaran && Number(p.anggaran) > 0 ? `Rp ${Number(p.anggaran).toLocaleString("id-ID")}` : "Belum ada pagu",
           driveLink: ft["Tautan Drive"] || "",
           canRevise: p.status === "PERLU_REVISI",
           stepperSteps: langkah,
@@ -160,17 +211,17 @@ export function ProposalDetailView({ id }: ProposalDetailViewProps) {
           auditTrail: riwayat.map((r: { id?: string; aksi?: string; keterangan?: string; status?: string; alasan?: string; dibuatPada?: string }) => ({
             id: r.id ?? String(Math.random()),
             dotColor: "blue" as const,
-            title: r.aksi ?? r.status ?? "Tindakan",
-            desc: [r.keterangan ?? r.alasan ?? "", r.dibuatPada ? formatTanggal(r.dibuatPada) : ""].filter(Boolean).join(" · "),
+            title: LABEL_AKSI[String(r.aksi ?? "").toLowerCase()] ?? TEKS[String(r.status ?? "")] ?? r.aksi ?? "Aktivitas Usulan",
+            desc: [rapikanTeksAudit(r.keterangan ?? r.alasan ?? ""), r.dibuatPada ? formatTanggal(r.dibuatPada) : ""].filter(Boolean).join(" · "),
           })),
           metadata: {
             ketua,
             anggotaDosen: semuaAnggota || "—",
             mahasiswa: "—",
             prodi: p.programStudi?.nama ?? "—",
-            bidangFokus: ft["Jenis Pendanaan"] ?? p.jenis ?? "—",
+            bidangFokus: ft["Jenis Pendanaan"] ?? LABEL_JENIS[p.jenis] ?? p.jenis ?? "—",
             durasi,
-            pagu: p.anggaran ? `Rp ${Number(p.anggaran).toLocaleString("id-ID")}` : "—",
+            pagu: p.anggaran && Number(p.anggaran) > 0 ? `Rp ${Number(p.anggaran).toLocaleString("id-ID")}` : "—",
             targetLuaran,
           },
         });
@@ -246,20 +297,29 @@ export function ProposalDetailView({ id }: ProposalDetailViewProps) {
             </Link>
           )}
 
-          <a
-            href={proposal.driveLink}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex items-center justify-center gap-2 px-4 py-2.5 border border-[#043975] text-[#043975] hover:bg-[#EAF3FA] text-xs font-semibold rounded-lg transition-colors w-full"
-          >
-            <ExternalLink className="w-3.5 h-3.5" />
-            <span>Buka Tautan Google Drive</span>
-          </a>
+          {proposal.driveLink ? (
+            <a
+              href={proposal.driveLink}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center justify-center gap-2 px-4 py-2.5 border border-[#043975] text-[#043975] hover:bg-[#EAF3FA] text-xs font-semibold rounded-lg transition-colors w-full"
+            >
+              <ExternalLink className="w-3.5 h-3.5" />
+              <span>Buka Tautan Google Drive</span>
+            </a>
+          ) : (
+            <span className="inline-flex items-center justify-center gap-2 px-4 py-2.5 border border-[#E4E9F0] bg-[#F8FAFC] text-[#64748B] text-xs font-semibold rounded-lg w-full">
+              <span>Belum ada tautan dokumen</span>
+            </span>
+          )}
         </div>
       </section>
 
       {/* Alur Progres Siklus Usulan (Connected Progress Stepper) */}
-      <ProposalProgressStepper steps={proposal.stepperSteps} />
+      <ProposalProgressStepper
+        steps={proposal.stepperSteps}
+        subtitle={`Status saat ini: ${proposal.statusText}.`}
+      />
 
       {/* Grid 2 Kolom: Catatan Evaluasi Reviewer & Personalia */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
@@ -300,14 +360,16 @@ export function ProposalDetailView({ id }: ProposalDetailViewProps) {
                 </div>
               ))}
 
-              <div className="flex justify-end pt-2">
-                <Link
-                  href="/dosen/revisi"
-                  className="px-4 py-2 bg-[#043975] hover:bg-[#032B59] text-white text-xs font-semibold rounded-lg transition-colors shadow-xs"
-                >
-                  Unggah Naskah Revisi
-                </Link>
-              </div>
+              {proposal.canRevise && (
+                <div className="flex justify-end pt-2">
+                  <Link
+                    href="/dosen/revisi"
+                    className="px-4 py-2 bg-[#043975] hover:bg-[#032B59] text-white text-xs font-semibold rounded-lg transition-colors shadow-xs"
+                  >
+                    Unggah Naskah Revisi
+                  </Link>
+                </div>
+              )}
             </div>
           </div>
 
@@ -417,14 +479,20 @@ export function ProposalDetailView({ id }: ProposalDetailViewProps) {
               <span className="text-[12px] font-bold text-[#043975]">
                 Tautan Google Drive Dokumen:
               </span>
-              <a
-                href={proposal.driveLink}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="text-[12px] text-[#0384D6] hover:underline break-all"
-              >
-                {proposal.driveLink}
-              </a>
+              {proposal.driveLink ? (
+                <a
+                  href={proposal.driveLink}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-[12px] text-[#0384D6] hover:underline break-all"
+                >
+                  {proposal.driveLink}
+                </a>
+              ) : (
+                <span className="text-[12px] text-[#64748B] italic">
+                  Belum ada tautan dokumen dilampirkan.
+                </span>
+              )}
             </div>
           </div>
         </div>

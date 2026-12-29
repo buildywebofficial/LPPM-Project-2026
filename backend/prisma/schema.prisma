@@ -152,6 +152,7 @@ model Users {
   id             String       @id @default(uuid()) @db.VarChar(36)
   nidn           String       @unique @db.VarChar(20) // login
   nama           String       @db.VarChar(150)
+  email          String?      @db.VarChar(150)
   passwordHash   String       @map("password_hash") @db.VarChar(255) // bcrypt
   foto           String?      @db.VarChar(255)
   programStudiId String?      @map("program_studi_id") @db.VarChar(36)

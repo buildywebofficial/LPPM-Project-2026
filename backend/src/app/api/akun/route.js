@@ -36,6 +36,7 @@ export async function GET(req) {
       id: true,
       nidn: true,
       nama: true,
+      email: true,
       status: true,
       createdAt: true,
       updatedAt: true,
@@ -49,6 +50,7 @@ export async function GET(req) {
       id: u.id,
       nidn: u.nidn,
       nama: u.nama,
+      email: u.email || null,
       status: u.status,
       unit: u.programStudi?.nama || null,
       roles: u.roles.map((r) => r.role),
@@ -73,6 +75,7 @@ export async function POST(req) {
 
   const nidn = String(body?.nidn || '').trim();
   const nama = String(body?.nama || '').trim();
+  const email = body?.email ? String(body.email).trim() : null;
   const rawRoles = Array.isArray(body?.roles) ? body.roles : ['DOSEN'];
   const roles = [...new Set(rawRoles.map((r) => String(r).toUpperCase()).filter((r) => ROLE_SAH.has(r)))];
   const password = String(body?.password || 'LppmDemo123!').trim();
@@ -97,6 +100,7 @@ export async function POST(req) {
     data: {
       nidn,
       nama,
+      email,
       passwordHash,
       programStudiId,
       status,
@@ -106,6 +110,7 @@ export async function POST(req) {
       id: true,
       nidn: true,
       nama: true,
+      email: true,
       status: true,
       updatedAt: true,
       programStudi: { select: { nama: true } },
@@ -119,6 +124,7 @@ export async function POST(req) {
         id: u.id,
         nidn: u.nidn,
         nama: u.nama,
+        email: u.email || null,
         status: u.status,
         unit: u.programStudi?.nama || null,
         roles: u.roles.map((r) => r.role),

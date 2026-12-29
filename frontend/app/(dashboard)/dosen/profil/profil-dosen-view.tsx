@@ -79,13 +79,15 @@ export function ProfilDosenView() {
 
   // Toast feedback state
   const [toastMessage, setToastMessage] = React.useState<string | null>(null);
+  const [toastType, setToastType] = React.useState<"success" | "error">("success");
   const fileInputRef = React.useRef<HTMLInputElement | null>(null);
 
-  const showToast = (message: string) => {
+  const showToast = (message: string, type: "success" | "error" = "success") => {
+    setToastType(type);
     setToastMessage(message);
     setTimeout(() => {
       setToastMessage(null);
-    }, 4000);
+    }, 4500);
   };
 
   // Form: Edit Profil
@@ -174,9 +176,27 @@ export function ProfilDosenView() {
     showToast("Profil dosen berhasil diperbarui.");
   };
 
-  const onSubmitPass = (_data: GantiPasswordFormValues) => {
-    resetPass();
-    showToast("Kata sandi akun SSO LPPM berhasil diperbarui.");
+  const onSubmitPass = async (data: GantiPasswordFormValues) => {
+    try {
+      const res = await fetch("/api/auth/password", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({
+          passwordLama: data.passwordLama,
+          passwordBaru: data.passwordBaru,
+        }),
+      });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok || body?.status !== "success") {
+        showToast(body?.detail || "Kata sandi saat ini tidak sesuai.", "error");
+        return;
+      }
+      resetPass();
+      showToast("Kata sandi akun SSO LPPM berhasil diperbarui.", "success");
+    } catch {
+      showToast("Gagal terhubung ke server untuk memperbarui kata sandi.", "error");
+    }
   };
 
   return (
@@ -422,6 +442,7 @@ export function ProfilDosenView() {
                     />
                     <button
                       type="button"
+                      aria-label={showConfirmPass ? "Sembunyikan konfirmasi kata sandi" : "Tampilkan konfirmasi kata sandi"}
                       onClick={() => setShowConfirmPass(!showConfirmPass)}
                       className="absolute right-3 top-1/2 -translate-y-1/2 text-[#52647A] hover:text-[#043975] cursor-pointer"
                     >
@@ -655,8 +676,15 @@ export function ProfilDosenView() {
       {/* Toast Notification Container */}
       {toastMessage && (
         <div className="fixed bottom-6 right-6 z-50 animate-in fade-in slide-in-from-bottom-4 duration-200">
-          <div className="bg-[#043975] text-white px-5 py-3.5 rounded-xl shadow-xl flex items-center gap-3 border border-white/20 text-xs font-semibold">
-            <CheckCircle2 className="w-4 h-4 text-[#9AD4BA] shrink-0" />
+          <div className={cn(
+            "text-white px-5 py-3.5 rounded-xl shadow-xl flex items-center gap-3 border border-white/20 text-xs font-semibold",
+            toastType === "error" ? "bg-[#B42318]" : "bg-[#043975]"
+          )}>
+            {toastType === "error" ? (
+              <AlertCircle className="w-4 h-4 text-red-200 shrink-0" />
+            ) : (
+              <CheckCircle2 className="w-4 h-4 text-[#9AD4BA] shrink-0" />
+            )}
             <span>{toastMessage}</span>
           </div>
         </div>

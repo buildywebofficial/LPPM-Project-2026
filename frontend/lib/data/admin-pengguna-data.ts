@@ -1,4 +1,4 @@
-export type RoleType = 'Dosen' | 'Reviewer' | 'Kaprodi' | 'Admin';
+export type RoleType = 'Dosen' | 'Reviewer' | 'Kaprodi' | 'Admin' | 'Ketua' | 'Prodi';
 
 export type UserStatus = 'Aktif' | 'Nonaktif';
 

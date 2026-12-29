@@ -8,7 +8,7 @@ import { parseBody, fromPrisma } from '@/lib/validate';
 
 import { beritaSchema } from '@/lib/schemas';
 const TAMPIL = {
-  id: true, judul: true, kategori: true, gambar: true, status: true,
+  id: true, judul: true, konten: true, kategori: true, gambar: true, status: true,
   publishedAt: true, createdAt: true,
   penulis: { select: { nidn: true, nama: true } },
 };

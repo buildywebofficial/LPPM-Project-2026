@@ -178,9 +178,27 @@ export function ProfilReviewerView() {
     showToast("Profil Reviewer berhasil diperbarui.");
   };
 
-  const onSubmitPass = (_data: GantiPasswordFormValues) => {
-    resetPass();
-    showToast("Kata sandi akun SSO LPPM berhasil diperbarui.");
+  const onSubmitPass = async (data: GantiPasswordFormValues) => {
+    try {
+      const res = await fetch("/api/auth/password", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({
+          passwordLama: data.passwordLama,
+          passwordBaru: data.passwordBaru,
+        }),
+      });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok || body?.status !== "success") {
+        showToast(body?.detail || "Kata sandi saat ini tidak sesuai.");
+        return;
+      }
+      resetPass();
+      showToast("Kata sandi akun SSO LPPM berhasil diperbarui.");
+    } catch {
+      showToast("Gagal terhubung ke server untuk memperbarui kata sandi.");
+    }
   };
 
   return (

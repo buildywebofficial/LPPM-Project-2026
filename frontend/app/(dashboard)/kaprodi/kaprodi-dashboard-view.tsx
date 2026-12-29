@@ -19,6 +19,25 @@ function tgl(iso?: string | null): string {
   } catch { return "—"; }
 }
 
+const LABEL_STATUS_KAPRODI: Record<string, string> = {
+  DRAFT: "Masih Draf",
+  MENUNGGU_VERIFIKASI_KAPRODI: "Menunggu Verifikasi",
+  MENUNGGU_VERIFIKASI_ADMIN: "Diteruskan ke Admin",
+  MENUNGGU_REVIEW: "Dalam Review",
+  PERLU_REVISI: "Perlu Revisi",
+  PERLU_KEPUTUSAN: "Menunggu Pleno",
+  MENUNGGU_SK_ST: "Menunggu SK/ST",
+  LOLOS: "Lolos Didanai",
+  DITOLAK: "Ditolak",
+  SELESAI: "Selesai",
+};
+
+const LABEL_JENIS_KAPRODI: Record<string, string> = {
+  PENELITIAN: "Penelitian",
+  PENGABDIAN: "Pengabdian Masyarakat",
+  KKN: "KKN",
+};
+
 const PETA_TAHAP: Record<string, keyof KaprodiDashboardData["stats"]> = {
   "Menunggu Verifikasi": "antrean",
   Lolos: "disetujui",
@@ -53,21 +72,20 @@ export function KaprodiDashboardView({
 
         let queue = data.queueProposals;
         if (b2?.status === "success" && Array.isArray(b2.data?.proposals)) {
-          queue = (b2.data.proposals as Array<{
+          const allProps = b2.data.proposals as Array<{
             id: string; judul?: string; jenis?: string; status?: string; createdAt?: string;
             dosen?: { nama?: string };
-          }>).map((p) => ({
+          }>;
+          const menunggu = allProps.filter((p) => p.status === "MENUNGGU_VERIFIKASI_KAPRODI");
+          queue = menunggu.map((p) => ({
             id: p.id,
             code: p.id.slice(0, 8).toUpperCase(),
             title: p.judul ?? "",
             author: p.dosen?.nama ?? "—",
-            scheme: p.jenis ?? "PENELITIAN",
+            scheme: LABEL_JENIS_KAPRODI[p.jenis ?? ""] ?? p.jenis ?? "Penelitian",
             members: "",
-            statusText: p.status ?? "",
-            statusVariant: ((p.status ?? "").includes("LOLOS") || p.status === "SELESAI"
-              ? "success"
-              : (p.status ?? "").includes("REVISI") || p.status === "DITOLAK"
-                ? "danger" : "info") as "warning" | "success" | "danger" | "info",
+            statusText: LABEL_STATUS_KAPRODI[p.status ?? ""] ?? p.status ?? "Menunggu Verifikasi",
+            statusVariant: "warning" as "warning" | "success" | "danger" | "info",
             submittedDate: tgl(p.createdAt),
             timeAgo: tgl(p.createdAt),
           }));

@@ -17,6 +17,7 @@ import {
   Star,
   Download,
   Send,
+  Trash2,
 } from "lucide-react";
 import {
   type AdminNewsItem,
@@ -59,11 +60,11 @@ export function AdminBeritaView() {
         const [b1, b2] = await Promise.all([r1.json(), r2.json()]);
         if (batal) return;
         if (b1?.status === "success" && Array.isArray(b1.data?.berita)) {
-          setNewsList(b1.data.berita.map((n: { id: string; judul: string; kategori: string; status: string; publishedAt?: string; createdAt?: string; penulis?: { nama?: string } }) => ({
+          setNewsList(b1.data.berita.map((n: { id: string; judul: string; konten?: string; kategori: string; status: string; publishedAt?: string; createdAt?: string; penulis?: { nama?: string } }) => ({
             id: n.id,
             judul: n.judul,
-            ringkasan: "",
-            isi: "",
+            ringkasan: (n.konten ?? "").slice(0, 140),
+            isi: n.konten ?? "",
             kategori: (["Penelitian", "Pengabdian", "KKN", "Panduan", "Pengumuman"].includes(n.kategori) ? n.kategori : "Pengumuman") as AdminNewsItem["kategori"],
             status: n.status === "TERBIT" ? "Tayang" : "Draft",
             penulis: n.penulis?.nama ?? "—",
@@ -149,6 +150,38 @@ export function AdminBeritaView() {
   const showToast = (msg: string) => {
     setToastMessage(msg);
     setTimeout(() => setToastMessage(null), 3500);
+  };
+
+  // Tutup modal dengan tombol Escape
+  React.useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setIsNewsModalOpen(false);
+        setIsPubModalOpen(false);
+        setIsDocModalOpen(false);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
+
+  const handleDeleteNews = async (item: AdminNewsItem) => {
+    if (!window.confirm(`Hapus berita "${item.judul}" secara permanen?`)) return;
+    try {
+      const res = await fetch(`/api/admin/berita/${item.id}`, {
+        method: "DELETE",
+        credentials: "include",
+      });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok || body?.status !== "success") {
+        showToast(`Gagal menghapus berita: ${body?.detail ?? `Status ${res.status}`}`);
+        return;
+      }
+      setNewsList((prev) => prev.filter((n) => n.id !== item.id));
+      showToast(`Berita "${item.judul}" berhasil dihapus.`);
+    } catch {
+      showToast("Gagal terhubung ke server saat menghapus berita.");
+    }
   };
 
   // Metrik Berita
@@ -585,7 +618,7 @@ export function AdminBeritaView() {
           <button
             type="button"
             onClick={handleTopAction}
-            className="inline-flex items-center gap-2 px-4 py-2 bg-[#043975] hover:bg-[#032B59] text-white text-xs font-bold rounded-lg transition-colors cursor-pointer shadow-xs"
+            className="inline-flex items-center gap-2 px-4 py-2 bg-[#043975] hover:bg-[#032B59] text-white text-xs font-bold rounded-lg transition-colors cursor-pointer shadow-xs whitespace-nowrap shrink-0"
           >
             <Plus className="w-3.5 h-3.5" />
             <span>{topActionLabel}</span>
@@ -844,6 +877,15 @@ export function AdminBeritaView() {
                             >
                               <Edit2 className="w-3 h-3" />
                               <span>Edit</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteNews(item)}
+                              className="inline-flex items-center gap-1 px-2 py-1 text-xs font-semibold text-[#B42318] bg-white hover:bg-[#FEF2F2] border border-[#F5C2C0] rounded-md transition-colors cursor-pointer"
+                              title="Hapus Berita"
+                            >
+                              <Trash2 className="w-3 h-3" />
+                              <span>Hapus</span>
                             </button>
                           </div>
                         </td>
