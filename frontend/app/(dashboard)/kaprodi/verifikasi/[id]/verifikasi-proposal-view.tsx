@@ -376,30 +376,22 @@ export function VerifikasiProposalView({
         <div className="p-6 space-y-5">
           <p className="text-sm text-[#52647A] leading-relaxed">
             Pilih satu tindakan. Setujui untuk meneruskan usulan ke Admin LPPM
-            sebagai kandidat penugasan reviewer, minta revisi bila substansi
-            keilmuan perlu diperbaiki, atau tolak bila tidak sesuai standar
-            prodi.
+            sebagai kandidat penugasan reviewer, atau minta revisi bila substansi
+            keilmuan perlu diperbaiki oleh dosen pengusul.
           </p>
 
           <div className="flex flex-wrap items-center justify-end gap-3 pt-2 border-t border-[#E4E9F0]">
             <button
               type="button"
-              onClick={() => setActiveModal("reject")}
-              className="px-4 py-2 text-xs font-semibold rounded-md border border-[#C9D3DF] text-[#172B43] bg-white hover:border-[#B42318] hover:text-[#B42318] hover:bg-[#FDEDEA] transition-colors"
-            >
-              Tolak Proposal
-            </button>
-            <button
-              type="button"
               onClick={() => setActiveModal("revise")}
-              className="px-4 py-2 text-xs font-semibold rounded-md border border-[#043975] text-[#043975] bg-white hover:bg-[#EAF3FA] transition-colors"
+              className="px-4 py-2 text-xs font-semibold rounded-md border border-[#043975] text-[#043975] bg-white hover:bg-[#EAF3FA] transition-colors cursor-pointer"
             >
               Minta Revisi
             </button>
             <button
               type="button"
               onClick={() => setActiveModal("approve")}
-              className="px-5 py-2 text-xs font-semibold rounded-md bg-[#043975] text-white hover:bg-[#032B59] transition-colors shadow-xs"
+              className="px-5 py-2 text-xs font-semibold rounded-md bg-[#043975] text-white hover:bg-[#032B59] transition-colors shadow-xs cursor-pointer"
             >
               Setujui Proposal
             </button>

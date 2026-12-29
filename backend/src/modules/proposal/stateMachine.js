@@ -28,26 +28,21 @@ const TRANSISI = {
   [S.PERLU_REVISI]: {
     [S.MENUNGGU_ADMIN]: ['DOSEN', 'KAPRODI', 'ADMIN'],
   },
-  // Tahap 2: Admin LPPM memverifikasi kelengkapan berkas/administrasi -> teruskan ke Kaprodi.
+  // Tahap 2: Admin LPPM memverifikasi kelengkapan berkas/administrasi -> teruskan ke Kaprodi atau Revisi.
   [S.MENUNGGU_ADMIN]: {
     [S.MENUNGGU_KAPRODI]: ['ADMIN'],             // setuju -> lanjut ke Kaprodi
-    [S.PERLU_REVISI]: ['ADMIN'],                 // minta revisi ke Dosen
-    [S.DITOLAK]: ['ADMIN'],                      // tolak
+    [S.PERLU_REVISI]: ['ADMIN'],                 // minta revisi ke Dosen (kirim ulang lagi)
   },
-  // Tahap 3: Kaprodi prodi terkait memverifikasi kesesuaian keilmuan -> siap ditugaskan Reviewer oleh Admin.
+  // Tahap 3: Kaprodi prodi terkait memverifikasi kesesuaian keilmuan -> siap ditugaskan Reviewer atau Revisi.
   [S.MENUNGGU_KAPRODI]: {
     [S.MENUNGGU_REVIEW]: ['KAPRODI', 'PRODI', 'ADMIN'],  // setuju -> Admin memilih 2 Reviewer
-    [S.PERLU_REVISI]: ['KAPRODI', 'PRODI', 'ADMIN'],
-    [S.DITOLAK]: ['KAPRODI', 'PRODI', 'ADMIN'],
+    [S.PERLU_REVISI]: ['KAPRODI', 'PRODI', 'ADMIN'],     // minta revisi ke Dosen
   },
   // Tahap 4 & 5: Admin memilih 2 Reviewer -> Reviewer melihat & menilai (M3).
-  // Hasil tie-breaker menentukan status akhir penilaian:
-  //   TERIMA+TERIMA -> LOLOS · ada REVISI -> PERLU_REVISI · TERIMA+TOLAK -> PERLU_KEPUTUSAN · TOLAK+TOLAK -> DITOLAK
+  // Tidak ada penolakan permanen: TERIMA+TERIMA -> LOLOS, ada REVISI -> PERLU_REVISI (siklus revisi berulang).
   [S.MENUNGGU_REVIEW]: {
-    [S.PERLU_KEPUTUSAN]: ['ADMIN', 'REVIEWER'],
     [S.LOLOS]: ['ADMIN', 'REVIEWER'],
     [S.PERLU_REVISI]: ['ADMIN', 'REVIEWER'],
-    [S.DITOLAK]: ['ADMIN', 'REVIEWER'],
   },
   [S.PERLU_KEPUTUSAN]: {
     [S.MENUNGGU_SK_ST]: ['ADMIN'],               // lolos, menunggu penerbitan

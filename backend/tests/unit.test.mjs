@@ -59,7 +59,7 @@ describe('State Machine Proposal (Verifikasi Formal)', () => {
     assert.equal(STATUS_DAPAT_DIEDIT.has(S.PERLU_REVISI), true);
     assert.equal(STATUS_TERKUNCI(S.MENUNGGU_KAPRODI), true);
     assert.equal(STATUS_TERKUNCI(S.MENUNGGU_REVIEW), true);
-    assert.ok(daftarTransisi().length >= 10);
+    assert.ok(daftarTransisi().length >= 8);
   });
 });
 

@@ -43,11 +43,21 @@ export async function POST(req, { params }) {
   }
 
   try {
-    const baru = await prisma.proposals.update({
-      where: { id: params.id },
-      data: { status: S.MENUNGGU_ADMIN },
-      select: { id: true, judul: true, status: true, updatedAt: true,
-                programStudiId: true },
+    const isRevisiUlang = p.status === S.PERLU_REVISI;
+    const baru = await prisma.$transaction(async (tx) => {
+      if (isRevisiUlang) {
+        // Reset verifikasi & penugasan reviewer sebelumnya agar siklus revisi berjalan bersih:
+        // Admin -> Kaprodi -> Admin memilih reviewer lagi -> Reviewer menilai lagi.
+        await tx.verifications.deleteMany({ where: { proposalId: params.id } });
+        await tx.reviews.deleteMany({ where: { proposalId: params.id } });
+        await tx.reviewEvaluations.deleteMany({ where: { proposalId: params.id } });
+      }
+      return tx.proposals.update({
+        where: { id: params.id },
+        data: { status: S.MENUNGGU_ADMIN },
+        select: { id: true, judul: true, status: true, updatedAt: true,
+                  programStudiId: true },
+      });
     });
 
     // Efek samping: kabari Admin LPPM + tinggalkan jejak audit.

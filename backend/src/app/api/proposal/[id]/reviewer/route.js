@@ -40,10 +40,9 @@ export async function POST(req, { params }) {
   });
   if (!p) return apiError('Proposal tidak ditemukan.', 'NOT_FOUND', 404);
 
-  const t = cekTransisi({ dari: p.status, ke: S.PERLU_KEPUTUSAN, roles: c.roles });
-  // Penugasan hanya boleh saat proposal sudah lolos verifikasi 2 tahap.
+  // Penugasan hanya boleh saat proposal sudah lolos verifikasi Admin dan Kaprodi.
   if (p.status !== S.MENUNGGU_REVIEW) {
-    return apiError(`Proposal berstatus ${p.status}. Penugasan reviewer hanya dapat dilakukan setelah verifikasi Kaprodi dan Admin disetujui (status ${S.MENUNGGU_REVIEW}).`, 'PENUGASAN_TIDAK_SAHIH', 409);
+    return apiError(`Proposal berstatus ${p.status}. Penugasan reviewer hanya dapat dilakukan setelah verifikasi Admin dan Kaprodi disetujui (status ${S.MENUNGGU_REVIEW}).`, 'PENUGASAN_TIDAK_SAHIH', 409);
   }
 
   // Reviewer tidak boleh menilai proposal miliknya sendiri, dan wajib ber-role REVIEWER.
@@ -78,7 +77,7 @@ export async function POST(req, { params }) {
             proposalId_urutanReviewer: { proposalId: p.id, urutanReviewer: r.urutanReviewer },
           },
           create: { proposalId: p.id, reviewerId: u.id, urutanReviewer: r.urutanReviewer },
-          update: { reviewerId: u.id },
+          update: { reviewerId: u.id, skor: null, rekomendasi: null, catatan: null },
           select: {
             id: true, urutanReviewer: true, skor: true, rekomendasi: true,
             // reviewerId wajib ikut dipilih — dipakai sebagai penerima notifikasi.

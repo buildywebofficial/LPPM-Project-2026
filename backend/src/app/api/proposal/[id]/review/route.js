@@ -35,6 +35,10 @@ export async function POST(req, { params }) {
   if (!v.ok) return v.res;
   const d = v.data;
 
+  if (d.rekomendasi === 'TOLAK') {
+    return apiError('Sistem tidak menggunakan rekomendasi TOLAK. Pilih TERIMA atau REVISI agar dosen dapat memperbaiki proposal.', 'REKOMENDASI_TIDAK_SAHIH', 422);
+  }
+
   // Baris reviewer INI SAJA — tidak pernah menyentuh baris reviewer lain.
   const milikSaya = await prisma.reviews.findFirst({
     where: { proposalId: params.id, reviewerId: c.userId },

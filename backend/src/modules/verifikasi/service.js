@@ -24,10 +24,16 @@ const STATUS_MENUNGGU = { ADMIN: S.MENUNGGU_ADMIN, KAPRODI: S.MENUNGGU_KAPRODI }
  * @returns {{boleh:boolean, alasan?:string, statusTujuan?:string}}
  */
 export async function validasiVerifikasi({ proposal, keputusan, catatan, roles }) {
-  if (!Object.values(KEPUTUSAN).includes(keputusan)) {
+  if (keputusan === KEPUTUSAN.TOLAK) {
     return {
       boleh: false,
-      alasan: `Keputusan tidak sah: "${keputusan}". Pilihan: ${Object.values(KEPUTUSAN).join(', ')}.`,
+      alasan: 'Sistem tidak menggunakan penolakan permanen. Gunakan keputusan REVISI agar dosen dapat memperbaiki dan mengirim ulang proposal.',
+    };
+  }
+  if (![KEPUTUSAN.SETUJUI, KEPUTUSAN.REVISI].includes(keputusan)) {
+    return {
+      boleh: false,
+      alasan: `Keputusan tidak sah: "${keputusan}". Pilihan: SETUJUI, REVISI.`,
     };
   }
 

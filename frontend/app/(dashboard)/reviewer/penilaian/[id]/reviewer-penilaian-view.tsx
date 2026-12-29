@@ -288,8 +288,8 @@ export function ReviewerPenilaianView({ proposalId }: { proposalId: string }) {
             </div>
 
             <div className="p-6 flex flex-col gap-5">
-              {/* 3 Button Grid */}
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+              {/* 2 Button Grid: Terima & Revisi (tanpa Tolak permanen) */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                 {/* Tombol 1: TERIMA */}
                 <button
                   type="button"
@@ -328,28 +328,7 @@ export function ReviewerPenilaianView({ proposalId }: { proposalId: string }) {
                     Revisi
                   </span>
                   <span className="text-[11px] text-[#52647A] leading-tight">
-                    Perlu perbaikan naskah
-                  </span>
-                </button>
-
-                {/* Tombol 3: TOLAK */}
-                <button
-                  type="button"
-                  onClick={() => setDecision("Tolak")}
-                  className={`border-2 rounded-lg p-4 flex flex-col items-center gap-1.5 transition-all text-center cursor-pointer ${
-                    decision === "Tolak"
-                      ? "border-[#B42318] bg-[#FDEDEA] text-[#B42318]"
-                      : "border-[#C9D3DF] bg-white text-[#172B43] hover:border-[#B42318] hover:bg-[#FEF2F2]"
-                  }`}
-                >
-                  <div className="w-7 h-7 flex items-center justify-center">
-                    <X className="w-5 h-5 stroke-[2.5]" />
-                  </div>
-                  <span className="text-base font-bold leading-tight">
-                    Tolak
-                  </span>
-                  <span className="text-[11px] text-[#52647A] leading-tight">
-                    Tidak disetujui
+                    Perlu perbaikan & kirim ulang
                   </span>
                 </button>
               </div>
@@ -363,7 +342,7 @@ export function ReviewerPenilaianView({ proposalId }: { proposalId: string }) {
                   </>
                 ) : (
                   <span className="text-[#52647A]">
-                    Belum ada keputusan dipilih. Silakan pilih salah satu status rekomendasi (<strong>Terima</strong>, <strong>Revisi</strong>, atau <strong>Tolak</strong>) di atas.
+                    Belum ada keputusan dipilih. Silakan pilih salah satu status rekomendasi (<strong>Terima</strong> atau <strong>Revisi</strong>) di atas.
                   </span>
                 )}
               </div>
