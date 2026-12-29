@@ -35,8 +35,9 @@ export function AntreanVerifikasiView() {
           status?: string; createdAt?: string;
           dosen?: { nama?: string };
         }) => {
-          const menunggu = (p.status ?? "").startsWith("MENUNGGU") || p.status === "DRAFT";
+          const menunggu = p.status === "MENUNGGU_VERIFIKASI_KAPRODI";
           const kategori = p.jenis === "PENGABDIAN" || p.jenis === "KKN" ? "Pengabdian" as const : "Penelitian" as const;
+          const ang = p.anggaran ? Number(p.anggaran) : 0;
           return {
             id: p.id,
             code: p.id.slice(0, 8).toUpperCase(),
@@ -44,13 +45,15 @@ export function AntreanVerifikasiView() {
             title: p.judul ?? "",
             scheme: p.jenis ?? "PENELITIAN",
             category: kategori,
-            budget: typeof p.anggaran === "number" ? `Rp ${p.anggaran.toLocaleString("id-ID")}` : "—",
+            budget: ang > 0 ? `Rp ${ang.toLocaleString("id-ID")}` : "—",
             author: p.dosen?.nama ?? "—",
             entryDate: tgl(p.createdAt),
             deadlineDate: "—",
             status: menunggu ? "menunggu" as const : "proses" as const,
-            statusText: menunggu ? "MENUNGGU VERIFIKASI" : "DALAM PROSES",
-            statusVariant: menunggu ? "warning" as const : "info" as const,
+            statusText: menunggu
+              ? "MENUNGGU VERIFIKASI"
+              : (p.status ?? "DALAM PROSES").replaceAll("_", " "),
+            statusVariant: menunggu ? "warning" as const : "success" as const,
           };
         }));
       } catch { /* tetap data awal */ }
@@ -210,13 +213,19 @@ export function AntreanVerifikasiView() {
                     </td>
 
                     <td className="py-4 px-4 align-top text-right">
-                      <Link
-                        href={`/kaprodi/verifikasi/${item.id}`}
-                        className="inline-flex items-center gap-1.5 px-3.5 py-1.5 border border-[#043975] text-[#043975] hover:bg-[#EAF3FA] text-[11px] font-bold rounded-lg transition-colors whitespace-nowrap"
-                      >
-                        <span>Verifikasi Usulan</span>
-                        <ArrowRight className="w-3 h-3" />
-                      </Link>
+                      {item.status === "menunggu" ? (
+                        <Link
+                          href={`/kaprodi/verifikasi/${item.id}`}
+                          className="inline-flex items-center gap-1.5 px-3.5 py-1.5 border border-[#043975] text-[#043975] hover:bg-[#EAF3FA] text-[11px] font-bold rounded-lg transition-colors whitespace-nowrap"
+                        >
+                          <span>Verifikasi Usulan</span>
+                          <ArrowRight className="w-3 h-3" />
+                        </Link>
+                      ) : (
+                        <span className="inline-flex items-center px-2.5 py-1 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200 text-[11px] font-semibold whitespace-nowrap">
+                          Sudah Diproses
+                        </span>
+                      )}
                     </td>
                   </tr>
                 ))

@@ -58,40 +58,47 @@ export function ReviewerDashboardView() {
         const r = await fetch("/api/proposal?per=100");
         const b = await r.json();
         if (batal || b?.status !== "success" || !Array.isArray(b.data?.proposals)) return;
-        const hasil: ReviewerTaskItem[] = [];
-        for (const p of b.data.proposals as Array<{
-          id: string; jenis?: string; judul?: string; anggaran?: number | null;
-          status?: string; createdAt?: string;
-          dosen?: { nama?: string }; programStudi?: { nama?: string };
-        }>) {
-          const st = PETA_TUGAS[p.status ?? ""];
-          if (!st) continue; // bukan tahap reviewer
+        const semuaTugas: ReviewerTaskItem[] = [];
+        for (const p of b.data.proposals as Array<Record<string, any>>) {
+          const myRev = Array.isArray(p.reviews) ? p.reviews[0] : null;
+          if (!myRev) continue; // hanya proposal yang benar-benar ditugaskan ke reviewer ini
+          const rek = myRev.rekomendasi as string | null | undefined;
+          const st: ReviewerTaskItem["status"] = !rek
+            ? "menunggu"
+            : rek === "TERIMA"
+              ? "selesai"
+              : rek === "TOLAK"
+                ? "ditolak"
+                : "revisi";
           const kategori = p.jenis === "PENGABDIAN" ? "Pengabdian" as const
             : p.jenis === "KKN" ? "KKN" as const : "Penelitian" as const;
-          hasil.push({
+          const ang = p.anggaran ? Number(p.anggaran) : 0;
+          const ft = (p.fieldTambahan && typeof p.fieldTambahan === "object" ? p.fieldTambahan : {}) as Record<string, any>;
+          semuaTugas.push({
             id: p.id,
-            code: p.id.slice(0, 8).toUpperCase(),
+            code: String(p.id).slice(0, 8).toUpperCase(),
             scheme: p.jenis ?? "PENELITIAN",
             title: p.judul ?? "",
             author: p.dosen?.nama ?? "—",
             prodi: p.programStudi?.nama ?? "—",
-            budget: typeof p.anggaran === "number" ? `Rp ${p.anggaran.toLocaleString("id-ID")}` : "—",
-            deadline: "—",
+            budget: ang > 0 ? `Rp ${ang.toLocaleString("id-ID")}` : "—",
+            deadline: ft.penugasan?.deadline || "—",
             daysLeft: "—",
             status: st,
             statusLabel: LABEL_TUGAS[st] ?? st,
             category: kategori,
-            actionText: "Buka",
+            actionText: st === "menunggu" ? "Nilai Sekarang" : "Lihat",
             actionHref: `/reviewer/penilaian/${p.id}`,
           });
         }
-        setTasks(hasil);
+        const pendingOnly = semuaTugas.filter((t) => t.status === "menunggu");
+        setTasks(pendingOnly);
         setMetrics({
-          totalAssigned: String(hasil.length),
-          inReview: String(hasil.filter(t => t.status === "menunggu" || t.status === "proses").length),
-          completed: String(hasil.filter(t => t.status === "selesai").length),
-          needRevision: String(hasil.filter(t => t.status === "revisi").length),
-          rejected: String(hasil.filter(t => t.status === "ditolak").length),
+          totalAssigned: String(semuaTugas.length),
+          inReview: String(pendingOnly.length),
+          completed: String(semuaTugas.filter((t) => t.status === "selesai").length),
+          needRevision: String(semuaTugas.filter((t) => t.status === "revisi").length),
+          rejected: String(semuaTugas.filter((t) => t.status === "ditolak").length),
         });
       } catch { /* tetap data awal */ }
     })();
@@ -125,26 +132,28 @@ export function ReviewerDashboardView() {
         </p>
       </div>
 
-      {/* 1. Alert Banner Batas Waktu Review */}
-      <div className="bg-[#FFF5D6] border border-[#F5D075] rounded-xl p-4 sm:p-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 shadow-xs">
-        <div className="flex items-start gap-3">
-          <AlertTriangle className="w-5 h-5 text-[#704B00] shrink-0 mt-0.5" />
-          <div className="text-xs sm:text-sm text-[#704B00] leading-relaxed">
-            <strong className="font-bold block mb-0.5">
-              Tenggat Waktu Penilaian Proposal Tahap I
-            </strong>
-            Ada <strong>{tasks.length} usulan proposal</strong> yang menunggu penilaian substantif Anda.
+      {/* 1. Alert Banner Batas Waktu Review (hanya tampil jika ada usulan menunggu) */}
+      {tasks.length > 0 && (
+        <div className="bg-[#FFF5D6] border border-[#F5D075] rounded-xl p-4 sm:p-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 shadow-xs">
+          <div className="flex items-start gap-3">
+            <AlertTriangle className="w-5 h-5 text-[#704B00] shrink-0 mt-0.5" />
+            <div className="text-xs sm:text-sm text-[#704B00] leading-relaxed">
+              <strong className="font-bold block mb-0.5">
+                Tenggat Waktu Penilaian Proposal Tahap I
+              </strong>
+              Ada <strong>{tasks.length} usulan proposal</strong> yang menunggu penilaian substantif Anda.
+            </div>
           </div>
-        </div>
 
-        <Link
-          href="/reviewer/tugas"
-          className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold rounded-md bg-[#043975] text-white hover:bg-[#032B59] transition-colors shrink-0 shadow-xs"
-        >
-          <span>Lihat Usulan</span>
-          <ArrowRight className="w-3.5 h-3.5" />
-        </Link>
-      </div>
+          <Link
+            href="/reviewer/tugas"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold rounded-md bg-[#043975] text-white hover:bg-[#032B59] transition-colors shrink-0 shadow-xs"
+          >
+            <span>Lihat Usulan</span>
+            <ArrowRight className="w-3.5 h-3.5" />
+          </Link>
+        </div>
+      )}
 
       {/* 2. Ringkasan 5 Metrik Reviewer */}
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3.5">
@@ -234,7 +243,7 @@ export function ReviewerDashboardView() {
                 : "bg-white text-[#52647A] border-[#C9D3DF] hover:bg-[#EAF3FA] hover:text-[#043975] hover:border-[#0384D6]"
             }`}
           >
-            Semua (3)
+            Semua ({tasks.length})
           </button>
           <button
             type="button"
@@ -245,7 +254,7 @@ export function ReviewerDashboardView() {
                 : "bg-white text-[#52647A] border-[#C9D3DF] hover:bg-[#EAF3FA] hover:text-[#043975] hover:border-[#0384D6]"
             }`}
           >
-            Penelitian (2)
+            Penelitian ({tasks.filter((t) => t.category === "Penelitian").length})
           </button>
           <button
             type="button"
@@ -256,7 +265,7 @@ export function ReviewerDashboardView() {
                 : "bg-white text-[#52647A] border-[#C9D3DF] hover:bg-[#EAF3FA] hover:text-[#043975] hover:border-[#0384D6]"
             }`}
           >
-            Pengabdian Masyarakat (1)
+            Pengabdian Masyarakat ({tasks.filter((t) => t.category === "Pengabdian").length})
           </button>
           <button
             type="button"
@@ -267,7 +276,7 @@ export function ReviewerDashboardView() {
                 : "bg-white text-[#52647A] border-[#C9D3DF] hover:bg-[#EAF3FA] hover:text-[#043975] hover:border-[#0384D6]"
             }`}
           >
-            KKN Tematik (0)
+            KKN Tematik ({tasks.filter((t) => t.category === "KKN").length})
           </button>
         </div>
 

@@ -91,28 +91,36 @@ export function ReviewerPenilaianView({ proposalId }: { proposalId: string }) {
         const b = await r.json();
         const p = b?.data?.proposal;
         if (batal || b?.status !== "success" || !p) return;
+        const ft = (p.fieldTambahan && typeof p.fieldTambahan === "object" ? p.fieldTambahan : {}) as Record<string, any>;
+        const anggotaDb = Array.isArray(p.anggota) ? p.anggota : [];
+        const extraTim = Array.isArray(ft.anggotaTim) ? ft.anggotaTim : [];
+        const semuaAnggota = [
+          ...anggotaDb.map((a: any) => a.user?.nama ?? a.nama ?? "").filter(Boolean),
+          ...extraTim.map((m: any) => m?.nama || "").filter(Boolean),
+        ];
         setProposal(prev => ({
           ...prev,
           code: String(p.id).slice(0, 8).toUpperCase(),
           title: p.judul ?? prev.title,
-          leader: p.pengusulNama ?? prev.leader,
+          leader: p.dosen?.nama ?? p.pengusulNama ?? prev.leader,
           prodi: p.programStudi?.nama ?? prev.prodi,
           scheme: p.jenis ?? prev.scheme,
-          budget: p.anggaran ? `Rp${Number(p.anggaran).toLocaleString("id-ID")}` : prev.budget,
+          budget: p.anggaran && Number(p.anggaran) > 0 ? `Rp${Number(p.anggaran).toLocaleString("id-ID")}` : prev.budget,
+          proposalPdfUrl: ft["Tautan Drive"] || "",
+          deadlineDate: ft.penugasan?.deadline || "—",
+          membersInfo: semuaAnggota.length ? semuaAnggota.join(", ") : "Tidak ada anggota tambahan",
         }));
       } catch { /* tetap data awal */ }
     })();
     return () => { batal = true; };
   }, [proposalId]);
 
-  const [decision, setDecision] = React.useState<DecisionType>("Revisi");
-  const [evaluationNote, setEvaluationNote] = React.useState(
-    "Metodologi dan susunan instrumen usulan sudah cukup terarah. Mohon lengkapi bagian jadwal timeline rincian luaran pada Bab 3 naskah sebelum pelaksanaan."
-  );
+  const [decision, setDecision] = React.useState<DecisionType | "">("");
+  const [evaluationNote, setEvaluationNote] = React.useState("");
   const [showConfirmModal, setShowConfirmModal] = React.useState(false);
   const [isSubmitting, setIsSubmitting] = React.useState(false);
 
-  const activeConfig = DECISION_CONFIG[decision];
+  const activeConfig = decision ? DECISION_CONFIG[decision] : null;
 
   const handleSaveDraft = () => {
     toast.info("Draf Tersimpan", {
@@ -121,6 +129,12 @@ export function ReviewerPenilaianView({ proposalId }: { proposalId: string }) {
   };
 
   const handleFinalSubmit = async () => {
+    if (!decision || !activeConfig) {
+      toast.error("Pilih Keputusan Terlebih Dahulu", {
+        description: "Silakan pilih salah satu rekomendasi (Terima, Revisi, atau Tolak).",
+      });
+      return;
+    }
     setIsSubmitting(true);
     try {
       // Backend: skor int 0-100, rekomendasi TERIMA/REVISI/TOLAK.
@@ -199,16 +213,23 @@ export function ReviewerPenilaianView({ proposalId }: { proposalId: string }) {
             </h1>
           </div>
 
-          <a
-            href={proposal.proposalPdfUrl}
-            target="_blank"
-            rel="noreferrer"
-            className="inline-flex items-center gap-2 px-3.5 py-2 text-xs font-semibold rounded-md border border-[#C9D3DF] bg-white text-[#172B43] hover:bg-[#F4F6F9] transition-colors shrink-0 self-start md:self-auto"
-          >
-            <FileText className="w-4 h-4 text-[#0384D6]" />
-            <span>Buka Naskah Proposal (PDF)</span>
-            <ExternalLink className="w-3 h-3 text-[#52647A]" />
-          </a>
+          {proposal.proposalPdfUrl ? (
+            <a
+              href={proposal.proposalPdfUrl}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-2 px-3.5 py-2 text-xs font-semibold rounded-md border border-[#C9D3DF] bg-white text-[#172B43] hover:bg-[#F4F6F9] transition-colors shrink-0 self-start md:self-auto"
+            >
+              <FileText className="w-4 h-4 text-[#0384D6]" />
+              <span>Buka Naskah Proposal (PDF)</span>
+              <ExternalLink className="w-3 h-3 text-[#52647A]" />
+            </a>
+          ) : (
+            <span className="inline-flex items-center gap-2 px-3.5 py-2 text-xs font-semibold rounded-md border border-[#E4E9F0] bg-[#F4F6F9] text-[#52647A] shrink-0 self-start md:self-auto">
+              <FileText className="w-4 h-4 text-[#94A3B8]" />
+              <span>Tautan Naskah Belum Dilampirkan</span>
+            </span>
+          )}
         </div>
 
         {/* 4-Item Meta Grid */}
@@ -335,8 +356,16 @@ export function ReviewerPenilaianView({ proposalId }: { proposalId: string }) {
 
               {/* Keterangan Status Aktif */}
               <div className="bg-[#EAF3FA] border border-[#C9D3DF] rounded-lg p-4 text-sm text-[#172B43] leading-relaxed">
-                <strong>Keputusan: {activeConfig.title}.</strong>{" "}
-                {activeConfig.desc}
+                {activeConfig ? (
+                  <>
+                    <strong>Keputusan: {activeConfig.title}.</strong>{" "}
+                    {activeConfig.desc}
+                  </>
+                ) : (
+                  <span className="text-[#52647A]">
+                    Belum ada keputusan dipilih. Silakan pilih salah satu status rekomendasi (<strong>Terima</strong>, <strong>Revisi</strong>, atau <strong>Tolak</strong>) di atas.
+                  </span>
+                )}
               </div>
             </div>
           </div>
@@ -385,9 +414,9 @@ export function ReviewerPenilaianView({ proposalId }: { proposalId: string }) {
               Rekomendasi Reviewer
             </div>
             <div
-              className={`text-xl font-bold leading-tight ${activeConfig.statusColor}`}
+              className={`text-xl font-bold leading-tight ${activeConfig ? activeConfig.statusColor : "text-[#52647A]"}`}
             >
-              {activeConfig.title}
+              {activeConfig ? activeConfig.title : "Belum Dipilih"}
             </div>
           </div>
 
@@ -424,7 +453,15 @@ export function ReviewerPenilaianView({ proposalId }: { proposalId: string }) {
           <div className="flex flex-col gap-2.5 pt-1">
             <button
               type="button"
-              onClick={() => setShowConfirmModal(true)}
+              onClick={() => {
+                if (!decision) {
+                  toast.error("Pilih Keputusan Terlebih Dahulu", {
+                    description: "Silakan pilih rekomendasi Terima, Revisi, atau Tolak sebelum mengirim.",
+                  });
+                  return;
+                }
+                setShowConfirmModal(true);
+              }}
               className="w-full py-2.5 px-4 text-xs font-bold rounded-md bg-[#043975] text-white hover:bg-[#032B59] transition-colors shadow-2xs text-center cursor-pointer"
             >
               Kirim Keputusan Final
@@ -446,7 +483,7 @@ export function ReviewerPenilaianView({ proposalId }: { proposalId: string }) {
       </div>
 
       {/* Modal Konfirmasi Kirim Keputusan */}
-      {showConfirmModal && (
+      {showConfirmModal && activeConfig && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs"
           role="dialog"

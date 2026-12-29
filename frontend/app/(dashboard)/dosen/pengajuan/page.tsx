@@ -158,11 +158,26 @@ function PengajuanProposalForm() {
         "Tautan Drive": data.drive_link,
         "Jenis Pendanaan": data.jenis_pendanaan,
       };
-      const fieldTambahan: Record<string, string> = {};
+      const fieldTambahan: Record<string, unknown> = {
+        "Tautan Drive": data.drive_link,
+        "Jenis Pendanaan": data.jenis_pendanaan,
+        "Target Luaran": data.target_luaran,
+        "Nama Jurnal Target": data.nama_jurnal_target,
+        "Tanggal Mulai": data.tgl_mulai,
+        "Tanggal Selesai": data.tgl_selesai,
+        Durasi: durationInfo.text,
+        ...(data.members?.length
+          ? {
+              anggotaTim: data.members.map((m) => ({
+                nidn: m.nidn.trim(),
+                nama: m.name.trim(),
+              })),
+            }
+          : {}),
+      };
       for (const f of konfig) {
+        if (fieldTambahan[f.label] !== undefined) continue;
         if (f.tipeInput === "select" && f.opsi?.pilihan?.length) {
-          // Form UI belum punya input field dinamis ini — pakai pilihan pertama
-          // sebagai nilai default yang sah agar pengajuan bisa terkirim.
           fieldTambahan[f.label] = padanan[f.label] ?? f.opsi.pilihan[0];
         } else {
           fieldTambahan[f.label] = padanan[f.label] ?? "";
@@ -199,6 +214,17 @@ function PengajuanProposalForm() {
       }
       const idBaru = body?.data?.proposal?.id;
       if (idBaru) {
+        // Daftarkan anggota dosen yang punya NIDN terdaftar di DB (sebelum submit, saat masih DRAFT)
+        for (const m of data.members ?? []) {
+          const nidnAnggota = m.nidn?.trim();
+          if (!nidnAnggota) continue;
+          await fetch(`/api/proposal/${idBaru}/anggota`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            credentials: "include",
+            body: JSON.stringify({ nidn: nidnAnggota }),
+          }).catch(() => {});
+        }
         // Otomatis ajukan dari DRAFT -> MENUNGGU_VERIFIKASI_KAPRODI agar masuk antrean Kaprodi
         await fetch(`/api/proposal/${idBaru}/submit`, {
           method: "POST",

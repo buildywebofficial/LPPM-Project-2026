@@ -29,19 +29,53 @@ function formatTanggal(iso?: string): string {
 }
 
 const VARIAN: Record<string, ProposalDetail["statusVariant"]> = {
-  DRAFT: "warning", PERLU_REVISI: "warning", MENUNGGU_KAPRODI: "info",
-  DITERIMA_KAPRODI: "success", PERLU_KEPUTUSAN: "info", DITOLAK: "danger",
+  DRAFT: "warning",
+  PERLU_REVISI: "warning",
+  MENUNGGU_VERIFIKASI_KAPRODI: "info",
+  MENUNGGU_VERIFIKASI_ADMIN: "info",
+  MENUNGGU_REVIEW: "info",
+  PERLU_KEPUTUSAN: "warning",
+  MENUNGGU_SK_ST: "success",
+  LOLOS: "success",
+  DITOLAK: "danger",
   SELESAI: "success",
 };
 
 const TEKS: Record<string, string> = {
-  DRAFT: "Masih Draf", PERLU_REVISI: "Perlu Revisi",
-  MENUNGGU_KAPRODI: "Menunggu Kaprodi", DITERIMA_KAPRODI: "Diterima Kaprodi",
-  PERLU_KEPUTUSAN: "Perlu Keputusan", DITOLAK: "Ditolak", SELESAI: "Selesai",
+  DRAFT: "Masih Draf",
+  PERLU_REVISI: "Perlu Revisi",
+  MENUNGGU_VERIFIKASI_KAPRODI: "Menunggu Verifikasi Kaprodi",
+  MENUNGGU_VERIFIKASI_ADMIN: "Menunggu Verifikasi Admin",
+  MENUNGGU_REVIEW: "Dalam Penilaian Reviewer",
+  PERLU_KEPUTUSAN: "Menunggu Keputusan Pleno",
+  MENUNGGU_SK_ST: "Menunggu Penerbitan SK/ST",
+  LOLOS: "Lolos Didanai",
+  DITOLAK: "Ditolak",
+  SELESAI: "Selesai",
 };
 
-const TAHAP = ["Pengajuan Usulan", "Verifikasi Kaprodi", "Verifikasi Admin",
-  "Peninjauan Reviewer", "Keputusan LPPM", "Penerbitan SK/ST"];
+const TAHAP = [
+  "Pengajuan Usulan",
+  "Verifikasi Kaprodi",
+  "Verifikasi Admin",
+  "Peninjauan Reviewer",
+  "Keputusan LPPM",
+  "Penerbitan SK/ST",
+];
+
+// Indeks tahap aktif (0..5) berdasarkan status state machine backend
+const POSISI_STATUS: Record<string, number> = {
+  DRAFT: 0,
+  MENUNGGU_VERIFIKASI_KAPRODI: 1,
+  MENUNGGU_VERIFIKASI_ADMIN: 2,
+  PERLU_REVISI: 2,
+  MENUNGGU_REVIEW: 3,
+  PERLU_KEPUTUSAN: 4,
+  LOLOS: 5,
+  MENUNGGU_SK_ST: 5,
+  DITOLAK: 4,
+  SELESAI: 6,
+};
 
 export function ProposalDetailView({ id }: ProposalDetailViewProps) {
   const [proposal, setProposal] = React.useState<ProposalDetail>({
@@ -63,33 +97,53 @@ export function ProposalDetailView({ id }: ProposalDetailViewProps) {
         const p = b1?.data?.proposal;
         if (batal || !p) return;
 
-        const idx = Math.max(0, TAHAP.findIndex((t) =>
-          t.startsWith("Pengajuan") ? false : false) );
-        void idx;
-        const urut = ["DRAFT", "MENUNGGU_KAPRODI", "DITERIMA_KAPRODI",
-          "PERLU_KEPUTUSAN", "DITOLAK", "SELESAI"];
-        const pos = urut.indexOf(p.status);
-        const langkah = TAHAP.map((nama, i) => ({
-          order: `Tahap ${i + 1}`,
-          name: nama,
-          meta: i < 2 ? "Selesai" : i === 2 ? (TEKS[p.status] ?? p.status) : "Menunggu",
-          state: (i < 2 ? "completed" : i === 2 ? "current" : "pending") as
-            "completed" | "current" | "pending",
-        }));
-        void pos;
+        const pos = POSISI_STATUS[p.status] ?? 0;
+        const langkah = TAHAP.map((nama, i) => {
+          const isCompleted = i < pos;
+          const isCurrent = i === pos;
+          return {
+            order: `Tahap ${i + 1}`,
+            name: nama,
+            meta: isCompleted
+              ? "Selesai"
+              : isCurrent
+                ? (TEKS[p.status] ?? p.status)
+                : "Menunggu",
+            state: (isCompleted ? "completed" : isCurrent ? "current" : "pending") as
+              | "completed"
+              | "current"
+              | "pending",
+          };
+        });
 
-        const anggota = Array.isArray(b2?.data?.anggota) ? b2.data.anggota : [];
-        const ketua = anggota.find((a: { peran?: string; nama?: string }) =>
-          (a.peran ?? "").toUpperCase().includes("KETUA"))?.nama ?? "—";
-        const dosen = anggota.filter((a: { peran?: string }) =>
-          (a.peran ?? "").toUpperCase().includes("DOSEN")).map((a: { nama?: string }) => a.nama).join(", ");
-        const mhs = anggota.filter((a: { peran?: string }) =>
-          (a.peran ?? "").toUpperCase().includes("MAHASISWA")).map((a: { nama?: string }) => a.nama).join(", ");
+        const ft = (p.fieldTambahan && typeof p.fieldTambahan === "object" ? p.fieldTambahan : {}) as Record<string, any>;
+        const anggotaDb = Array.isArray(b2?.data?.anggota) ? b2.data.anggota : (Array.isArray(p.anggota) ? p.anggota : []);
+        const extraTim = Array.isArray(ft.anggotaTim) ? ft.anggotaTim : [];
+
+        const ketua = p.dosen?.nama
+          ? `${p.dosen.nama}${p.dosen.nidn ? ` (${p.dosen.nidn})` : ""}`
+          : "—";
+
+        const namaAnggotaDb = anggotaDb
+          .map((a: any) => a.user?.nama ?? a.nama ?? "")
+          .filter(Boolean);
+        const namaAnggotaExtra = extraTim
+          .map((m: any) => (m?.nama ? `${m.nama}${m.nidn ? ` (${m.nidn})` : ""}` : ""))
+          .filter((s: string) => s && !namaAnggotaDb.some((n: string) => s.startsWith(n)));
+        const semuaAnggota = [...namaAnggotaDb, ...namaAnggotaExtra].join(", ");
 
         const riwayat = Array.isArray(b3?.data?.riwayat) ? b3.data.riwayat : [];
+        const durasi =
+          ft.Durasi ||
+          (ft["Tanggal Mulai"] && ft["Tanggal Selesai"]
+            ? `${ft["Tanggal Mulai"]} s/d ${ft["Tanggal Selesai"]}`
+            : "—");
+        const targetLuaran = [ft["Target Luaran"], ft["Nama Jurnal Target"]]
+          .filter(Boolean)
+          .join(" — ") || "—";
 
         setProposal({
-          code: p.id ?? kode,
+          code: String(p.id ?? kode).slice(0, 8).toUpperCase(),
           statusText: TEKS[p.status] ?? p.status,
           statusVariant: VARIAN[p.status] ?? "info",
           deadlineText: p.status === "PERLU_REVISI"
@@ -99,7 +153,7 @@ export function ProposalDetailView({ id }: ProposalDetailViewProps) {
           scheme: p.jenis ?? "—",
           submitDate: formatTanggal(p.createdAt),
           budget: p.anggaran ? `Rp ${Number(p.anggaran).toLocaleString("id-ID")}` : "Belum ada pagu",
-          driveLink: "",
+          driveLink: ft["Tautan Drive"] || "",
           canRevise: p.status === "PERLU_REVISI",
           stepperSteps: langkah,
           reviewerNotes: [],
@@ -111,13 +165,13 @@ export function ProposalDetailView({ id }: ProposalDetailViewProps) {
           })),
           metadata: {
             ketua,
-            anggotaDosen: dosen || "—",
-            mahasiswa: mhs || "—",
-            prodi: b1?.data?.proposal?.programStudi?.nama ?? "—",
-            bidangFokus: "—",
-            durasi: "—",
+            anggotaDosen: semuaAnggota || "—",
+            mahasiswa: "—",
+            prodi: p.programStudi?.nama ?? "—",
+            bidangFokus: ft["Jenis Pendanaan"] ?? p.jenis ?? "—",
+            durasi,
             pagu: p.anggaran ? `Rp ${Number(p.anggaran).toLocaleString("id-ID")}` : "—",
-            targetLuaran: "—",
+            targetLuaran,
           },
         });
       } catch {

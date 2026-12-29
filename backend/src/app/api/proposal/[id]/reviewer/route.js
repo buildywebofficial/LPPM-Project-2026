@@ -15,9 +15,12 @@ export async function POST(req, { params }) {
     return apiError('Penugasan reviewer khusus role ADMIN.', 'FORBIDDEN', 403);
   }
 
-  const v = parseBody(reviewerTugaskanSchema, await req.json().catch(() => null));
+  const rawBody = await req.json().catch(() => null);
+  const v = parseBody(reviewerTugaskanSchema, rawBody);
   if (!v.ok) return v.res;
   const daftar = v.data.reviewer;
+  const deadline = typeof rawBody?.deadline === 'string' ? rawBody.deadline.trim() : undefined;
+  const instruksi = typeof rawBody?.instruksi === 'string' ? rawBody.instruksi.trim() : undefined;
 
   // urutan harus 1 dan 2 — tidak boleh dua kali urutan yang sama
   const urutan = daftar.map((r) => r.urutanReviewer).sort().join(',');
@@ -33,7 +36,7 @@ export async function POST(req, { params }) {
 
   const p = await prisma.proposals.findUnique({
     where: { id: params.id },
-    select: { id: true, judul: true, status: true, dosenId: true, programStudiId: true },
+    select: { id: true, judul: true, status: true, dosenId: true, programStudiId: true, fieldTambahan: true },
   });
   if (!p) return apiError('Proposal tidak ditemukan.', 'NOT_FOUND', 404);
 
@@ -83,6 +86,24 @@ export async function POST(req, { params }) {
             reviewer: { select: { nidn: true, nama: true } },
           },
         }));
+      }
+      if (deadline !== undefined || instruksi !== undefined) {
+        const ft = (p.fieldTambahan && typeof p.fieldTambahan === 'object' && !Array.isArray(p.fieldTambahan))
+          ? p.fieldTambahan : {};
+        const prevPenugasan = (ft.penugasan && typeof ft.penugasan === 'object') ? ft.penugasan : {};
+        await tx.proposals.update({
+          where: { id: p.id },
+          data: {
+            fieldTambahan: {
+              ...ft,
+              penugasan: {
+                ...prevPenugasan,
+                ...(deadline !== undefined ? { deadline } : {}),
+                ...(instruksi !== undefined ? { instruksi } : {}),
+              },
+            },
+          },
+        });
       }
       return out;
     });

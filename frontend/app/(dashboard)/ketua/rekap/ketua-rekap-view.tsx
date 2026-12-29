@@ -48,6 +48,12 @@ export function KetuaRekapView() {
   const [matrix, setMatrix] = React.useState(KETUA_PRODI_MATRIX);
   const [daftar, setDaftar] = React.useState<KetuaProposalDetail[]>(KETUA_PROPOSALS_LIST);
 
+  const [rawProps, setRawProps] = React.useState<Array<{
+    id: string; judul?: string; abstrak?: string | null; jenis?: string; status?: string;
+    anggaran?: number | string | null; createdAt?: string;
+    dosen?: { nama?: string; nidn?: string }; programStudi?: { kode?: string; nama?: string };
+  }>>([]);
+
   // Data asli dari backend
   React.useEffect(() => {
     let batal = false;
@@ -56,88 +62,89 @@ export function KetuaRekapView() {
         const r = await fetch("/api/proposal?per=100");
         const b = await r.json();
         if (batal || b?.status !== "success" || !Array.isArray(b.data?.proposals)) return;
-        const props = b.data.proposals as Array<{
-          id: string; judul?: string; abstrak?: string | null; jenis?: string; status?: string;
-          anggaran?: number | null; createdAt?: string;
-          dosen?: { nama?: string; nidn?: string }; programStudi?: { kode?: string; nama?: string };
-        }>;
-
-        const list: KetuaProposalDetail[] = props.map(p => {
-          const putusan = PETA_STATUS[p.status ?? ""];
-          const st = putusan ?? { status: "proses" as const, label: (p.status ?? "Dalam Proses").replaceAll("_", " ") };
-          const skema = p.jenis === "PENGABDIAN" ? "Pengabdian" as const
-            : p.jenis === "KKN" ? "KKN" as const : "Penelitian" as const;
-          return {
-            id: p.id,
-            year: tahun(p.createdAt),
-            prodi: (p.programStudi?.kode ?? "TI") as "TI" | "MI",
-            prodiName: p.programStudi?.nama ?? "—",
-            schema: skema,
-            judul: p.judul ?? "",
-            ketua: p.dosen?.nama ?? "—",
-            nidn: p.dosen?.nidn ?? "—",
-            score: "—",
-            scoreDetail: "",
-            pagu: typeof p.anggaran === "number" ? rupiah(p.anggaran) : "—",
-            status: st.status,
-            statusLabel: st.label,
-            abstract: p.abstrak ?? "—",
-          };
-        });
-        setDaftar(list);
-
-        // KPI
-        const lolos = list.filter(x => x.status === "didanai").length;
-        const ditolak = list.filter(x => x.status === "ditolak").length;
-        const totalDana = props.reduce((a, p) => a + (typeof p.anggaran === "number" ? p.anggaran : 0), 0);
-        const dosenUnik = new Set(props.map(p => p.dosen?.nidn || p.dosen?.nama).filter(Boolean));
-        setKpi({
-          totalUsulan: list.length,
-          lolos,
-          kelulusanRate: list.length ? `${((lolos / list.length) * 100).toFixed(1)}%` : "0%",
-          dosen: dosenUnik.size,
-          totalDana: rupiah(totalDana),
-          serapanRate: totalDana ? "100%" : "0%",
-        });
-
-        // Matriks per prodi
-        const prodis = [...new Set(list.map(x => x.prodiName))];
-        const rows: KetuaProdiMatrixRow[] = prodis.map(nama => {
-          const subset = list.filter(x => x.prodiName === nama);
-          const l = subset.filter(x => x.status === "didanai").length;
-          const d = subset.filter(x => x.status === "ditolak").length;
-          const dalam = subset.filter(x => x.status === "proses").length;
-          const dana = props.filter(p => p.programStudi?.nama === nama)
-            .reduce((a, p) => a + (typeof p.anggaran === "number" ? p.anggaran : 0), 0);
-          return {
-            prodi: nama,
-            usulanMasuk: subset.length,
-            lolos: l,
-            dalamPenilaian: dalam,
-            tidakLolos: d,
-            kelulusan: subset.length ? `${((l / subset.length) * 100).toFixed(1)}%` : "0%",
-            totalDana: rupiah(dana),
-            targetSinta: "—",
-            targetHki: "—",
-          };
-        });
-        rows.push({
-          prodi: "TOTAL",
-          usulanMasuk: list.length,
-          lolos,
-          dalamPenilaian: list.filter(x => x.status === "proses").length,
-          tidakLolos: ditolak,
-          kelulusan: list.length ? `${((lolos / list.length) * 100).toFixed(1)}%` : "0%",
-          totalDana: rupiah(totalDana),
-          targetSinta: "—",
-          targetHki: "—",
-          isTotal: true,
-        });
-        setMatrix(rows);
+        setRawProps(b.data.proposals);
       } catch { /* tetap data awal */ }
     })();
     return () => { batal = true; };
   }, []);
+
+  // Hitung daftar, KPI, dan matriks secara dinamis mengikuti filterYear
+  React.useEffect(() => {
+    const list: KetuaProposalDetail[] = rawProps.map((p) => {
+      const putusan = PETA_STATUS[p.status ?? ""];
+      const st = putusan ?? { status: "proses" as const, label: (p.status ?? "Dalam Proses").replaceAll("_", " ") };
+      const skema = p.jenis === "PENGABDIAN" ? "Pengabdian" as const
+        : p.jenis === "KKN" ? "KKN" as const : "Penelitian" as const;
+      const ang = p.anggaran ? Number(p.anggaran) : 0;
+      return {
+        id: p.id,
+        year: tahun(p.createdAt),
+        prodi: (p.programStudi?.kode ?? "TI") as "TI" | "MI",
+        prodiName: p.programStudi?.nama ?? "—",
+        schema: skema,
+        judul: p.judul ?? "",
+        ketua: p.dosen?.nama ?? "—",
+        nidn: p.dosen?.nidn ?? "—",
+        score: "—",
+        scoreDetail: "",
+        pagu: ang > 0 ? rupiah(ang) : "—",
+        status: st.status,
+        statusLabel: st.label,
+        abstract: p.abstrak ?? "—",
+      };
+    });
+    setDaftar(list);
+
+    const props = filterYear === "all" ? rawProps : rawProps.filter((p) => tahun(p.createdAt) === filterYear);
+    const filteredByYear = filterYear === "all" ? list : list.filter((x) => x.year === filterYear);
+    const lolos = filteredByYear.filter((x) => x.status === "didanai").length;
+    const ditolak = filteredByYear.filter((x) => x.status === "ditolak").length;
+    const totalDana = props.reduce((a, p) => a + (p.anggaran ? Number(p.anggaran) : 0), 0);
+    const dosenUnik = new Set(props.map((p) => p.dosen?.nidn || p.dosen?.nama).filter(Boolean));
+    setKpi({
+      totalUsulan: filteredByYear.length,
+      lolos,
+      kelulusanRate: filteredByYear.length ? `${((lolos / filteredByYear.length) * 100).toFixed(1)}%` : "0%",
+      dosen: dosenUnik.size,
+      totalDana: rupiah(totalDana),
+      serapanRate: totalDana ? "100%" : "0%",
+    });
+
+    const prodis = [...new Set(filteredByYear.map((x) => x.prodiName))];
+    const rows: KetuaProdiMatrixRow[] = prodis.map((nama) => {
+      const subset = filteredByYear.filter((x) => x.prodiName === nama);
+      const l = subset.filter((x) => x.status === "didanai").length;
+      const d = subset.filter((x) => x.status === "ditolak").length;
+      const dalam = subset.filter((x) => x.status === "proses").length;
+      const dana = props
+        .filter((p) => (p.programStudi?.nama ?? "—") === nama)
+        .reduce((a, p) => a + (p.anggaran ? Number(p.anggaran) : 0), 0);
+      return {
+        prodi: nama,
+        usulanMasuk: subset.length,
+        lolos: l,
+        dalamPenilaian: dalam,
+        tidakLolos: d,
+        kelulusan: subset.length ? `${((l / subset.length) * 100).toFixed(1)}%` : "0%",
+        totalDana: rupiah(dana),
+        targetSinta: "—",
+        targetHki: "—",
+      };
+    });
+    rows.push({
+      prodi: "TOTAL",
+      usulanMasuk: filteredByYear.length,
+      lolos,
+      dalamPenilaian: filteredByYear.filter((x) => x.status === "proses").length,
+      tidakLolos: ditolak,
+      kelulusan: filteredByYear.length ? `${((lolos / filteredByYear.length) * 100).toFixed(1)}%` : "0%",
+      totalDana: rupiah(totalDana),
+      targetSinta: "—",
+      targetHki: "—",
+      isTotal: true,
+    });
+    setMatrix(rows);
+  }, [rawProps, filterYear]);
 
   const [activeModalProposal, setActiveModalProposal] =
     React.useState<KetuaProposalDetail | null>(null);

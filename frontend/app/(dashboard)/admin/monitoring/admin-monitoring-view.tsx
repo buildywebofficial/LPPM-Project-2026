@@ -41,7 +41,7 @@ export function AdminMonitoringView() {
     []
   );
 
-  // Data asli: daftar proposal + feedback reviewer per proposal
+  // Data asli: daftar proposal + hasil telaah reviewer langsung dari /api/proposal?per=100
   React.useEffect(() => {
     let batal = false;
     (async () => {
@@ -51,31 +51,32 @@ export function AdminMonitoringView() {
         if (batal || b?.status !== "success" || !Array.isArray(b.data?.proposals)) return;
         const props = b.data.proposals as Array<Record<string, any>>;
 
-        const detail = await Promise.all(
-          props.map(async p => {
-            try {
-              const rr = await fetch(`/api/proposal/${p.id}/reviewer`);
-              const bb = await rr.json();
-              return (bb?.data?.reviewers ?? []) as Array<{
-                nama?: string; rekomendasi?: string; tanggal?: string; catatan?: string;
-              }>;
-            } catch { return []; }
-          })
-        );
+        const petaRekom = (rek?: string | null): ReviewerRecommendation => {
+          if (rek === "TERIMA") return "Setuju";
+          if (rek === "REVISI") return "Revisi";
+          if (rek === "TOLAK") return "Ditolak";
+          return "Menunggu";
+        };
 
-        if (batal) return;
-        setProposals(props.map((p, i) => {
+        setProposals(props.map((p) => {
           const sk = PETA_SKEMA[p.jenis] ?? { skema: "PDP" as const, full: p.jenis ?? "—" };
           const keputusan = PETA_KEPUTUSAN[p.status] ?? "Belum Lengkap";
           const lolos = p.status === "LOLOS" || p.status === "SELESAI";
-          const ang = p.anggaran ? `Rp${Number(p.anggaran).toLocaleString("id-ID")}` : "—";
-          const fb = detail[i];
-          const buatFb = (idx: number): ReviewerFeedback => ({
-            nama: fb[idx]?.nama ?? "—",
-            rekomendasi: (fb[idx]?.rekomendasi as ReviewerRecommendation) ?? "Menunggu",
-            tanggal: fb[idx]?.tanggal ? tglPendek(fb[idx].tanggal) : undefined,
-            catatan: fb[idx]?.catatan,
-          });
+          const ang = p.anggaran && Number(p.anggaran) > 0 ? `Rp${Number(p.anggaran).toLocaleString("id-ID")}` : "—";
+          const revs = Array.isArray(p.reviews) ? p.reviews : [];
+          const buatFb = (urutan: number): ReviewerFeedback => {
+            const found = revs.find((rv: any) => rv.urutanReviewer === urutan);
+            if (!found) return { nama: "—", rekomendasi: "Menunggu" };
+            const rek = petaRekom(found.rekomendasi);
+            return {
+              nama: found.reviewer?.nama ?? `Reviewer ${urutan}`,
+              rekomendasi: rek,
+              tanggal: found.rekomendasi && found.updatedAt ? tglPendek(found.updatedAt) : undefined,
+              catatan: found.skor != null
+                ? `Skor: ${found.skor}${found.catatan ? ` · ${found.catatan}` : ""}`
+                : found.catatan ?? undefined,
+            };
+          };
           return {
             id: p.id,
             judul: p.judul ?? "",
@@ -83,10 +84,10 @@ export function AdminMonitoringView() {
             skemaFull: sk.full,
             pagu: ang,
             paguNominal: Number(p.anggaran ?? 0),
-            pengusulNama: p.pengusulNama ?? "—",
+            pengusulNama: p.dosen?.nama ?? p.pengusulNama ?? "—",
             prodi: (p.programStudi?.nama ?? "—") as ProposalMonitoringItem["prodi"],
-            reviewer1: buatFb(0),
-            reviewer2: buatFb(1),
+            reviewer1: buatFb(1),
+            reviewer2: buatFb(2),
             statusKeputusan: keputusan,
             subStatus: (p.status ?? "").replaceAll("_", " "),
             plafonDisetujui: lolos ? ang : "—",

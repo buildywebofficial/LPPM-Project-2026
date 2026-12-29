@@ -40,28 +40,37 @@ export function ReviewerRiwayatView() {
         const r = await fetch("/api/proposal?per=100");
         const b = await r.json();
         if (batal || b?.status !== "success" || !Array.isArray(b.data?.proposals)) return;
-        setItems((b.data.proposals as Array<Record<string, any>>).map(p => {
-          const decision = PETA_KEPUTUSAN[p.status] ?? "revisi";
-          const ang = p.anggaran ? `Rp${Number(p.anggaran).toLocaleString("id-ID")}` : "—";
+        const rows: ReviewerHistoryItem[] = [];
+        for (const p of b.data.proposals as Array<Record<string, any>>) {
+          const myRev = Array.isArray(p.reviews) ? p.reviews[0] : null;
+          if (!myRev || !myRev.rekomendasi) continue; // hanya proposal yang sudah dinilai reviewer ini
+          const decision: ReviewerHistoryItem["decision"] =
+            myRev.rekomendasi === "TERIMA"
+              ? "diterima"
+              : myRev.rekomendasi === "TOLAK"
+                ? "ditolak"
+                : "revisi";
+          const ang = p.anggaran && Number(p.anggaran) > 0 ? `Rp${Number(p.anggaran).toLocaleString("id-ID")}` : "—";
           const schemeCode: ReviewerHistoryItem["schemeCode"] =
             p.jenis === "PENGABDIAN" ? "PKM" : p.jenis === "KKN" ? "PTU" : "PDP";
-          return {
+          rows.push({
             id: p.id,
             code: String(p.id).slice(0, 8).toUpperCase(),
-            year: String(p.createdAt ?? "").slice(0, 4) || "—",
+            year: String(myRev.updatedAt ?? p.createdAt ?? "").slice(0, 4) || "—",
             scheme: p.jenis ?? "—",
             schemeCode,
             title: p.judul ?? "",
-            author: p.pengusulNama ?? "—",
+            author: p.dosen?.nama ?? p.pengusulNama ?? "—",
             prodi: p.programStudi?.nama ?? "—",
             decision,
             decisionLabel: LABEL_KEPUTUSAN[decision],
             budget: ang,
-            date: tglPendek(p.createdAt),
-            strengths: "",
-            notes: "",
-          };
-        }));
+            date: tglPendek(myRev.updatedAt ?? p.createdAt),
+            strengths: myRev.skor != null ? `Skor Penilaian: ${myRev.skor}/100` : "",
+            notes: myRev.catatan || "(Tidak ada catatan evaluasi tertulis)",
+          });
+        }
+        setItems(rows);
       } catch { /* tetap data awal */ }
     })();
     return () => { batal = true; };
@@ -421,22 +430,12 @@ export function ReviewerRiwayatView() {
               </div>
             </div>
 
-            {/* Kekuatan Usulan */}
+            {/* Catatan Evaluasi Reviewer */}
             <div>
               <span className="text-[11px] font-bold text-[#043975] uppercase tracking-[0.5px] block mb-1">
-                Kekuatan Usulan:
+                Catatan Evaluasi Reviewer:
               </span>
-              <div className="bg-[#F8FAFD] border border-[#E4E9F0] rounded-lg p-3 text-xs text-[#172B43] leading-relaxed">
-                {selectedItem.strengths}
-              </div>
-            </div>
-
-            {/* Catatan Perbaikan Pengusul */}
-            <div>
-              <span className="text-[11px] font-bold text-[#043975] uppercase tracking-[0.5px] block mb-1">
-                Catatan Perbaikan Pengusul:
-              </span>
-              <div className="bg-[#F8FAFD] border border-[#E4E9F0] rounded-lg p-3 text-xs text-[#172B43] leading-relaxed">
+              <div className="bg-[#F8FAFD] border border-[#E4E9F0] rounded-lg p-3 text-xs text-[#172B43] leading-relaxed whitespace-pre-wrap">
                 {selectedItem.notes}
               </div>
             </div>

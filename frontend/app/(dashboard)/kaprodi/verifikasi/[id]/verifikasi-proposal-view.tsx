@@ -50,10 +50,22 @@ export function VerifikasiProposalView({
         const b = await r.json();
         const p = b?.data?.proposal;
         if (batal || b?.status !== "success" || !p) return;
-        const anggota = Array.isArray(p.anggota) ? p.anggota : [];
+        const anggotaDb = Array.isArray(p.anggota) ? p.anggota : [];
+        const ft = p.fieldTambahan || {};
+        const extraTim = Array.isArray(ft.anggotaTim) ? ft.anggotaTim : [];
+        const semuaAnggota = [
+          ...anggotaDb.map((a: any) => a.user?.nama ?? a.dosen?.nama ?? a.nama ?? "").filter(Boolean),
+          ...extraTim.map((m: any) => m?.nama ? `${m.nama}${m.nidn ? ` (${m.nidn})` : ""}` : "").filter(Boolean),
+        ];
+
+        const lolosAdmin = ["MENUNGGU_REVIEW", "PERLU_KEPUTUSAN", "MENUNGGU_SK_ST", "LOLOS", "SELESAI", "DITOLAK"].includes(p.status);
+        const statusAdminText = lolosAdmin
+          ? "Lolos verifikasi Admin LPPM"
+          : p.status === "MENUNGGU_VERIFIKASI_ADMIN"
+            ? "Disetujui Kaprodi — Menunggu verifikasi Admin LPPM"
+            : "Menunggu verifikasi Kaprodi (belum masuk tahap Admin)";
 
         // Checklist roadmap DINAMIS dari kondisi proposal ini (bukan teks mati).
-        const ft = p.fieldTambahan || {};
         const roadmapChecks = [
           { domain: "Abstrak & Ruang Lingkup",
             description: p.abstrak
@@ -64,17 +76,15 @@ export function VerifikasiProposalView({
               ? `Rp${Number(p.anggaran).toLocaleString("id-ID")} tercatat`
               : "Belum ada anggaran" },
           { domain: "Keanggotaan Tim",
-            description: anggota.length
-              ? `${anggota.length} anggota terdaftar`
+            description: semuaAnggota.length
+              ? `${semuaAnggota.length} anggota terdaftar`
               : "Belum ada anggota" },
           { domain: "Dokumen Naskah (Drive)",
             description: ft["Tautan Drive"] || ft.driveLink
               ? "Tautan naskah tersedia"
               : "Tautan belum dilampirkan" },
           { domain: "Verifikasi Admin LPPM",
-            description: ["MENUNGGU_REVIEW", "PERLU_KEPUTUSAN", "MENUNGGU_SK_ST", "LOLOS", "SELESAI", "DITOLAK"].includes(p.status)
-              ? "Selesai — lolos verifikasi Admin"
-              : "Menunggu verifikasi Admin" },
+            description: statusAdminText },
         ];
 
         setProposal(prev => ({
@@ -88,14 +98,13 @@ export function VerifikasiProposalView({
           prodi: p.programStudi?.nama ?? prev.prodi,
           budget: p.anggaran ? `Rp${Number(p.anggaran).toLocaleString("id-ID")}` : prev.budget,
           abstract: p.abstrak ?? prev.abstract,
-          members: anggota.length
-            ? anggota.map((a: any) => a.dosen?.nama ?? a.nama ?? "").filter(Boolean).join(", ")
-            : prev.members,
+          members: semuaAnggota.length ? semuaAnggota.join(", ") : "Tidak ada anggota tambahan",
           entryDate: p.createdAt
             ? new Date(p.createdAt).toLocaleDateString("id-ID",
                 { day: "numeric", month: "long", year: "numeric" })
             : prev.entryDate,
-          driveLink: p.fieldTambahan?.["Tautan Drive"] ?? prev.driveLink,
+          adminVerificationDate: statusAdminText,
+          driveLink: ft["Tautan Drive"] || ft.driveLink || "",
           roadmapChecks,
         }));
       } catch { /* tetap data awal */ }
@@ -275,30 +284,28 @@ export function VerifikasiProposalView({
               <span className="w-44 shrink-0 text-xs font-medium text-[#52647A]">
                 Dokumen Proposal
               </span>
-              <a
-                href={proposal.driveLink}
-                target="_blank"
-                rel="noopener noreferrer"
-                onClick={(e) => {
-                  e.preventDefault();
-                  showToast(
-                    "Membuka berkas proposal pada Google Drive institusi (simulasi)."
-                  );
-                }}
-                className="inline-flex items-center gap-1.5 font-semibold text-[#0384D6] hover:underline"
-              >
-                <span>Buka Berkas Google Drive</span>
-                <ExternalLink className="w-3.5 h-3.5" />
-              </a>
+              {proposal.driveLink ? (
+                <a
+                  href={proposal.driveLink}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 font-semibold text-[#0384D6] hover:underline"
+                >
+                  <span>Buka Berkas Google Drive</span>
+                  <ExternalLink className="w-3.5 h-3.5" />
+                </a>
+              ) : (
+                <span className="text-xs text-[#52647A] italic">Tautan belum dilampirkan</span>
+              )}
             </div>
 
             <div className="flex flex-col sm:flex-row sm:items-baseline gap-1 sm:gap-4 md:col-span-2">
               <span className="w-44 shrink-0 text-xs font-medium text-[#52647A]">
                 Status Administrasi
               </span>
-              <span className="font-semibold text-[#176443] flex items-center gap-1.5">
-                <Check className="w-4 h-4 text-[#176443]" />
-                Lolos verifikasi Admin LPPM · {proposal.adminVerificationDate}
+              <span className="font-semibold text-[#043975] flex items-center gap-1.5">
+                <Check className="w-4 h-4 text-[#0384D6]" />
+                {proposal.adminVerificationDate}
               </span>
             </div>
           </div>

@@ -67,9 +67,25 @@ export async function GET(req, { params }) {
   });
   if (!p) return apiError('Proposal tidak ditemukan.', 'NOT_FOUND', 404);
 
-  const meta = (p.fieldTambahan && typeof p.fieldTambahan === 'object' && !Array.isArray(p.fieldTambahan))
-    ? (p.fieldTambahan.suratTugas || {})
+  const ft = (p.fieldTambahan && typeof p.fieldTambahan === 'object' && !Array.isArray(p.fieldTambahan))
+    ? p.fieldTambahan
     : {};
+  const meta = (ft.suratTugas && typeof ft.suratTugas === 'object') ? ft.suratTugas : {};
+  const dbAnggota = (p.anggota ?? []).map((a) => ({
+    nama: a.user?.nama,
+    nidn: a.user?.nidn,
+    prodi: a.user?.programStudi?.nama || p.programStudi?.nama || '-',
+  }));
+  const dbNidns = new Set(dbAnggota.map((a) => a.nidn).filter(Boolean));
+  const extraTim = Array.isArray(ft.anggotaTim)
+    ? ft.anggotaTim
+        .filter((m) => m && m.nama && !dbNidns.has(m.nidn))
+        .map((m) => ({ nama: m.nama, nim: m.nidn || '-', prodi: p.programStudi?.nama || '-' }))
+    : [];
+  const anggotaMahasiswa = [
+    ...(Array.isArray(meta.anggotaMahasiswa) ? meta.anggotaMahasiswa : []),
+    ...extraTim,
+  ];
 
   const html = templateSt({
     jenis: p.jenis,
@@ -85,17 +101,13 @@ export async function GET(req, { params }) {
     periode: p.periode?.nama ?? '-',
     sumberDanaLabel: p.sumberDana ?? 'MANDIRI',
     anggaran: p.anggaran,
-    anggota: (p.anggota ?? []).map((a) => ({
-      nama: a.user?.nama,
-      nidn: a.user?.nidn,
-      prodi: a.user?.programStudi?.nama || p.programStudi?.nama || '-',
-    })),
-    waktuPelaksanaan: meta.waktuPelaksanaan,
+    anggota: dbAnggota,
+    waktuPelaksanaan: meta.waktuPelaksanaan || ft.Durasi,
     tempat: meta.tempat,
     alamatTujuan: meta.alamatTujuan,
     transportasi: meta.transportasi,
     keteranganLain: meta.keteranganLain,
-    anggotaMahasiswa: Array.isArray(meta.anggotaMahasiswa) ? meta.anggotaMahasiswa : [],
+    anggotaMahasiswa,
   });
 
   const pdf = await renderPdf(html);

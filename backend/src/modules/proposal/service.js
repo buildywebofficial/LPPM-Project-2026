@@ -13,6 +13,20 @@ export const BATAS_ANGGOTA = 3; // maksimum anggota, di luar ketua pengusul
 // kolom sembarang ke dalam Json.
 const TIPE_DIDUKUNG = new Set(['text', 'number', 'date', 'select', 'textarea', 'file']);
 
+// Kunci metadata bawaan formulir pengajuan & workflow yang selalu sah di fieldTambahan
+const BUILTIN_META_KEYS = new Set([
+  'Tautan Drive',
+  'Jenis Pendanaan',
+  'Target Luaran',
+  'Nama Jurnal Target',
+  'Tanggal Mulai',
+  'Tanggal Selesai',
+  'Durasi',
+  'anggotaTim',
+  'penugasan',
+  'suratTugas',
+]);
+
 /**
  * @returns {{boleh: boolean, alasan?: string, field?: string, detail?: Array}}
  */
@@ -43,9 +57,9 @@ export async function validasiFieldDinamis({ jenis, fieldTambahan }) {
     return { boleh: false, alasan: 'Ada field wajib yang belum diisi.', field: 'fieldTambahan', detail };
   }
 
-  // 2) Tidak boleh ada field yang tidak terdaftar.
+  // 2) Tidak boleh ada field yang tidak terdaftar (kecuali metadata bawaan).
   for (const kunci of Object.keys(isi)) {
-    if (!terdaftar.has(kunci)) {
+    if (!terdaftar.has(kunci) && !BUILTIN_META_KEYS.has(kunci)) {
       return {
         boleh: false,
         alasan: `Field "${kunci}" tidak terdaftar untuk ${jenis}.`,
@@ -158,14 +172,46 @@ export const proposalService = {
       where.programStudiId = programStudiId;
     }
 
+    const include = {
+      dosen: { select: { nidn: true, nama: true } },
+      programStudi: { select: { kode: true, nama: true } },
+      periode: { select: { id: true, nama: true } },
+      anggota: { include: { user: { select: { id: true, nidn: true, nama: true } } } },
+      _count: { select: { anggota: true } },
+    };
+
+    if (semua) {
+      include.reviews = {
+        orderBy: { urutanReviewer: 'asc' },
+        select: {
+          id: true,
+          urutanReviewer: true,
+          skor: true,
+          rekomendasi: true,
+          catatan: true,
+          updatedAt: true,
+          reviewer: { select: { id: true, nidn: true, nama: true } },
+        },
+      };
+    } else if (roles.includes('REVIEWER')) {
+      // Isolasi double-blind: reviewer HANYA menerima baris miliknya sendiri.
+      include.reviews = {
+        where: { reviewerId: userId },
+        select: {
+          id: true,
+          urutanReviewer: true,
+          skor: true,
+          rekomendasi: true,
+          catatan: true,
+          updatedAt: true,
+        },
+      };
+    }
+
     return prisma.proposals.findMany({
       where,
       orderBy: { updatedAt: 'desc' },
-      include: {
-        dosen: { select: { nidn: true, nama: true } },
-        programStudi: { select: { kode: true, nama: true } },
-        _count: { select: { anggota: true } },
-      },
+      include,
     });
   },
 };

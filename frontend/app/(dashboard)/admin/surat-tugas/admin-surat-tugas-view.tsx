@@ -196,11 +196,14 @@ export function AdminSuratTugasView() {
       setItems((prev) =>
         prev.map((i) => {
           if (i.id === selectedItem.id) {
+            const nominalBaru = Number(String(i.pagu).replace(/[^0-9]/g, "")) || i.danaNominal || 0;
             return {
               ...i,
               statusST: 'Sudah Terbit',
               subStatus: 'Terarsip di Database LPPM',
               nomorST: nomorResmi,
+              danaNominal: nominalBaru,
+              danaDisetujui: nominalBaru > 0 ? `Rp${nominalBaru.toLocaleString('id-ID')}` : i.pagu,
               tanggalTerbit: new Date(tglST || Date.now()).toLocaleDateString('id-ID', {
                 day: 'numeric',
                 month: 'long',
@@ -604,7 +607,7 @@ export function AdminSuratTugasView() {
                   <div>
                     Dana:{' '}
                     <strong className="text-[#176443]">
-                      {selectedItem.danaDisetujui}
+                      {selectedItem.danaDisetujui !== '—' ? selectedItem.danaDisetujui : selectedItem.pagu}
                     </strong>
                   </div>
                 </div>

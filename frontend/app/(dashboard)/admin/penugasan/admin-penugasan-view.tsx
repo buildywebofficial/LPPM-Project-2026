@@ -72,6 +72,8 @@ export function AdminPenugasanView() {
             const ditugaskan = !!(rev1 || rev2);
             const ang = p.anggaran ? Number(p.anggaran) : 0;
             const rawStatus = String(p.status ?? "");
+            const ft = (p.fieldTambahan && typeof p.fieldTambahan === "object" ? p.fieldTambahan : {}) as Record<string, any>;
+            const penugasanMeta = (ft.penugasan && typeof ft.penugasan === "object" ? ft.penugasan : {}) as Record<string, any>;
             return {
               id: p.id,
               kode: String(p.id).slice(0, 8).toUpperCase(),
@@ -92,6 +94,9 @@ export function AdminPenugasanView() {
               disetujuiKaprodiInfo: rawStatus.replaceAll("_", " "),
               reviewer1: rev1,
               reviewer2: rev2,
+              deadline: penugasanMeta.deadline || undefined,
+              catatanKhusus: penugasanMeta.instruksi || undefined,
+              driveLink: ft["Tautan Drive"] || undefined,
             };
           });
         if (!batal) setProposals(daftar);
@@ -128,11 +133,11 @@ export function AdminPenugasanView() {
     return () => { batal = true; };
   }, []);
 
-  // Modal State
+  // Modal State (hindari new Date() saat SSR agar tidak memicu React #418)
   const [selectedProp, setSelectedProp] = React.useState<ProposalPenugasan | null>(null);
   const [rev1, setRev1] = React.useState("");
   const [rev2, setRev2] = React.useState("");
-  const [deadline, setDeadline] = React.useState(new Date().toISOString().slice(0, 10));
+  const [deadline, setDeadline] = React.useState("");
   const [catatan, setCatatan] = React.useState("");
 
   const handleOpenModal = (prop: ProposalPenugasan) => {
@@ -186,6 +191,8 @@ export function AdminPenugasanView() {
             { nidn: r1.nidn, urutanReviewer: 1 },
             { nidn: r2.nidn, urutanReviewer: 2 },
           ],
+          deadline: deadline || undefined,
+          instruksi: catatan.trim() || undefined,
         }),
       });
       const body = await res.json();

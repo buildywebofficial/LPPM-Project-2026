@@ -111,7 +111,7 @@ export async function POST(req, { params }) {
             keputusanAkhir: gabung.statusTujuan,
             alasan: gabung.alasan,
           }
-        : { pesan: 'reviewNilaiSchema Anda tercatat. Menunggu Reviewer lain menyelesaikan penilaian.' }),
+        : { pesan: 'Penilaian Anda tercatat. Menunggu Reviewer lain menyelesaikan penilaian.' }),
     });
   } catch (e) {
     return fromPrisma(e, { sumber: 'Penilaian' });

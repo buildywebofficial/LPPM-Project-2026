@@ -66,13 +66,29 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
         const b = await res.json();
         const u = b?.status === "success" ? b.data?.user : null;
         if (u && Array.isArray(u.roles) && u.roles.length > 0) {
+          const ROLE_NORM: Record<string, RoleKey> = {
+            DOSEN: "DOSEN",
+            REVIEWER: "REVIEWER",
+            KAPRODI: "KAPRODI",
+            PRODI: "KAPRODI",
+            ADMIN: "ADMIN",
+            KETUA_LPPM: "KETUA_LPPM",
+            KETUA_STIKOM: "KETUA_LPPM",
+          };
+          const normRoles = Array.from(
+            new Set(
+              (u.roles as string[])
+                .map((r) => ROLE_NORM[r])
+                .filter((r): r is RoleKey => Boolean(r))
+            )
+          );
           terapkan({
             nidn: u.nidn,
             nama: u.nama,
             email: u.email ?? "",
             jabatan: u.jabatan ?? "",
             prodi: u.programStudi?.nama ?? "",
-            roles: u.roles,
+            roles: normRoles.length ? normRoles : ["DOSEN"],
           });
           return;
         }

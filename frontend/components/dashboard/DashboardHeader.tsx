@@ -25,6 +25,11 @@ export function DashboardHeader({
   const currentNavTitle = React.useMemo(() => {
     if (customTitle) return customTitle;
 
+    if (pathname.startsWith("/kaprodi/verifikasi")) return "Verifikasi Usulan";
+    if (pathname.startsWith("/reviewer/penilaian")) return "Penilaian Proposal";
+    if (pathname.startsWith("/dosen/proposal/")) return "Detail Proposal";
+    if (pathname.startsWith("/dosen/revisi")) return "Revisi Proposal";
+
     const navGroups = ROLE_NAVIGATION[currentRole] || [];
     for (const group of navGroups) {
       for (const item of group.items) {

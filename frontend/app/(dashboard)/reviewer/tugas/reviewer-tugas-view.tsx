@@ -51,34 +51,37 @@ export function ReviewerTugasView() {
         const b = await r.json();
         if (batal || b?.status !== "success" || !Array.isArray(b.data?.proposals)) return;
         const hasil: ReviewerAssignmentItem[] = [];
-        for (const p of b.data.proposals as Array<{
-          id: string; jenis?: string; judul?: string; anggaran?: number | null;
-          status?: string; createdAt?: string;
-          dosen?: { nama?: string }; programStudi?: { nama?: string };
-        }>) {
-          const st = PETA_STATUS[p.status ?? ""];
-          if (!st || p.status === "DITOLAK" || p.status === "SELESAI") continue;
+        for (const p of b.data.proposals as Array<Record<string, any>>) {
+          const myRev = Array.isArray(p.reviews) ? p.reviews[0] : null;
+          if (!myRev) continue;
+          const sudahDinilai = Boolean(myRev.rekomendasi);
+          const st: ReviewerAssignmentItem["status"] = sudahDinilai ? "selesai" : "menunggu";
           const kegiatan = p.jenis === "PENGABDIAN" ? "Pengabdian" as const
             : p.jenis === "KKN" ? "KKN" as const : "Penelitian" as const;
+          const ang = p.anggaran ? Number(p.anggaran) : 0;
+          const ft = (p.fieldTambahan && typeof p.fieldTambahan === "object" ? p.fieldTambahan : {}) as Record<string, any>;
+          const anggotaDb = Array.isArray(p.anggota) ? p.anggota : [];
+          const extraTim = Array.isArray(ft.anggotaTim) ? ft.anggotaTim : [];
+          const totalAnggota = anggotaDb.length + extraTim.length;
           hasil.push({
             id: p.id,
-            code: p.id.slice(0, 8).toUpperCase(),
+            code: String(p.id).slice(0, 8).toUpperCase(),
             scheme: p.jenis ?? "PENELITIAN",
             schemeCode: SKEMA_CODE[p.jenis ?? "PENELITIAN"] ?? "PTU",
             assignedDate: tgl(p.createdAt),
             title: p.judul ?? "",
             leader: p.dosen?.nama ?? "—",
             prodi: p.programStudi?.nama ?? "—",
-            membersInfo: "",
-            proposalPdfUrl: "",
-            budget: typeof p.anggaran === "number" ? `Rp ${p.anggaran.toLocaleString("id-ID")}` : "—",
-            budgetSource: "",
-            deadlineDate: "—",
-            daysRemaining: "—",
+            membersInfo: totalAnggota > 0 ? `${totalAnggota} anggota tim` : "Mandiri (Ketua)",
+            proposalPdfUrl: ft["Tautan Drive"] || "",
+            budget: ang > 0 ? `Rp ${ang.toLocaleString("id-ID")}` : "—",
+            budgetSource: ft["Jenis Pendanaan"] || p.sumberDana || "",
+            deadlineDate: ft.penugasan?.deadline || "—",
+            daysRemaining: sudahDinilai ? `Dinilai (${myRev.rekomendasi})` : "Menunggu telaah",
             status: st,
-            statusLabel: LABEL[st] ?? st,
+            statusLabel: sudahDinilai ? `Sudah Dinilai (${myRev.rekomendasi})` : "Menunggu Penilaian",
             kegiatan,
-            actionText: "Buka",
+            actionText: sudahDinilai ? "Lihat Penilaian" : "Nilai Sekarang",
             actionHref: `/reviewer/penilaian/${p.id}`,
           });
         }

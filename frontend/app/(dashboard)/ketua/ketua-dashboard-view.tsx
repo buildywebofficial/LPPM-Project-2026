@@ -46,95 +46,110 @@ export function KetuaDashboardView() {
 };
 const [data, setData] = React.useState(KETUA_NETRAL);
 
-  // Data asli dari backend (rekap semua prodi + daftar usulan)
+  const [allProps, setAllProps] = React.useState<Array<{
+    id: string; judul?: string; jenis?: string; status?: string; anggaran?: number | string | null;
+    createdAt?: string; dosen?: { nama?: string; nidn?: string }; programStudi?: { nama?: string };
+  }>>([]);
+
+  // Data asli dari backend (daftar semua usulan)
   React.useEffect(() => {
     let batal = false;
     (async () => {
       try {
-        const [r1, r2] = await Promise.all([
-          fetch("/api/admin/rekap"),
-          fetch("/api/proposal?per=100"),
-        ]);
-        const [b1, b2] = await Promise.all([r1.json(), r2.json()]);
-        if (batal || b1?.status !== "success" || !b1.data) return;
-
-        const perStatus: Array<{ tahap: string; jumlah: number }> = b1.data.perStatus ?? [];
-        const jml = (tahap: string) => perStatus.find(s => s.tahap === tahap)?.jumlah ?? 0;
-        const lolos = jml("Lolos");
-        const ditolak = jml("Ditolak");
-        const revisi = jml("Perlu Revisi");
-        const review = jml("Penilaian Reviewer");
-        const menunggu = jml("Menunggu Verifikasi");
-        const total = b1.data.totalProposal ?? 0;
-
-        let daftar: typeof data.priorityProposals = data.priorityProposals;
-        let totalDana = 0;
-        const dosenUnik = new Set<string>();
-        if (b2?.status === "success" && Array.isArray(b2.data?.proposals)) {
-          const props = b2.data.proposals as Array<{
-            id: string; judul?: string; jenis?: string; status?: string; anggaran?: number | null;
-            createdAt?: string; dosen?: { nama?: string; nidn?: string }; programStudi?: { nama?: string };
-          }>;
-          for (const p of props) {
-            if (typeof p.anggaran === "number") totalDana += p.anggaran;
-            if (p.dosen?.nidn) dosenUnik.add(p.dosen.nidn);
-            else if (p.dosen?.nama) dosenUnik.add(p.dosen.nama);
-          }
-          daftar = props.slice(0, 5).map(p => ({
-            id: p.id,
-            skema: p.jenis ?? "PENELITIAN",
-            judul: p.judul ?? "",
-            ketua: p.dosen?.nama ?? "—",
-            target: "—",
-            prodi: p.programStudi?.nama ?? "—",
-            status: p.status ?? "",
-            statusNote: tgl(p.createdAt),
-            pagu: typeof p.anggaran === "number" ? rupiah(p.anggaran) : "—",
-          }));
-        }
-
-        const perProdi: Array<{ programStudi: string; jumlah: number }> = b1.data.perProdi ?? [];
-        const perJenis: Array<{ jenis: string; jumlah: number }> = b1.data.perJenis ?? [];
-        const warna = ["#026BB0", "#176443", "#704B00", "#043975"];
-
-        setData({
-          kpi: {
-            totalUsulan: total,
-            totalSubtext: perJenis.map(p => `${p.jumlah} ${p.jenis}`).join(" · ") || "—",
-            lolos,
-            lolosSubtext: total ? `Tingkat kelulusan ${((lolos / total) * 100).toFixed(1)}%` : "—",
-            proses: review + revisi + menunggu,
-            prosesSubtext: "Tahap telaah reviewer & revisi",
-            ditolak,
-            ditolakSubtext: "Tidak lolos seleksi",
-            dosen: dosenUnik.size,
-            dosenSubtext: "Pengusul unik pada periode berjalan",
-          },
-          budget: {
-            terserap: rupiah(totalDana),
-            paguTotal: rupiah(totalDana),
-            persentase: totalDana ? "100%" : "0%",
-          },
-          prodiStats: perProdi.map((p, i) => ({
-            prodi: p.programStudi,
-            total: p.jumlah,
-            persentase: total ? Math.round((p.jumlah / total) * 1000) / 10 : 0,
-            detail: `${p.jumlah} usulan terdaftar`,
-            color: warna[i % warna.length],
-          })),
-          activityStats: perJenis.map((p, i) => ({
-            kategori: p.jenis,
-            total: p.jumlah,
-            anggaran: "—",
-            persentase: total ? Math.round((p.jumlah / total) * 1000) / 10 : 0,
-            color: warna[i % warna.length],
-          })),
-          priorityProposals: daftar,
-        });
-      } catch { /* tetap data awal */ }
+        const r = await fetch("/api/proposal?per=100");
+        const b = await r.json();
+        if (batal || b?.status !== "success" || !Array.isArray(b.data?.proposals)) return;
+        setAllProps(b.data.proposals);
+      } catch { /* tetap kosong */ }
     })();
     return () => { batal = true; };
   }, []);
+
+  // Hitung ulang KPI & statistik secara dinamis saat selectedYear berubah
+  React.useEffect(() => {
+    const props = selectedYear === "all"
+      ? allProps
+      : allProps.filter((p) => {
+          if (!p.createdAt) return false;
+          return String(new Date(p.createdAt).getFullYear()) === selectedYear;
+        });
+
+    const total = props.length;
+    const lolos = props.filter((p) => p.status === "LOLOS" || p.status === "SELESAI" || p.status === "MENUNGGU_SK_ST").length;
+    const ditolak = props.filter((p) => p.status === "DITOLAK").length;
+    const proses = total - lolos - ditolak;
+
+    let totalDana = 0;
+    const dosenUnik = new Set<string>();
+    const prodiMap = new Map<string, number>();
+    const jenisMap = new Map<string, { jumlah: number; dana: number }>();
+
+    for (const p of props) {
+      const ang = p.anggaran ? Number(p.anggaran) : 0;
+      if (ang > 0) totalDana += ang;
+      if (p.dosen?.nidn) dosenUnik.add(p.dosen.nidn);
+      else if (p.dosen?.nama) dosenUnik.add(p.dosen.nama);
+      const pr = p.programStudi?.nama ?? "Lainnya";
+      prodiMap.set(pr, (prodiMap.get(pr) ?? 0) + 1);
+      const jn = p.jenis ?? "PENELITIAN";
+      const prevJn = jenisMap.get(jn) ?? { jumlah: 0, dana: 0 };
+      jenisMap.set(jn, { jumlah: prevJn.jumlah + 1, dana: prevJn.dana + ang });
+    }
+
+    const warna = ["#026BB0", "#176443", "#704B00", "#043975"];
+    const perProdi = Array.from(prodiMap.entries()).map(([programStudi, jumlah]) => ({ programStudi, jumlah }));
+    const perJenis = Array.from(jenisMap.entries()).map(([jenis, info]) => ({ jenis, ...info }));
+
+    const daftar = props.slice(0, 5).map((p) => {
+      const ang = p.anggaran ? Number(p.anggaran) : 0;
+      return {
+        id: p.id,
+        skema: p.jenis ?? "PENELITIAN",
+        judul: p.judul ?? "",
+        ketua: p.dosen?.nama ?? "—",
+        target: "—",
+        prodi: p.programStudi?.nama ?? "—",
+        status: p.status ?? "",
+        statusNote: tgl(p.createdAt),
+        pagu: ang > 0 ? rupiah(ang) : "—",
+      };
+    });
+
+    setData({
+      kpi: {
+        totalUsulan: total,
+        totalSubtext: perJenis.map((p) => `${p.jumlah} ${p.jenis}`).join(" · ") || "Belum ada usulan",
+        lolos,
+        lolosSubtext: total ? `Tingkat kelulusan ${((lolos / total) * 100).toFixed(1)}%` : "0%",
+        proses,
+        prosesSubtext: "Tahap verifikasi, telaah & revisi",
+        ditolak,
+        ditolakSubtext: "Tidak lolos seleksi",
+        dosen: dosenUnik.size,
+        dosenSubtext: "Pengusul unik pada filter tahun",
+      },
+      budget: {
+        terserap: rupiah(totalDana),
+        paguTotal: rupiah(totalDana),
+        persentase: totalDana ? "100%" : "0%",
+      },
+      prodiStats: perProdi.map((p, i) => ({
+        prodi: p.programStudi,
+        total: p.jumlah,
+        persentase: total ? Math.round((p.jumlah / total) * 1000) / 10 : 0,
+        detail: `${p.jumlah} usulan terdaftar`,
+        color: warna[i % warna.length],
+      })),
+      activityStats: perJenis.map((p, i) => ({
+        kategori: p.jenis,
+        total: p.jumlah,
+        anggaran: p.dana > 0 ? rupiah(p.dana) : "—",
+        persentase: total ? Math.round((p.jumlah / total) * 1000) / 10 : 0,
+        color: warna[i % warna.length],
+      })),
+      priorityProposals: daftar,
+    });
+  }, [allProps, selectedYear]);
 
   const { kpi, budget, prodiStats, activityStats, priorityProposals } =
     data;

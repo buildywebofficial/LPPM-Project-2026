@@ -74,7 +74,7 @@ export function AdminVerifikasiView() {
           prodiNama: p.programStudi?.nama ?? "—",
           skemaCode: PETA_SKEMA[p.jenis ?? "PENELITIAN"] ?? "PTU",
           skemaNama: p.jenis ?? "PENELITIAN",
-          pagu: typeof p.anggaran === "number" ? `Rp ${p.anggaran.toLocaleString("id-ID")}` : "—",
+          pagu: p.anggaran && Number(p.anggaran) > 0 ? `Rp ${Number(p.anggaran).toLocaleString("id-ID")}` : "—",
           status: PETA_STATUS[p.status ?? "DRAFT"] ?? "MENUNGGU",
           statusNote: p.status ?? "",
           driveLink: p.fieldTambahan?.["Tautan Drive"] ?? "",

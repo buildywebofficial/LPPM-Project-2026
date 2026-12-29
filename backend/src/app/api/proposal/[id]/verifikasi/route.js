@@ -62,10 +62,10 @@ export async function POST(req, { params }) {
       verifikasi: r.verifikasi,
       proposal: r.proposal,
       tahap: hasil.tahap,
-      message: `proposalVerifikasiSchema tahap ${hasil.tahap} dicatat (${d.keputusan}). Proposal kini berstatus ${r.proposal.status}.`,
+      message: `Verifikasi tahap ${hasil.tahap} dicatat (${d.keputusan}). Proposal kini berstatus ${r.proposal.status}.`,
     });
   } catch (e) {
-    return fromPrisma(e, { sumber: 'proposalVerifikasiSchema' });
+    return fromPrisma(e, { sumber: 'Verifikasi' });
   }
 }
 
