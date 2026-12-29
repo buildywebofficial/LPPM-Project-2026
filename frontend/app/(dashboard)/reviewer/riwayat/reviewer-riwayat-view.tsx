@@ -56,7 +56,7 @@ export function ReviewerRiwayatView() {
           rows.push({
             id: p.id,
             code: String(p.id).slice(0, 8).toUpperCase(),
-            year: String(myRev.updatedAt ?? p.createdAt ?? "").slice(0, 4) || "—",
+            year: String(myRev.createdAt ?? myRev.updatedAt ?? p.createdAt ?? "").slice(0, 4) || "—",
             scheme: p.jenis ?? "—",
             schemeCode,
             title: p.judul ?? "",
@@ -65,7 +65,7 @@ export function ReviewerRiwayatView() {
             decision,
             decisionLabel: LABEL_KEPUTUSAN[decision],
             budget: ang,
-            date: tglPendek(myRev.updatedAt ?? p.createdAt),
+            date: tglPendek(myRev.createdAt ?? myRev.updatedAt ?? p.createdAt),
             strengths: myRev.skor != null ? `Skor Penilaian: ${myRev.skor}/100` : "",
             notes: myRev.catatan || "(Tidak ada catatan evaluasi tertulis)",
           });

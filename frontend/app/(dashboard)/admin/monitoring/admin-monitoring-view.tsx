@@ -71,7 +71,7 @@ export function AdminMonitoringView() {
             return {
               nama: found.reviewer?.nama ?? `Reviewer ${urutan}`,
               rekomendasi: rek,
-              tanggal: found.rekomendasi && found.updatedAt ? tglPendek(found.updatedAt) : undefined,
+              tanggal: found.rekomendasi && (found.createdAt || found.updatedAt) ? tglPendek(found.createdAt || found.updatedAt) : undefined,
               catatan: found.skor != null
                 ? `Skor: ${found.skor}${found.catatan ? ` · ${found.catatan}` : ""}`
                 : found.catatan ?? undefined,

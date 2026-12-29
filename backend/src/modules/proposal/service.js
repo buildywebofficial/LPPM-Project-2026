@@ -185,11 +185,12 @@ export const proposalService = {
         orderBy: { urutanReviewer: 'asc' },
         select: {
           id: true,
+          reviewerId: true,
           urutanReviewer: true,
           skor: true,
           rekomendasi: true,
           catatan: true,
-          updatedAt: true,
+          createdAt: true,
           reviewer: { select: { id: true, nidn: true, nama: true } },
         },
       };
@@ -199,11 +200,12 @@ export const proposalService = {
         where: { reviewerId: userId },
         select: {
           id: true,
+          reviewerId: true,
           urutanReviewer: true,
           skor: true,
           rekomendasi: true,
           catatan: true,
-          updatedAt: true,
+          createdAt: true,
         },
       };
     }
