@@ -1,7 +1,7 @@
 // GET /api/proposal/[id]/riwayat — timeline audit satu proposal
 // Dapat dilihat ketua pengusul, Kaprodi, dan Admin.
 import { prisma } from '@/lib/prisma';
-import { ringkasLog } from '@/modules/audit/service';
+import { ringkasLog, AKSI } from '@/modules/audit/service';
 import { apiSuccess, apiError, ctx } from '@/lib/api';
 
 export async function GET(req, { params }) {
@@ -36,10 +36,15 @@ export async function GET(req, { params }) {
     const item = ringkasLog(row);
     if (!isPriv) {
       // Jaga isolasi double-blind untuk pengusul: jangan bocorkan NIDN/nama reviewer
-      if (row.aksi === 'PENUGASAN_REVIEWER') {
+      const aksiLower = String(row.aksi || '').toLowerCase();
+      if (
+        aksiLower === AKSI.PENUGASAN_REVIEWER ||
+        aksiLower === 'penugasan_reviewer' ||
+        /reviewer\s*1\s*&\s*2\s*ditugaskan/i.test(String(item.keterangan || ''))
+      ) {
         item.keterangan = 'Tim Reviewer Independen (Reviewer 1 & Reviewer 2) telah ditugaskan.';
       }
-      if (row.aksi === 'PENILAIAN' || row.aksi === 'HASIL_KOMBINASI') {
+      if (aksiLower === AKSI.PENILAIAN || aksiLower === AKSI.HASIL_KOMBINASI || aksiLower === 'penilaian') {
         item.pelaku = { nama: 'Tim Reviewer (Double-Blind)', nidn: '—' };
       }
     }
