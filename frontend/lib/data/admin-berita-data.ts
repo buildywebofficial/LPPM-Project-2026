@@ -1,5 +1,6 @@
 export interface AdminNewsItem {
   id: string;
+  slug?: string;
   judul: string;
   ringkasan: string;
   isi: string;

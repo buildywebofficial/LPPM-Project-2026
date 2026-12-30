@@ -5,11 +5,14 @@ import { prisma } from '@/lib/prisma';
 import { apiSuccess, apiError } from '@/lib/api';
 
 export async function GET(req, { params }) {
-  const b = await prisma.berita.findUnique({
-    where: { id: params.id },
+  const key = decodeURIComponent(String(params.id || '')).trim();
+  const b = await prisma.berita.findFirst({
+    where: {
+      OR: [{ slug: key }, { id: key }],
+    },
     select: {
       status: true,
-      id: true, judul: true, konten: true, kategori: true, gambar: true,
+      id: true, slug: true, judul: true, konten: true, kategori: true, gambar: true,
       publishedAt: true, createdAt: true,
       penulis: { select: { nama: true } },
     },

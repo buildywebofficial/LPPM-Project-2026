@@ -3,12 +3,13 @@
 // ditarik lebih dulu sebelum diedit, agar versi yang tayang tidak berubah
 // diam-diam di bawah kaki pembaca.
 import { prisma } from '@/lib/prisma';
+import { buatSlugBeritaUnik } from '@/lib/slug';
 import { apiSuccess, apiError, ctx } from '@/lib/api';
 import { parseBody, fromPrisma } from '@/lib/validate';
 
 import { beritaSchema } from '@/lib/schemas';
 const TAMPIL = {
-  id: true, judul: true, konten: true, kategori: true, gambar: true, status: true,
+  id: true, slug: true, judul: true, konten: true, kategori: true, gambar: true, status: true,
   publishedAt: true, createdAt: true,
   penulis: { select: { nidn: true, nama: true } },
 };
@@ -33,10 +34,15 @@ export async function PATCH(req, { params }) {
         : {};
 
   try {
+    const slugBaru =
+      d.judul !== undefined || !p.slug
+        ? await buatSlugBeritaUnik(d.judul ?? p.judul, p.id)
+        : undefined;
     const r = await prisma.berita.update({
       where: { id: params.id },
       data: {
         ...(d.judul !== undefined ? { judul: d.judul } : {}),
+        ...(slugBaru !== undefined ? { slug: slugBaru } : {}),
         ...(d.konten !== undefined ? { konten: d.konten } : {}),
         ...(d.kategori !== undefined ? { kategori: d.kategori } : {}),
         ...(d.gambar !== undefined ? { gambar: d.gambar } : {}),

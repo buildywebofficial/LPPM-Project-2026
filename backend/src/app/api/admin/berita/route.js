@@ -8,6 +8,7 @@
 // Alur berjenjang: penulis tidak bisa menerbitkan tulisannya sendiri.
 // DRAFT hanya terlihat oleh sesama ADMIN; publik hanya melihat TERBIT.
 import { prisma } from '@/lib/prisma';
+import { buatSlugBeritaUnik } from '@/lib/slug';
 import { apiSuccess, apiError, ctx } from '@/lib/api';
 import { parseBody, fromPrisma } from '@/lib/validate';
 
@@ -20,7 +21,7 @@ const SAH = {
 };
 
 const TAMPIL = {
-  id: true, judul: true, konten: true, kategori: true, gambar: true, status: true,
+  id: true, slug: true, judul: true, konten: true, kategori: true, gambar: true, status: true,
   publishedAt: true, createdAt: true,
   penulis: { select: { nidn: true, nama: true } },
 };
@@ -52,9 +53,10 @@ export async function POST(req) {
   if (!lolos) return res;
 
   try {
+    const slug = await buatSlugBeritaUnik(d.judul);
     const baru = await prisma.berita.create({
       data: {
-        judul: d.judul, konten: d.konten, kategori: d.kategori ?? null,
+        judul: d.judul, slug, konten: d.konten, kategori: d.kategori ?? null,
         gambar: d.gambar ?? null, status: 'DRAFT', penulisId: c.userId,
       },
       select: TAMPIL,

@@ -482,7 +482,7 @@ export default function PublicHomePage() {
                     {b.penulis?.nama ?? "Admin LPPM"}
                   </p>
                   <Link
-                    href="/berita"
+                    href={`/berita/${b.slug || b.id}`}
                     className="text-[13px] font-semibold text-[#043975] hover:underline inline-flex items-center gap-1 mt-3"
                   >
                     Baca selengkapnya

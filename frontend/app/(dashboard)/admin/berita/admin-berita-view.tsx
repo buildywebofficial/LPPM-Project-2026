@@ -62,6 +62,7 @@ export function AdminBeritaView() {
         if (b1?.status === "success" && Array.isArray(b1.data?.berita)) {
           setNewsList(b1.data.berita.map((n: { id: string; judul: string; konten?: string; kategori: string; status: string; publishedAt?: string; createdAt?: string; penulis?: { nama?: string } }) => ({
             id: n.id,
+            slug: (n as { slug?: string | null }).slug ?? undefined,
             judul: n.judul,
             ringkasan: (n.konten ?? "").slice(0, 140),
             isi: n.konten ?? "",
@@ -905,7 +906,7 @@ export function AdminBeritaView() {
                           <div className="inline-flex items-center gap-1.5 justify-end">
                             {item.status === "Tayang" && (
                               <Link
-                                href={`/berita/${item.id}`}
+                                href={`/berita/${item.slug || item.id}`}
                                 target="_blank"
                                 className="inline-flex items-center gap-1 px-2 py-1 text-xs font-semibold text-[#52647A] hover:text-[#043975] bg-white hover:bg-[#EAF3FA] border border-[#C9D3DF] rounded-md transition-colors"
                                 title="Lihat di Portal Publik"

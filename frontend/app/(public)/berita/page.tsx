@@ -52,7 +52,7 @@ function petakanBerita(b: {
   const bulan = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"];
   return {
     id: b.id,
-    slug: b.id, // detail route backend menerima id, jadi slug = id
+    slug: (b as { slug?: string | null }).slug || b.id,
     kategori,
     filterCat,
     tanggal: tgl ? `${tgl.getDate()} ${bulan[tgl.getMonth()]} ${tgl.getFullYear()}` : "",
@@ -416,7 +416,7 @@ export default function BeritaPengumumanPage() {
                       {news.ringkasan}
                     </p>
                     <Link
-                      href={`/berita/${news.id}`}
+                      href={`/berita/${news.slug || news.id}`}
                       className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#043975] hover:text-[#0384D6] hover:underline pt-3 mt-1"
                     >
                       <span>Baca selengkapnya</span>

@@ -18,7 +18,7 @@ import type { NewsArticle } from "@/lib/data/news-data";
 const BACKEND = process.env.BACKEND_URL || "http://localhost:3100";
 
 function petakanDetail(b: {
-  id: string; judul: string; konten?: string | null; kategori?: string | null;
+  id: string; slug?: string | null; judul: string; konten?: string | null; kategori?: string | null;
   publishedAt?: string | null; penulis?: { nama?: string | null } | null;
 }): NewsArticle {
   const kategori = b.kategori || "Penelitian";
@@ -29,7 +29,7 @@ function petakanDetail(b: {
   const isi = (b.konten || "").split("\n\n").map((p) => p.trim()).filter(Boolean);
   return {
     id: b.id,
-    slug: b.id,
+    slug: b.slug || b.id,
     kategori,
     filterCat,
     tanggal: tgl ? `${tgl.getDate()} ${bulan[tgl.getMonth()]} ${tgl.getFullYear()}` : "",
@@ -42,9 +42,9 @@ function petakanDetail(b: {
   };
 }
 
-async function ambilBerita(id: string): Promise<NewsArticle | null> {
+async function ambilBerita(slugOrId: string): Promise<NewsArticle | null> {
   try {
-    const res = await fetch(`${BACKEND}/api/public/berita/${id}`, { cache: "no-store" });
+    const res = await fetch(`${BACKEND}/api/public/berita/${encodeURIComponent(slugOrId)}`, { cache: "no-store" });
     const body = await res.json();
     if (body?.status !== "success" || !body.data?.berita) return null;
     return petakanDetail(body.data.berita);

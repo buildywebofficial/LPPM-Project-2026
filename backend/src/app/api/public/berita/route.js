@@ -17,7 +17,7 @@ export async function GET(req) {
       skip: (halaman - 1) * perHalaman,
       take: perHalaman,
       select: {
-        id: true, judul: true, kategori: true, gambar: true,
+        id: true, slug: true, judul: true, kategori: true, gambar: true,
         publishedAt: true, createdAt: true,
         penulis: { select: { nama: true } },
       },

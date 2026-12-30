@@ -394,6 +394,7 @@ model ActivityLogs {
 model Berita {
   id          String    @id @default(uuid()) @db.VarChar(36)
   judul       String    @db.VarChar(255)
+  slug        String?   @unique @db.VarChar(255)
   konten      String    @db.Text
   gambar      String?   @db.VarChar(255)
   kategori    String?   @db.VarChar(100)
