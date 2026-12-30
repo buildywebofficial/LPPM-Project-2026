@@ -75,6 +75,7 @@ export async function POST(req, { params }) {
       userId: c.userId,
       tahun: v.data.tahun,
       tanggalTerbit: v.data.tanggalTerbit,
+      nomorSurat: v.data.nomorSurat,
     });
     if (hasil.gagal) return apiError(hasil.pesan, hasil.code, 409);
 
@@ -98,7 +99,7 @@ export async function POST(req, { params }) {
     }, undefined, 201);
   } catch (e) {
     if (e?.code === 'P2002') {
-      return apiError('Nomor yang sama baru saja dipakai permintaan lain. Coba terbitkan ulang — sistem akan memilih nomor berikutnya.', 'NOMOR_BENTROK', 409);
+      return apiError('Nomor surat tersebut sudah digunakan pada proposal lain. Gunakan nomor surat yang berbeda.', 'NOMOR_BENTROK', 409);
     }
     return fromPrisma(e, { sumber: 'Dokumen' });
   }

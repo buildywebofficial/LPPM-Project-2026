@@ -16,6 +16,10 @@ export interface SuratTugasItem {
   nomorST?: string;
   tanggalTerbit?: string;
   driveUrl?: string;
+  defaultWaktuPelaksanaan?: string;
+  defaultTempat?: string;
+  defaultAnggotaText?: string;
+  anggotaDosen?: Array<{ nama: string; nidn: string; prodi?: string }>;
 }
 
 export const INITIAL_SURAT_TUGAS_ITEMS: SuratTugasItem[] = [];

@@ -140,6 +140,7 @@ export const reviewNilaiSchema = z.object({
 export const dokumenTerbitSchema = z.object({
   jenis: z.enum(['SK', 'ST']),
   tahun: z.number().int().min(2020).max(2100).optional(),
+  nomorSurat: z.string().trim().min(3).max(120).optional(),
   tanggalTerbit: z.string().trim().max(40).optional(),
   waktuPelaksanaan: z.string().trim().max(200).optional(),
   tempat: z.string().trim().max(255).optional(),

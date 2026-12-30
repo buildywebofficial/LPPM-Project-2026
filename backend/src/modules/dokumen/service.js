@@ -70,7 +70,7 @@ async function nomorBerikutnyaSt(jenisProposal, tanggal, tahun, tx = prisma) {
  * Semua pemeriksaan berjalan di dalam transaksi agar tidak ada celah
  * antara "dicek" dan "ditulis".
  */
-export async function terbitkanDokumen({ proposal, jenis, userId, tahun, tanggalTerbit }) {
+export async function terbitkanDokumen({ proposal, jenis, userId, tahun, tanggalTerbit, nomorSurat }) {
   const tgl = tanggalTerbit && !Number.isNaN(new Date(tanggalTerbit).getTime())
     ? new Date(tanggalTerbit)
     : new Date();
@@ -104,8 +104,16 @@ export async function terbitkanDokumen({ proposal, jenis, userId, tahun, tanggal
       };
     }
 
-    const nSk = jenis === 'SK' ? await nomorBerikutnyaSk(tahunEfektif, tx) : null;
-    const nSt = jenis === 'ST' ? await nomorBerikutnyaSt(proposal.jenis, tgl, tahunEfektif, tx) : null;
+    const manual = typeof nomorSurat === 'string' && nomorSurat.trim().length > 0
+      ? nomorSurat.trim()
+      : null;
+
+    const nSk = jenis === 'SK'
+      ? (manual ? { nomor: manual } : await nomorBerikutnyaSk(tahunEfektif, tx))
+      : null;
+    const nSt = jenis === 'ST'
+      ? (manual ? { nomor: manual } : await nomorBerikutnyaSt(proposal.jenis, tgl, tahunEfektif, tx))
+      : null;
 
     const data = {
       dibuatOleh: userId,

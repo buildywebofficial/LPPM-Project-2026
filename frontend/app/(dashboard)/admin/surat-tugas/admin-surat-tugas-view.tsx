@@ -13,6 +13,21 @@ const PETA_SKEMA: Record<string, { skema: "PDP" | "PKM"; full: string }> = {
   KKN: { skema: "PDP", full: "Kuliah Kerja Nyata" },
 };
 
+const BULAN_ID = [
+  "Januari", "Februari", "Maret", "April", "Mei", "Juni",
+  "Juli", "Agustus", "September", "Oktober", "November", "Desember",
+];
+
+function formatTanggalIndo(iso?: string | null): string {
+  if (!iso) return "";
+  const m = String(iso).match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (!m) return String(iso);
+  const d = parseInt(m[3], 10);
+  const mo = parseInt(m[2], 10) - 1;
+  const y = m[1];
+  return `${d} ${BULAN_ID[mo] ?? m[2]} ${y}`;
+}
+
 export function AdminSuratTugasView() {
   const [items, setItems] = useState<SuratTugasItem[]>(
     []
@@ -30,6 +45,38 @@ export function AdminSuratTugasView() {
           const sk = PETA_SKEMA[p.jenis] ?? { skema: "PDP" as const, full: p.jenis ?? "—" };
           const terbit = !!p.nomorSt || !!p.nomorSk;
           const ang = p.anggaran ? Number(p.anggaran) : 0;
+          const metaSt = (p.metaSuratTugas && typeof p.metaSuratTugas === "object") ? p.metaSuratTugas : {};
+
+          // Otomatis bangun Waktu Pelaksanaan dari tanggal proposal pengajuan
+          let defaultWaktu = metaSt.waktuPelaksanaan ? String(metaSt.waktuPelaksanaan) : "";
+          if (!defaultWaktu && p.tanggalMulai && p.tanggalSelesai) {
+            defaultWaktu = `${formatTanggalIndo(p.tanggalMulai)} – ${formatTanggalIndo(p.tanggalSelesai)}`;
+          } else if (!defaultWaktu && p.durasi) {
+            defaultWaktu = String(p.durasi);
+          }
+
+          // Otomatis bangun daftar Anggota Mahasiswa / Tim dari data pengajuan proposal
+          const anggotaDb: Array<{ nama: string; nidn: string; prodi?: string }> = Array.isArray(p.anggotaDb) ? p.anggotaDb : [];
+          const nidnTerdaftar = new Set(anggotaDb.map((a) => String(a.nidn).trim()).filter(Boolean));
+          const savedMhs: Array<{ nama?: string; nim?: string; prodi?: string }> = Array.isArray(metaSt.anggotaMahasiswa)
+            ? metaSt.anggotaMahasiswa
+            : [];
+          const timDariPengajuan: Array<{ nama?: string; nidn?: string; nim?: string; prodi?: string }> = Array.isArray(p.anggotaTim)
+            ? p.anggotaTim
+            : [];
+
+          let defaultAnggotaLines: string[] = [];
+          if (savedMhs.length > 0) {
+            defaultAnggotaLines = savedMhs
+              .filter((m) => m?.nama)
+              .map((m) => [m.nama, m.nim || "", m.prodi || p.prodi || ""].filter(Boolean).join(" | "));
+          } else if (timDariPengajuan.length > 0) {
+            // Masukkan anggota dari form pengajuan yang belum masuk daftar dosen terdaftar (biasanya mahasiswa)
+            defaultAnggotaLines = timDariPengajuan
+              .filter((m) => m?.nama && !nidnTerdaftar.has(String(m.nidn || m.nim || "").trim()))
+              .map((m) => [m.nama, m.nim || m.nidn || "", m.prodi || p.prodi || ""].filter(Boolean).join(" | "));
+          }
+
           return {
             id: p.id,
             judul: p.judul ?? "",
@@ -49,6 +96,10 @@ export function AdminSuratTugasView() {
                   { day: "numeric", month: "long", year: "numeric" })
               : undefined,
             driveUrl: p.fileStPath || p.fileSkPath || undefined,
+            defaultWaktuPelaksanaan: defaultWaktu,
+            defaultTempat: metaSt.tempat ? String(metaSt.tempat) : "Banyuwangi",
+            defaultAnggotaText: defaultAnggotaLines.join("\n"),
+            anggotaDosen: anggotaDb,
           };
         }));
       } catch { /* tetap data awal */ }
@@ -64,6 +115,7 @@ export function AdminSuratTugasView() {
 
   // Modal State
   const [selectedItem, setSelectedItem] = useState<SuratTugasItem | null>(null);
+  const [nomorStManual, setNomorStManual] = useState('');
   const [tglST, setTglST] = useState(new Date().toISOString().slice(0, 10));
   const [sumberDana, setSumberDana] = useState<'INTERNAL' | 'EKSTERNAL' | 'MANDIRI'>('INTERNAL');
   const [waktuPelaksanaan, setWaktuPelaksanaan] = useState('');
@@ -116,16 +168,17 @@ export function AdminSuratTugasView() {
     });
   }, [items, filterSkema, filterProdi, filterStatus, searchQuery]);
 
-  // Handle open issuance modal
+  // Handle open issuance modal (otomatis pre-fill dari data pengajuan proposal)
   const handleOpenIssueModal = (item: SuratTugasItem) => {
     setSelectedItem(item);
+    setNomorStManual(item.nomorST || '');
     setTglST(new Date().toISOString().slice(0, 10));
     setSumberDana(item.skema === 'PKM' ? 'MANDIRI' : 'INTERNAL');
-    setWaktuPelaksanaan('');
-    setTempat('Banyuwangi');
+    setWaktuPelaksanaan(item.defaultWaktuPelaksanaan || '');
+    setTempat(item.defaultTempat || 'Banyuwangi');
     setAlamatTujuan('');
     setTransportasi('Umum / pribadi');
-    setAnggotaMhsText('');
+    setAnggotaMhsText(item.defaultAnggotaText || '');
     setKeteranganLain('-');
   };
 
@@ -177,6 +230,7 @@ export function AdminSuratTugasView() {
           jenis: 'ST',
           tahun: tahunTerbit,
           tanggalTerbit: tglST,
+          ...(nomorStManual.trim() ? { nomorSurat: nomorStManual.trim() } : {}),
           ...(waktuPelaksanaan.trim() ? { waktuPelaksanaan: waktuPelaksanaan.trim() } : {}),
           ...(tempat.trim() ? { tempat: tempat.trim() } : {}),
           ...(alamatTujuan.trim() ? { alamatTujuan: alamatTujuan.trim() } : {}),
@@ -611,17 +665,36 @@ export function AdminSuratTugasView() {
                       {selectedItem.danaDisetujui !== '—' ? selectedItem.danaDisetujui : selectedItem.pagu}
                     </strong>
                   </div>
+                  {selectedItem.anggotaDosen && selectedItem.anggotaDosen.length > 0 && (
+                    <div className="col-span-2 pt-1 border-t border-[#C9D3DF]/60">
+                      Anggota Dosen (dari pengajuan):{' '}
+                      <strong className="text-[#172B43]">
+                        {selectedItem.anggotaDosen.map((a) => `${a.nama} (${a.nidn})`).join(', ')}
+                      </strong>
+                    </div>
+                  )}
                 </div>
               </div>
 
-              {/* Info Penomoran Otomatis */}
-              <div className="bg-slate-50 border border-[#C9D3DF] rounded-md px-3 py-2 text-[11px] text-[#52647A]">
-                Nomor surat digenerate otomatis oleh sistem sesuai format resmi:{' '}
-                <strong className="text-[#043975]">
-                  {selectedItem.skema === 'PKM'
-                    ? 'XXX/LPPM-STIKOM BWI/PKM-I/<Romawi>/<Tahun>'
-                    : 'XX/LPPM-STIKOM BWI/PH-I/<Romawi>/<Tahun>'}
-                </strong>
+              {/* Nomor Surat Tugas (Manual / Opsional Auto-Generate) */}
+              <div>
+                <label className="block text-[11px] font-semibold text-[#172B43] mb-1">
+                  Nomor Surat Tugas (Manual)
+                </label>
+                <input
+                  type="text"
+                  className="w-full text-xs bg-white text-[#172B43] border border-[#C9D3DF] rounded-md px-3 py-2 outline-none focus:border-[#0384D6]"
+                  placeholder={
+                    selectedItem.skema === 'PKM'
+                      ? 'Contoh: 001/LPPM-STIKOM BWI/PKM-I/XII/2026'
+                      : 'Contoh: 01/LPPM-STIKOM BWI/PH-I/XII/2026'
+                  }
+                  value={nomorStManual}
+                  onChange={(e) => setNomorStManual(e.target.value)}
+                />
+                <p className="text-[10px] text-[#52647A] mt-1">
+                  Isi manual sesuai buku agenda surat LPPM. Jika dikosongkan, sistem akan generate otomatis.
+                </p>
               </div>
 
               {/* Tanggal Terbit & Sumber Dana */}

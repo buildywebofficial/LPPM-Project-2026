@@ -22,6 +22,17 @@ export async function GET(req) {
       updatedAt: true,
       dosen: { select: { nidn: true, nama: true } },
       programStudi: { select: { nama: true } },
+      anggota: {
+        select: {
+          user: {
+            select: {
+              nidn: true,
+              nama: true,
+              programStudi: { select: { nama: true } },
+            },
+          },
+        },
+      },
       dokumen: {
         select: {
           nomorSk: true, nomorSt: true, tanggalTerbit: true,
@@ -33,9 +44,18 @@ export async function GET(req) {
 
   return apiSuccess({
     suratTugas: daftar.map((p) => {
-      const metaSt = (p.fieldTambahan && typeof p.fieldTambahan === 'object' && !Array.isArray(p.fieldTambahan))
-        ? (p.fieldTambahan.suratTugas || null)
-        : null;
+      const ft = (p.fieldTambahan && typeof p.fieldTambahan === 'object' && !Array.isArray(p.fieldTambahan))
+        ? p.fieldTambahan
+        : {};
+      const metaSt = ft.suratTugas || null;
+      const anggotaDb = Array.isArray(p.anggota)
+        ? p.anggota.map((a) => ({
+            nidn: a.user?.nidn || '',
+            nama: a.user?.nama || '',
+            prodi: a.user?.programStudi?.nama || p.programStudi?.nama || '',
+          })).filter((a) => a.nama)
+        : [];
+      const anggotaTim = Array.isArray(ft.anggotaTim) ? ft.anggotaTim : [];
       return {
         id: p.id,
         judul: p.judul,
@@ -44,6 +64,11 @@ export async function GET(req) {
         anggaran: p.anggaran,
         sumberDana: p.sumberDana || null,
         metaSuratTugas: metaSt,
+        tanggalMulai: ft['Tanggal Mulai'] || null,
+        tanggalSelesai: ft['Tanggal Selesai'] || null,
+        durasi: ft.Durasi || null,
+        anggotaDb,
+        anggotaTim,
         pengusulNama: p.dosen?.nama || null,
         nidn: p.dosen?.nidn || null,
         prodi: p.programStudi?.nama || null,
