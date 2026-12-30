@@ -225,7 +225,9 @@ export function KetuaRekapView() {
           <div className="text-2xl sm:text-3xl font-extrabold text-[#172B43] my-1">
             {kpi.totalUsulan}
           </div>
-          <span className="text-[11px] text-[#64748B]">16 TI · 8 MI (T.A. 2026)</span>
+          <span className="text-[11px] text-[#64748B]">
+            {filterYear === "all" ? "Seluruh periode tercatat" : `Periode T.A. ${filterYear}`}
+          </span>
         </div>
 
         <div className="bg-white border border-[#C9D3DF] rounded-xl p-4 sm:p-5 shadow-2xs">
@@ -247,7 +249,7 @@ export function KetuaRekapView() {
           <div className="text-2xl sm:text-3xl font-extrabold text-[#0384D6] my-1">
             {kpi.dosen}
           </div>
-          <span className="text-[11px] text-[#64748B]">22 Ketua · 6 Anggota</span>
+          <span className="text-[11px] text-[#64748B]">Ketua pengusul aktif tercatat</span>
         </div>
 
         <div className="bg-white border border-[#C9D3DF] rounded-xl p-4 sm:p-5 shadow-2xs">
@@ -258,7 +260,7 @@ export function KetuaRekapView() {
             {kpi.totalDana}
           </div>
           <span className="text-[11px] text-[#176443] font-semibold">
-            {kpi.serapanRate} dari Pagu Rp 200 Jt
+            Akumulasi pagu usulan terdaftar
           </span>
         </div>
       </div>

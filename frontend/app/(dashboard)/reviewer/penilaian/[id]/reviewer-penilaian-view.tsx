@@ -116,6 +116,7 @@ export function ReviewerPenilaianView({ proposalId }: { proposalId: string }) {
   }, [proposalId]);
 
   const [decision, setDecision] = React.useState<DecisionType | "">("");
+  const [scoreInput, setScoreInput] = React.useState<string>("90");
   const [evaluationNote, setEvaluationNote] = React.useState("");
   const [showConfirmModal, setShowConfirmModal] = React.useState(false);
   const [isSubmitting, setIsSubmitting] = React.useState(false);
@@ -131,17 +132,21 @@ export function ReviewerPenilaianView({ proposalId }: { proposalId: string }) {
   const handleFinalSubmit = async () => {
     if (!decision || !activeConfig) {
       toast.error("Pilih Keputusan Terlebih Dahulu", {
-        description: "Silakan pilih salah satu rekomendasi (Terima, Revisi, atau Tolak).",
+        description: "Silakan pilih salah satu rekomendasi (Terima atau Revisi).",
+      });
+      return;
+    }
+    const skorNum = Math.round(Number(scoreInput));
+    if (!Number.isFinite(skorNum) || skorNum < 0 || skorNum > 100) {
+      toast.error("Skor Tidak Valid", {
+        description: "Masukkan skor numerik antara 0 sampai 100.",
       });
       return;
     }
     setIsSubmitting(true);
     try {
-      // Backend: skor int 0-100, rekomendasi TERIMA/REVISI/TOLAK.
-      // Form UI hanya punya keputusan+catatan → skor diturunkan dari keputusan.
-      const rekomendasi =
-        decision === "Terima" ? "TERIMA" : decision === "Tolak" ? "TOLAK" : "REVISI";
-      const skor = decision === "Terima" ? 90 : decision === "Tolak" ? 40 : 70;
+      const rekomendasi = decision === "Terima" ? "TERIMA" : "REVISI";
+      const skor = skorNum;
 
       const res = await fetch(`/api/proposal/${proposalId}/review`, {
         method: "POST",
@@ -293,7 +298,10 @@ export function ReviewerPenilaianView({ proposalId }: { proposalId: string }) {
                 {/* Tombol 1: TERIMA */}
                 <button
                   type="button"
-                  onClick={() => setDecision("Terima")}
+                  onClick={() => {
+                    setDecision("Terima");
+                    if (!scoreInput || Number(scoreInput) < 75) setScoreInput("90");
+                  }}
                   className={`border-2 rounded-lg p-4 flex flex-col items-center gap-1.5 transition-all text-center cursor-pointer ${
                     decision === "Terima"
                       ? "border-[#166534] bg-[#EAF5EF] text-[#166534]"
@@ -314,7 +322,10 @@ export function ReviewerPenilaianView({ proposalId }: { proposalId: string }) {
                 {/* Tombol 2: REVISI */}
                 <button
                   type="button"
-                  onClick={() => setDecision("Revisi")}
+                  onClick={() => {
+                    setDecision("Revisi");
+                    if (!scoreInput || Number(scoreInput) >= 85) setScoreInput("70");
+                  }}
                   className={`border-2 rounded-lg p-4 flex flex-col items-center gap-1.5 transition-all text-center cursor-pointer ${
                     decision === "Revisi"
                       ? "border-[#D97706] bg-[#FFF5D6] text-[#854D0E]"
@@ -331,6 +342,33 @@ export function ReviewerPenilaianView({ proposalId }: { proposalId: string }) {
                     Perlu perbaikan & kirim ulang
                   </span>
                 </button>
+              </div>
+
+              {/* Input Skor Numerik (0-100) */}
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-[#F8FAFC] border border-[#C9D3DF] rounded-lg px-4 py-3">
+                <div>
+                  <label
+                    htmlFor="input-skor-reviewer"
+                    className="block text-xs font-bold text-[#043975] uppercase tracking-wide"
+                  >
+                    Skor Penilaian (0 – 100) <span className="text-red-500">*</span>
+                  </label>
+                  <span className="text-[11px] text-[#52647A]">
+                    Nilai kelayakan substantif proposal (otomatis dihitung rata-rata di Rekapitulasi).
+                  </span>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <input
+                    id="input-skor-reviewer"
+                    type="number"
+                    min={0}
+                    max={100}
+                    value={scoreInput}
+                    onChange={(e) => setScoreInput(e.target.value)}
+                    className="w-24 text-center text-base font-bold text-[#043975] bg-white border border-[#C9D3DF] rounded-lg px-3 py-1.5 outline-none focus:border-[#0384D6]"
+                  />
+                  <span className="text-xs font-semibold text-[#52647A]">/ 100</span>
+                </div>
               </div>
 
               {/* Keterangan Status Aktif */}

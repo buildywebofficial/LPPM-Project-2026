@@ -13,7 +13,9 @@ export async function GET(req, { params }) {
 
 export async function POST(req, { params }) {
   const c = ctx(req);
-  const v = parseBody(anggotaTambahSchema, await req.json().catch(() => null));
+  const rawBody = await req.json().catch(() => null);
+  const isOptional = rawBody?.optional === true;
+  const v = parseBody(anggotaTambahSchema, rawBody);
   if (!v.ok) return v.res;
 
   const p = await prisma.proposals.findUnique({
@@ -29,6 +31,11 @@ export async function POST(req, { params }) {
 
   const r = await anggotaService.tambah({ proposalId: params.id, proposal: p, nidn: v.data.nidn });
   if (!r.boleh) {
+    // Jika optional=true (mis. anggota mahasiswa dengan NIM non-akun saat submit form),
+    // kembalikan 200 skipped agar tidak menimbulkan 404 di browser (data tetap tersimpan di fieldTambahan.anggotaTim).
+    if (isOptional && r.code === 'NOT_FOUND') {
+      return apiSuccess({ skipped: true, reason: 'Anggota non-akun (mahasiswa) tersimpan di metadata tim.' });
+    }
     // 409 = bentrok dengan keadaan data sekarang (duplikat, kuota penuh,
     // proposal terkunci); 404 = rujukan tidak ada; 400 = input tidak sah.
     const st = r.code === 'NOT_FOUND' ? 404

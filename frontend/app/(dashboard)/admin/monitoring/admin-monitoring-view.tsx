@@ -522,8 +522,8 @@ export function AdminMonitoringView() {
                     >
                       {/* Kode & Pagu */}
                       <td className="py-4 px-5 align-top">
-                        <div className="font-bold text-[#043975] text-xs">
-                          {item.id}
+                        <div className="font-bold text-[#043975] text-xs font-mono">
+                          {item.id.slice(0, 8).toUpperCase()}
                         </div>
                         <div className="text-[11px] text-[#52647A] mt-0.5">
                           {item.skema} · {item.pagu}

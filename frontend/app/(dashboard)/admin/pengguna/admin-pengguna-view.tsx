@@ -402,7 +402,7 @@ export function AdminPenggunaView() {
             {metrics.dosenCount}
           </div>
           <div className="text-xs text-[#64748B]">
-            TI: 22 dosen · SI: 16 dosen
+            Akun dosen terdaftar di basis data
           </div>
         </div>
 
@@ -414,7 +414,7 @@ export function AdminPenggunaView() {
           <div className="text-3xl font-extrabold text-[#043975]">
             {metrics.reviewerCount}
           </div>
-          <div className="text-xs text-[#64748B]">Internal: 8 · Eksternal: 4</div>
+          <div className="text-xs text-[#64748B]">Penelaah independen aktif</div>
         </div>
 
         {/* Metric 4 */}

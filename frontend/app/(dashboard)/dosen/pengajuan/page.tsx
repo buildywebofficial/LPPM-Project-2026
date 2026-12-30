@@ -223,7 +223,7 @@ function PengajuanProposalForm() {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           credentials: "include",
-          body: JSON.stringify({ nidn: nidnAnggota }),
+          body: JSON.stringify({ nidn: nidnAnggota, optional: true }),
         }).catch(() => {});
       }
 

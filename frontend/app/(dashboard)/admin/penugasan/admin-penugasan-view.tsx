@@ -97,7 +97,7 @@ export function AdminPenugasanView() {
               reviewer2: rev2,
               deadline: penugasanMeta.deadline || undefined,
               catatanKhusus: penugasanMeta.instruksi || undefined,
-              driveLink: ft["Tautan Drive"] || undefined,
+              dokumenLink: ft["Tautan Drive"] || undefined,
             };
           });
         if (!batal) setProposals(daftar);
@@ -111,23 +111,33 @@ export function AdminPenugasanView() {
   const [filterStatus, setFilterStatus] = React.useState("all");
   const [reviewerList, setReviewerList] = React.useState<typeof REVIEWER_LIST>([]);
 
-  // Daftar reviewer = akun ber-role REVIEWER di database.
+  // Daftar reviewer = akun ber-role REVIEWER di database + beban penugasan aktif real.
   React.useEffect(() => {
     let batal = false;
     (async () => {
       try {
-        const r = await fetch("/api/akun?per=100");
-        const b = await r.json();
+        const [rAkun, rPen] = await Promise.all([
+          fetch("/api/akun?per=100"),
+          fetch("/api/penugasan"),
+        ]);
+        const [b, bPen] = await Promise.all([rAkun.json(), rPen.json()]);
         if (batal || b?.status !== "success") return;
+        const penRows = Array.isArray(bPen?.data?.penugasan) ? bPen.data.penugasan : [];
+        const hitungBeban = new Map<string, number>();
+        for (const row of penRows as Array<Record<string, any>>) {
+          const rid = row.reviewer?.id || row.reviewerId;
+          if (!rid) continue;
+          hitungBeban.set(rid, (hitungBeban.get(rid) ?? 0) + 1);
+        }
         setReviewerList((b.data?.pengguna ?? [])
           .filter((u: any) => Array.isArray(u.roles) && u.roles.includes("REVIEWER"))
           .map((u: any) => ({
             id: u.id,
             nama: u.nama,
             nidn: u.nidn,
-            bidangKeahlian: "Bidang belum diisi",
+            bidangKeahlian: u.programStudi?.nama || "Reviewer LPPM",
             tipe: "Internal" as const,
-            bebanAktif: 0,
+            bebanAktif: hitungBeban.get(u.id) ?? 0,
           })));
       } catch { /* tetap kosong */ }
     })();
@@ -662,15 +672,21 @@ export function AdminPenugasanView() {
                   </label>
                   <p className="text-[11px] text-[#52647A]">Pastikan naskah dapat diakses reviewer</p>
                   <div className="flex gap-2 pt-0.5">
-                    <a
-                      href={selectedProp.dokumenLink || "#"}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 bg-[#F8FAFC] hover:bg-[#EAF3FA] text-[#043975] border border-[#C9D3DF] text-[11px] font-semibold rounded-xl transition-colors"
-                    >
-                      <span>Naskah Proposal (PDF)</span>
-                      <ExternalLink className="w-3 h-3" />
-                    </a>
+                    {selectedProp.dokumenLink ? (
+                      <a
+                        href={selectedProp.dokumenLink}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 bg-[#F8FAFC] hover:bg-[#EAF3FA] text-[#043975] border border-[#C9D3DF] text-[11px] font-semibold rounded-xl transition-colors"
+                      >
+                        <span>Naskah Proposal (PDF)</span>
+                        <ExternalLink className="w-3 h-3" />
+                      </a>
+                    ) : (
+                      <span className="flex-1 inline-flex items-center justify-center px-3 py-2 bg-slate-50 text-[#64748B] border border-[#C9D3DF] text-[11px] font-medium rounded-xl italic">
+                        Tautan belum dilampirkan
+                      </span>
+                    )}
                   </div>
                 </div>
               </div>

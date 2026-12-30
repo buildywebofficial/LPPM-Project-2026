@@ -48,7 +48,8 @@ export async function GET(req, { params }) {
     return lanjut();
   }
 
-  // REVIEWER hanya boleh membaca proposal yang ditugaskan kepadanya.
+  // REVIEWER hanya boleh membaca proposal yang ditugaskan kepadanya (DOUBLE-BLIND:
+  // identitas pengusul & anggota tim disamarkan).
   if (c.hasRole('REVIEWER')) {
     const tugasan = await prisma.reviews.findFirst({
       where: { proposalId: params.id, reviewerId: c.userId },
@@ -57,7 +58,7 @@ export async function GET(req, { params }) {
     if (!tugasan) {
       return apiError('Proposal ini tidak ditugaskan kepada Anda untuk dinilai.', 'FORBIDDEN', 403);
     }
-    return lanjut();
+    return lanjut(true);
   }
 
   // KETUA_STIKOM dan KETUA_LPPM memegang pengawasan institusional, sehingga
@@ -70,7 +71,7 @@ export async function GET(req, { params }) {
   // sehingga tidak berhak membaca isinya.
   return apiError('Role Anda tidak memiliki akses membaca proposal.', 'FORBIDDEN', 403);
 
-  async function lanjut() {
+  async function lanjut(blind = false) {
     const riwayat = await prisma.verifications.findMany({
       where: { proposalId: params.id },
       orderBy: { createdAt: 'asc' },
@@ -79,6 +80,21 @@ export async function GET(req, { params }) {
         verifikator: { select: { nidn: true, nama: true } },
       },
     });
+    if (blind) {
+      const ft = p.fieldTambahan && typeof p.fieldTambahan === 'object' && !Array.isArray(p.fieldTambahan)
+        ? Object.fromEntries(Object.entries(p.fieldTambahan).filter(([k]) => k !== 'anggotaTim'))
+        : p.fieldTambahan;
+      return apiSuccess({
+        proposal: {
+          ...p,
+          dosen: { nama: 'Pengusul Anonim (Double-Blind)', nidn: '—' },
+          anggota: [],
+          fieldTambahan: ft,
+        },
+        riwayat: [],
+        blind: true,
+      });
+    }
     return apiSuccess({ proposal: p, riwayat });
   }
 }
