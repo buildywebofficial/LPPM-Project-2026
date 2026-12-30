@@ -600,7 +600,7 @@ export function AdminMonitoringView() {
                       {/* Aksi */}
                       <td className="py-4 px-5 align-middle text-right">
                         <div className="inline-flex items-center justify-end gap-1.5">
-                          {isBelumLengkap ? (
+                          {isBelumLengkap && item.reviewer1.nama !== '—' ? (
                             <button
                               type="button"
                               onClick={() =>

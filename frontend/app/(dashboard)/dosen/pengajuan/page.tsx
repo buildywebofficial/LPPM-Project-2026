@@ -835,8 +835,9 @@ function PengajuanProposalForm() {
             </div>
 
             <p className="text-[13px] text-[#172B43] leading-relaxed mb-6">
-              Proposal usulan berhasil dikirimkan ke Ketua Program Studi untuk
-              verifikasi kesesuaian roadmap keilmuan dan beban akademik.
+              Proposal usulan berhasil dikirimkan ke Admin LPPM untuk verifikasi
+              kelengkapan berkas administratif, sebelum diteruskan ke Kaprodi
+              untuk verifikasi keilmuan.
             </p>
 
             <div className="flex items-center justify-end gap-3">

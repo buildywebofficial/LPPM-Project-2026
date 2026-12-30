@@ -59,13 +59,22 @@ export function RevisiProposalForm({
           : {};
         setExistingFieldTambahan(ft);
 
-        const rCat = await fetch(`/api/proposal/${target.id}/catatan-review`);
-        const bCat = await rCat.json();
+        const [rCat, rDet] = await Promise.all([
+          fetch(`/api/proposal/${target.id}/catatan-review`),
+          fetch(`/api/proposal/${target.id}`),
+        ]);
+        const [bCat, bDet] = await Promise.all([
+          rCat.json().catch(() => null),
+          rDet.json().catch(() => null),
+        ]);
         const catatan = (bCat?.data?.catatan ?? []) as Array<{
           urutan: number; rekomendasi?: string | null; catatan?: string | null; tanggal?: string;
         }>;
+        const riwayatVerif = (bDet?.data?.riwayat ?? []) as Array<{
+          tahap?: string; keputusan?: string; catatan?: string | null;
+        }>;
 
-        const notes = catatan.map((c) => ({
+        let notes = catatan.map((c) => ({
           id: "r" + c.urutan,
           reviewerTag: `Reviewer ${c.urutan}`,
           aspect: "Telaah substantif",
@@ -75,6 +84,22 @@ export function RevisiProposalForm({
           defaultResponse: "",
           hint: "Sebutkan halaman spesifik pada naskah perbaikan untuk memudahkan verifikasi reviewer.",
         }));
+
+        // Jika revisi berasal dari Admin LPPM atau Kaprodi (belum masuk tahap reviewer),
+        // tampilkan catatan verifikasi mereka agar Dosen langsung tahu apa yang harus diperbaiki.
+        if (notes.length === 0) {
+          const revisiVerif = riwayatVerif.filter((rv) => rv.keputusan === "REVISI");
+          notes = revisiVerif.map((rv, idx) => ({
+            id: `v-${idx + 1}`,
+            reviewerTag: rv.tahap === "ADMIN" ? "Admin LPPM" : "Kaprodi",
+            aspect: rv.tahap === "ADMIN" ? "Verifikasi Administratif" : "Verifikasi Keilmuan",
+            statusText: "REVISI",
+            statusVariant: "warning" as const,
+            comment: rv.catatan || "(tanpa catatan tertulis)",
+            defaultResponse: "",
+            hint: "Jelaskan perbaikan berkas atau tautan Google Drive yang telah diperbarui.",
+          }));
+        }
 
         if (batal) return;
         setData({
@@ -122,7 +147,9 @@ export function RevisiProposalForm({
     // Re-sync saat data asli selesai dimuat (RHF v7+ `values`).
     values: {
       responseR1: data.reviewerNotes[0]?.defaultResponse || "",
-      responseR2: data.reviewerNotes[1]?.defaultResponse || "",
+      responseR2: data.reviewerNotes[1]
+        ? (data.reviewerNotes[1]?.defaultResponse || "")
+        : "Tidak ada catatan tambahan dari penelaah kedua.",
       driveRevision: data.defaultDriveLink,
     },
   });
@@ -285,8 +312,8 @@ export function RevisiProposalForm({
         <div className="bg-white border border-[#C9D3DF] rounded-2xl shadow-xs overflow-hidden">
           <div className="p-4 sm:px-6 py-4 border-b border-[#C9D3DF] bg-[#EAF3FA]">
             <h2 className="text-[14px] font-bold text-[#043975] uppercase tracking-wide">
-              1. Tanggapan atas Catatan Reviewer 1 (
-              {data.reviewerNotes[0]?.aspect})
+              1. Tanggapan atas Catatan {data.reviewerNotes[0]?.reviewerTag || "Verifikator"} (
+              {data.reviewerNotes[0]?.aspect || "Perbaikan Usulan"})
             </h2>
           </div>
           <div className="p-6 flex flex-col gap-5">
@@ -341,7 +368,8 @@ export function RevisiProposalForm({
           </div>
         </div>
 
-        {/* PANEL 2: Tanggapan Reviewer 2 (Anggaran RAB) */}
+        {/* PANEL 2: Tanggapan Reviewer 2 (hanya tampil jika ada catatan ke-2) */}
+        {data.reviewerNotes[1] && (
         <div className="bg-white border border-[#C9D3DF] rounded-2xl shadow-xs overflow-hidden">
           <div className="p-4 sm:px-6 py-4 border-b border-[#C9D3DF] bg-[#EAF3FA]">
             <h2 className="text-[14px] font-bold text-[#043975] uppercase tracking-wide">
@@ -400,6 +428,7 @@ export function RevisiProposalForm({
             </div>
           </div>
         </div>
+        )}
 
         {/* PANEL 3: Tautan Dokumen Naskah Revisi (Google Drive Link) */}
         <div className="bg-white border border-[#C9D3DF] rounded-2xl shadow-xs overflow-hidden">

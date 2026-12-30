@@ -55,13 +55,22 @@ export function DashboardSidebar({
   const navGroups = ROLE_NAVIGATION[currentRole] || ROLE_NAVIGATION.DOSEN;
   const roleConfig = ROLE_CONFIGS[currentRole] || ROLE_CONFIGS.DOSEN;
 
-  const handleLogout = () => {
+  const handleLogout = async () => {
     setShowLogoutModal(false);
+    try {
+      await fetch("/api/auth/logout", {
+        method: "POST",
+        credentials: "include",
+      });
+    } catch {
+      /* tetap bersihkan sesi lokal */
+    }
     clearSession();
     toast.info("Sesi Telah Diakhiri", {
       description: "Anda telah keluar dari sistem LPPM STIKOM Banyuwangi.",
     });
-    router.push("/login");
+    router.replace("/login");
+    router.refresh();
   };
 
   const renderNavIcon = (name: NavItem["iconName"]) => {
