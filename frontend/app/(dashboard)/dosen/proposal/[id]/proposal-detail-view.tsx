@@ -138,12 +138,18 @@ export function ProposalDetailView({ id }: ProposalDetailViewProps) {
     (async () => {
       try {
         const kode = decodeURIComponent(id);
-        const [r1, r2, r3] = await Promise.all([
+        const [r1, r2, r3, r4] = await Promise.all([
           fetch(`/api/proposal/${kode}`),
           fetch(`/api/proposal/${kode}/anggota`),
           fetch(`/api/proposal/${kode}/riwayat`),
+          fetch(`/api/proposal/${kode}/catatan-review`).catch(() => null),
         ]);
-        const [b1, b2, b3] = await Promise.all([r1.json(), r2.json(), r3.json()]);
+        const [b1, b2, b3, b4] = await Promise.all([
+          r1.json(),
+          r2.json(),
+          r3.json(),
+          r4 ? r4.json().catch(() => null) : Promise.resolve(null),
+        ]);
         const p = b1?.data?.proposal;
         if (batal || !p) return;
 
@@ -193,6 +199,41 @@ export function ProposalDetailView({ id }: ProposalDetailViewProps) {
           .filter(Boolean)
           .join(" — ") || "—";
 
+        const catatanRaw = Array.isArray(b4?.data?.catatan)
+          ? (b4.data.catatan as Array<{
+              urutan: number;
+              skor?: number | null;
+              rekomendasi?: string | null;
+              catatan?: string | null;
+              tanggal?: string;
+            }>)
+          : [];
+        const reviewerNotes = catatanRaw
+          .filter((c) => c.rekomendasi || (c.catatan && c.catatan.trim()))
+          .map((c) => {
+            const rek = String(c.rekomendasi ?? "").toUpperCase();
+            const statusText =
+              rek === "TERIMA"
+                ? `Diterima${c.skor != null ? ` (Skor ${c.skor})` : ""}`
+                : rek === "REVISI"
+                  ? `Perlu Revisi${c.skor != null ? ` (Skor ${c.skor})` : ""}`
+                  : "Dinilai";
+            const statusVariant = (
+              rek === "TERIMA" ? "success" : rek === "REVISI" ? "warning" : "info"
+            ) as "success" | "warning" | "info";
+            return {
+              id: `rev-${c.urutan}`,
+              reviewerTag: `Reviewer ${c.urutan} (Anonim — Double-Blind)`,
+              statusText,
+              statusVariant,
+              title: `Evaluasi Substantif Reviewer ${c.urutan}`,
+              comment:
+                c.catatan && c.catatan.trim()
+                  ? c.catatan.trim()
+                  : "Reviewer tidak menyertakan catatan tambahan.",
+            };
+          });
+
         setProposal({
           code: String(p.id ?? kode).slice(0, 8).toUpperCase(),
           statusText: TEKS[p.status] ?? p.status,
@@ -207,7 +248,7 @@ export function ProposalDetailView({ id }: ProposalDetailViewProps) {
           driveLink: ft["Tautan Drive"] || "",
           canRevise: p.status === "PERLU_REVISI",
           stepperSteps: langkah,
-          reviewerNotes: [],
+          reviewerNotes,
           auditTrail: riwayat.map((r: { id?: string; aksi?: string; keterangan?: string; status?: string; alasan?: string; dibuatPada?: string }) => ({
             id: r.id ?? String(Math.random()),
             dotColor: "blue" as const,
@@ -337,7 +378,12 @@ export function ProposalDetailView({ id }: ProposalDetailViewProps) {
             </div>
 
             <div className="p-6 flex flex-col gap-4">
-              {proposal.reviewerNotes.map((note) => (
+              {proposal.reviewerNotes.length === 0 ? (
+                <p className="text-xs text-[#52647A] italic">
+                  Belum ada catatan evaluasi dari Tim Reviewer.
+                </p>
+              ) : (
+                proposal.reviewerNotes.map((note) => (
                 <div
                   key={note.id}
                   className="border border-[#E4E9F0] rounded-xl p-4 bg-[#F4F6F9] flex flex-col gap-2.5"
@@ -358,7 +404,7 @@ export function ProposalDetailView({ id }: ProposalDetailViewProps) {
                     {note.comment}
                   </div>
                 </div>
-              ))}
+              )))}
 
               {proposal.canRevise && (
                 <div className="flex justify-end pt-2">

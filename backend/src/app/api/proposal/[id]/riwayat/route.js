@@ -31,9 +31,24 @@ export async function GET(req, { params }) {
     },
   });
 
+  const isPriv = c.hasRole('ADMIN') || c.hasRole('KAPRODI');
+  const riwayat = baris.map((row) => {
+    const item = ringkasLog(row);
+    if (!isPriv) {
+      // Jaga isolasi double-blind untuk pengusul: jangan bocorkan NIDN/nama reviewer
+      if (row.aksi === 'PENUGASAN_REVIEWER') {
+        item.keterangan = 'Tim Reviewer Independen (Reviewer 1 & Reviewer 2) telah ditugaskan.';
+      }
+      if (row.aksi === 'PENILAIAN' || row.aksi === 'HASIL_KOMBINASI') {
+        item.pelaku = { nama: 'Tim Reviewer (Double-Blind)', nidn: '—' };
+      }
+    }
+    return item;
+  });
+
   return apiSuccess({
     proposal: { id: p.id, judul: p.judul, status: p.status },
-    jumlah: baris.length,
-    riwayat: baris.map(ringkasLog),
+    jumlah: riwayat.length,
+    riwayat,
   });
 }

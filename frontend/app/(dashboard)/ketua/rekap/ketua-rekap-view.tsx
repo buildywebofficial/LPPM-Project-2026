@@ -52,6 +52,7 @@ export function KetuaRekapView() {
     id: string; judul?: string; abstrak?: string | null; jenis?: string; status?: string;
     anggaran?: number | string | null; createdAt?: string;
     dosen?: { nama?: string; nidn?: string }; programStudi?: { kode?: string; nama?: string };
+    reviews?: Array<{ urutanReviewer?: number; skor?: number | null; rekomendasi?: string | null }>;
   }>>([]);
 
   // Data asli dari backend
@@ -76,6 +77,20 @@ export function KetuaRekapView() {
       const skema = p.jenis === "PENGABDIAN" ? "Pengabdian" as const
         : p.jenis === "KKN" ? "KKN" as const : "Penelitian" as const;
       const ang = p.anggaran ? Number(p.anggaran) : 0;
+      const revs = Array.isArray(p.reviews) ? p.reviews : [];
+      const skorList = revs
+        .map((r) => (r.skor != null && Number.isFinite(Number(r.skor)) ? Number(r.skor) : null))
+        .filter((n): n is number => n !== null);
+      const avgSkor = skorList.length > 0
+        ? (skorList.reduce((a, b) => a + b, 0) / skorList.length)
+        : null;
+      const scoreStr = avgSkor !== null
+        ? (Number.isInteger(avgSkor) ? String(avgSkor) : avgSkor.toFixed(1))
+        : "—";
+      const scoreDetailStr = revs
+        .filter((r) => r.skor != null)
+        .map((r) => `R${r.urutanReviewer ?? "?"}: ${r.skor}`)
+        .join(" · ");
       return {
         id: p.id,
         year: tahun(p.createdAt),
@@ -85,8 +100,8 @@ export function KetuaRekapView() {
         judul: p.judul ?? "",
         ketua: p.dosen?.nama ?? "—",
         nidn: p.dosen?.nidn ?? "—",
-        score: "—",
-        scoreDetail: "",
+        score: scoreStr,
+        scoreDetail: scoreDetailStr,
         pagu: ang > 0 ? rupiah(ang) : "—",
         status: st.status,
         statusLabel: st.label,
@@ -425,7 +440,7 @@ export function KetuaRekapView() {
                     <td className="py-3 px-4 font-semibold text-[#52647A]">{idx + 1}</td>
                     <td className="py-3 px-4 whitespace-nowrap">
                       <strong className="text-[#043975] font-mono text-xs">
-                        {prop.id}
+                        {prop.id.slice(0, 8).toUpperCase()}
                       </strong>
                     </td>
                     <td className="py-3 px-4">

@@ -210,10 +210,28 @@ export const proposalService = {
       };
     }
 
-    return prisma.proposals.findMany({
+    const rows = await prisma.proposals.findMany({
       where,
       orderBy: { updatedAt: 'desc' },
       include,
+    });
+
+    // Isolasi double-blind sisi Reviewer: samarkan identitas pengusul & anggota
+    // untuk proposal yang bukan milik reviewer sendiri.
+    const isReviewerOnly = !semua && !roles.includes('KAPRODI') && !roles.includes('PRODI') && roles.includes('REVIEWER');
+    if (!isReviewerOnly) return rows;
+
+    return rows.map((p) => {
+      if (p.dosenId === userId) return p;
+      const ft = p.fieldTambahan && typeof p.fieldTambahan === 'object' && !Array.isArray(p.fieldTambahan)
+        ? Object.fromEntries(Object.entries(p.fieldTambahan).filter(([k]) => k !== 'anggotaTim'))
+        : p.fieldTambahan;
+      return {
+        ...p,
+        dosen: { nama: 'Pengusul Anonim (Double-Blind)', nidn: '—' },
+        anggota: [],
+        fieldTambahan: ft,
+      };
     });
   },
 };

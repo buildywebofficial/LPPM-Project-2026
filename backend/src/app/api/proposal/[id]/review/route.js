@@ -13,16 +13,13 @@ import { apiSuccess, apiError, ctx } from '@/lib/api';
 import { parseBody, fromPrisma } from '@/lib/validate';
 
 import { reviewNilaiSchema } from '@/lib/schemas';
-// Field proposal yang boleh dilihat reviewer untuk menilai.
-// Nama relasi mengikuti skema: Proposals.dosen (DosenPengusul),
-// ProposalMembers.user — bukan "pengusul"/"users".
+// Field proposal yang boleh dilihat reviewer untuk menilai (DOUBLE-BLIND:
+// identitas pengusul dan anggota tim TIDAK disertakan).
 const DETAIL_PROPOSAL = {
   id: true, judul: true, abstrak: true, jenis: true, anggaran: true,
   status: true, fieldTambahan: true, updatedAt: true,
-  dosen: { select: { nidn: true, nama: true } },
   programStudi: { select: { kode: true, nama: true } },
   periode: { select: { nama: true } },
-  anggota: { select: { user: { select: { nidn: true, nama: true } } } },
 };
 
 export async function POST(req, { params }) {
@@ -151,8 +148,18 @@ export async function GET(req, { params }) {
     orderBy: { urutanReviewer: 'asc' },
   });
 
+  const ftBersih =
+    p.fieldTambahan && typeof p.fieldTambahan === 'object' && !Array.isArray(p.fieldTambahan)
+      ? Object.fromEntries(Object.entries(p.fieldTambahan).filter(([k]) => k !== 'anggotaTim'))
+      : p.fieldTambahan;
+
   return apiSuccess({
-    proposal: p,
+    proposal: {
+      ...p,
+      fieldTambahan: ftBersih,
+      dosen: { nama: 'Pengusul Anonim (Double-Blind)', nidn: '—' },
+      anggota: [],
+    },
     nilaiSaya: {
       urutanReviewer: milikSaya.urutanReviewer,
       skor: milikSaya.skor,

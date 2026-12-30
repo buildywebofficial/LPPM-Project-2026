@@ -405,6 +405,7 @@ export function AdminSuratTugasView() {
           </svg>
           <input
             type="text"
+            aria-label="Cari judul, ketua tim, nomor ST, atau kode usulan"
             className="bg-transparent text-xs text-[#172B43] placeholder-[#52647A] outline-none w-full"
             placeholder="Cari judul, ketua tim, nomor ST, atau ID usulan..."
             value={searchQuery}
@@ -415,6 +416,7 @@ export function AdminSuratTugasView() {
         {/* Dropdowns */}
         <div className="flex flex-wrap items-center gap-3">
           <select
+            aria-label="Filter skema proposal"
             className="text-xs bg-white text-[#172B43] border border-[#C9D3DF] rounded-md px-3 py-2 outline-none focus:border-[#0384D6]"
             value={filterSkema}
             onChange={(e) => setFilterSkema(e.target.value as any)}
@@ -425,6 +427,7 @@ export function AdminSuratTugasView() {
           </select>
 
           <select
+            aria-label="Filter program studi"
             className="text-xs bg-white text-[#172B43] border border-[#C9D3DF] rounded-md px-3 py-2 outline-none focus:border-[#0384D6]"
             value={filterProdi}
             onChange={(e) => setFilterProdi(e.target.value as any)}
@@ -435,6 +438,7 @@ export function AdminSuratTugasView() {
           </select>
 
           <select
+            aria-label="Filter status surat tugas"
             className="text-xs bg-white text-[#172B43] border border-[#C9D3DF] rounded-md px-3 py-2 outline-none focus:border-[#0384D6]"
             value={filterStatus}
             onChange={(e) => setFilterStatus(e.target.value as any)}
@@ -477,8 +481,8 @@ export function AdminSuratTugasView() {
                     >
                       {/* Kode & Pagu */}
                       <td className="py-4 px-5 align-top">
-                        <div className="font-bold text-[#043975] text-xs">
-                          {item.id}
+                        <div className="font-bold text-[#043975] text-xs font-mono">
+                          {item.id.slice(0, 8).toUpperCase()}
                         </div>
                         <div className="text-[11px] text-[#52647A] mt-0.5">
                           {item.skema} · {item.pagu}
