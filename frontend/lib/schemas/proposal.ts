@@ -12,6 +12,10 @@ export const proposalSubmissionSchema = z.object({
     .string()
     .min(10, "Judul usulan proposal minimal 10 karakter")
     .max(300, "Judul usulan proposal maksimal 300 karakter"),
+  abstrak: z
+    .string()
+    .min(20, "Abstrak / ringkasan usulan minimal 20 karakter")
+    .max(5000, "Abstrak maksimal 5000 karakter"),
   jenis_pendanaan: z.string().min(1, "Pilih jenis pendanaan"),
   members: z.array(memberSchema),
   drive_link: z

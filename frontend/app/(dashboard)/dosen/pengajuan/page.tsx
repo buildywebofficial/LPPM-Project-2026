@@ -41,12 +41,14 @@ function PengajuanProposalForm() {
   const router = useRouter();
   const [showSuccessModal, setShowSuccessModal] = React.useState(false);
   const [kodeUsulan, setKodeUsulan] = React.useState("");
+  const [savingDraft, setSavingDraft] = React.useState(false);
 
   const {
     register,
     handleSubmit,
     watch,
     setValue,
+    getValues,
     control,
     formState: { errors, isSubmitting },
   } = useForm<ProposalSubmissionFormData>({
@@ -54,6 +56,7 @@ function PengajuanProposalForm() {
     defaultValues: {
       kategori: "penelitian",
       judul_proposal: "",
+      abstrak: "",
       jenis_pendanaan: "Hibah Internal",
       members: [],
       drive_link: "",
@@ -113,128 +116,160 @@ function PengajuanProposalForm() {
     };
   }, [watchTglMulai, watchTglSelesai]);
 
-  const handleSaveDraft = () => {
-    toast.success("Draf Berhasil Disimpan", {
-      description:
-        "Draf usulan proposal telah disimpan. Anda dapat melanjutkan pengisian kapan saja.",
-    });
-    router.push("/dosen/proposal");
-  };
-
-  const onSubmit = async (data: ProposalSubmissionFormData) => {
-    try {
-      // Ambil periode aktif + prodi pengusul dari /api/auth/me (fallback proposal terakhir).
-      const [rPer, rMe, rProp] = await Promise.all([
-        fetch("/api/rekap/periode"),
-        fetch("/api/auth/me", { credentials: "include" }),
-        fetch("/api/proposal?per=1"),
-      ]);
-      const [bPer, bMe, bProp] = await Promise.all([rPer.json(), rMe.json(), rProp.json()]);
-      const periode = ((bPer?.data?.periode ?? []) as Array<{ id: string; isActive: boolean }>)
-        .find((p) => p.isActive);
-      const programStudiId =
-        bMe?.data?.user?.programStudi?.id ??
-        bProp?.data?.proposals?.[0]?.programStudiId ??
-        bPer?.data?.programStudiId;
-
-      if (!periode || !programStudiId) {
-        toast.error("Gagal Menyiapkan Pengajuan", {
-          description: "Periode aktif atau program studi tidak ditemukan.",
-        });
-        return;
-      }
-
-      const anggaran = Number(data.total_rab.replace(/[^0-9]/g, "")) || undefined;
-
-      // fieldTambahan harus tepat berisi field terdaftar untuk jenis ini
-      // (backend menolak key di luar konfig dan mewajibkan field ber-flag wajib).
-      const jenis = data.kategori.toUpperCase();
-      const rCfg = await fetch(`/api/admin/form-field?jenis=${jenis}`);
-      const bCfg = await rCfg.json();
-      const konfig = (bCfg?.data?.fields ?? []).filter(
-        (f: { jenisProposal: string }) => f.jenisProposal === jenis
-      );
-      const padanan: Record<string, string> = {
-        "Target Luaran": data.target_luaran,
-        "Nama Jurnal Target": data.nama_jurnal_target,
-        "Tautan Drive": data.drive_link,
-        "Jenis Pendanaan": data.jenis_pendanaan,
-      };
-      const fieldTambahan: Record<string, unknown> = {
-        "Tautan Drive": data.drive_link,
-        "Jenis Pendanaan": data.jenis_pendanaan,
-        "Target Luaran": data.target_luaran,
-        "Nama Jurnal Target": data.nama_jurnal_target,
-        "Tanggal Mulai": data.tgl_mulai,
-        "Tanggal Selesai": data.tgl_selesai,
-        Durasi: durationInfo.text,
-        ...(data.members?.length
-          ? {
-              anggotaTim: data.members.map((m) => ({
-                nidn: m.nidn.trim(),
-                nama: m.name.trim(),
-              })),
-            }
-          : {}),
-      };
-      for (const f of konfig) {
-        if (fieldTambahan[f.label] !== undefined) continue;
-        if (f.tipeInput === "select" && f.opsi?.pilihan?.length) {
-          fieldTambahan[f.label] = padanan[f.label] ?? f.opsi.pilihan[0];
-        } else {
-          fieldTambahan[f.label] = padanan[f.label] ?? "";
-        }
-      }
-
-      const res = await fetch("/api/proposal", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        credentials: "include",
-        body: JSON.stringify({
-          judul: data.judul_proposal,
-          jenis,
-          programStudiId,
-          periodeId: periode.id,
-          anggaran,
-          fieldTambahan,
-        }),
+  const kirimKeBackend = async (
+    data: Partial<ProposalSubmissionFormData>,
+    submitLangsung: boolean
+  ) => {
+    const judul = (data.judul_proposal ?? "").trim();
+    if (judul.length < 3) {
+      toast.error("Judul Proposal Wajib Diisi", {
+        description: "Isi minimal judul usulan (minimal 3 karakter) untuk menyimpan draf.",
       });
-      const body = await res.json();
-      if (body?.status !== "success") {
-        toast.error("Pengajuan Ditolak", {
-          description: body?.detail ?? `Status ${res.status}`,
-        });
-        return;
+      return false;
+    }
+
+    // Ambil periode aktif + prodi pengusul dari /api/auth/me (fallback proposal terakhir).
+    const [rPer, rMe, rProp] = await Promise.all([
+      fetch("/api/rekap/periode"),
+      fetch("/api/auth/me", { credentials: "include" }),
+      fetch("/api/proposal?per=1"),
+    ]);
+    const [bPer, bMe, bProp] = await Promise.all([rPer.json(), rMe.json(), rProp.json()]);
+    const periode = ((bPer?.data?.periode ?? []) as Array<{ id: string; isActive: boolean }>)
+      .find((p) => p.isActive);
+    const programStudiId =
+      bMe?.data?.user?.programStudi?.id ??
+      bProp?.data?.proposals?.[0]?.programStudiId ??
+      bPer?.data?.programStudiId;
+
+    if (!periode || !programStudiId) {
+      toast.error("Gagal Menyiapkan Pengajuan", {
+        description: "Periode aktif atau program studi tidak ditemukan.",
+      });
+      return false;
+    }
+
+    const rawRab = (data.total_rab ?? "").replace(/[^0-9]/g, "");
+    const anggaran = rawRab ? Number(rawRab) : undefined;
+    const jenis = (data.kategori ?? "penelitian").toUpperCase();
+
+    const rCfg = await fetch(`/api/admin/form-field?jenis=${jenis}`);
+    const bCfg = await rCfg.json();
+    const konfig = (bCfg?.data?.fields ?? []).filter(
+      (f: { jenisProposal: string }) => f.jenisProposal === jenis
+    );
+    const padanan: Record<string, string> = {
+      "Target Luaran": data.target_luaran ?? "",
+      "Nama Jurnal Target": data.nama_jurnal_target ?? "",
+      "Tautan Drive": data.drive_link ?? "",
+      "Jenis Pendanaan": data.jenis_pendanaan ?? "Hibah Internal",
+    };
+    const fieldTambahan: Record<string, unknown> = {
+      ...(data.drive_link ? { "Tautan Drive": data.drive_link } : {}),
+      "Jenis Pendanaan": data.jenis_pendanaan ?? "Hibah Internal",
+      ...(data.target_luaran ? { "Target Luaran": data.target_luaran } : {}),
+      ...(data.nama_jurnal_target ? { "Nama Jurnal Target": data.nama_jurnal_target } : {}),
+      ...(data.tgl_mulai ? { "Tanggal Mulai": data.tgl_mulai } : {}),
+      ...(data.tgl_selesai ? { "Tanggal Selesai": data.tgl_selesai } : {}),
+      ...(data.tgl_mulai && data.tgl_selesai ? { Durasi: durationInfo.text } : {}),
+      ...(data.members?.length
+        ? {
+            anggotaTim: data.members
+              .filter((m) => m.name?.trim() || m.nidn?.trim())
+              .map((m) => ({
+                nidn: (m.nidn ?? "").trim(),
+                nama: (m.name ?? "").trim(),
+              })),
+          }
+        : {}),
+    };
+    for (const f of konfig) {
+      if (fieldTambahan[f.label] !== undefined) continue;
+      if (f.tipeInput === "select" && f.opsi?.pilihan?.length) {
+        fieldTambahan[f.label] = padanan[f.label] || f.opsi.pilihan[0];
+      } else {
+        fieldTambahan[f.label] = padanan[f.label] ?? "";
       }
-      try {
-        localStorage.setItem(
-          "lppm_last_submitted_proposal",
-          JSON.stringify({ id: body?.data?.proposal?.id, judul: data.judul_proposal })
-        );
-      } catch (e) {
-        console.warn("Storage warning:", e);
+    }
+
+    const res = await fetch("/api/proposal", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      credentials: "include",
+      body: JSON.stringify({
+        judul,
+        abstrak: (data.abstrak ?? "").trim() || undefined,
+        jenis,
+        programStudiId,
+        periodeId: periode.id,
+        anggaran,
+        fieldTambahan,
+      }),
+    });
+    const body = await res.json();
+    if (body?.status !== "success") {
+      toast.error(submitLangsung ? "Pengajuan Ditolak" : "Simpan Draf Gagal", {
+        description: body?.detail ?? `Status ${res.status}`,
+      });
+      return false;
+    }
+
+    const idBaru = body?.data?.proposal?.id;
+    if (idBaru) {
+      for (const m of data.members ?? []) {
+        const nidnAnggota = m.nidn?.trim();
+        if (!nidnAnggota) continue;
+        await fetch(`/api/proposal/${idBaru}/anggota`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          credentials: "include",
+          body: JSON.stringify({ nidn: nidnAnggota }),
+        }).catch(() => {});
       }
-      const idBaru = body?.data?.proposal?.id;
-      if (idBaru) {
-        // Daftarkan anggota dosen yang punya NIDN terdaftar di DB (sebelum submit, saat masih DRAFT)
-        for (const m of data.members ?? []) {
-          const nidnAnggota = m.nidn?.trim();
-          if (!nidnAnggota) continue;
-          await fetch(`/api/proposal/${idBaru}/anggota`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            credentials: "include",
-            body: JSON.stringify({ nidn: nidnAnggota }),
-          }).catch(() => {});
-        }
-        // Otomatis ajukan dari DRAFT -> MENUNGGU_VERIFIKASI_KAPRODI agar masuk antrean Kaprodi
+
+      if (submitLangsung) {
+        // Ajukan dari DRAFT -> MENUNGGU_VERIFIKASI_ADMIN agar masuk antrean verifikasi Admin LPPM
         await fetch(`/api/proposal/${idBaru}/submit`, {
           method: "POST",
           credentials: "include",
         }).catch(() => {});
+        try {
+          localStorage.setItem(
+            "lppm_last_submitted_proposal",
+            JSON.stringify({ id: idBaru, judul })
+          );
+        } catch (e) {
+          console.warn("Storage warning:", e);
+        }
         setKodeUsulan(String(idBaru).slice(0, 8).toUpperCase());
       }
-      setShowSuccessModal(true);
+    }
+    return true;
+  };
+
+  const handleSaveDraft = async () => {
+    if (savingDraft || isSubmitting) return;
+    setSavingDraft(true);
+    try {
+      const ok = await kirimKeBackend(getValues(), false);
+      if (ok) {
+        toast.success("Draf Berhasil Disimpan ke Database", {
+          description:
+            "Usulan Anda tersimpan sebagai Draf. Anda dapat melengkapi dan mengajukannya kapan saja.",
+        });
+        router.push("/dosen/proposal");
+      }
+    } catch (e) {
+      toast.error("Gagal Menyimpan Draf", { description: String(e).slice(0, 120) });
+    } finally {
+      setSavingDraft(false);
+    }
+  };
+
+  const onSubmit = async (data: ProposalSubmissionFormData) => {
+    try {
+      const ok = await kirimKeBackend(data, true);
+      if (ok) setShowSuccessModal(true);
     } catch (e) {
       toast.error("Gagal Mengirim", { description: String(e).slice(0, 120) });
     }
@@ -332,6 +367,39 @@ function PengajuanProposalForm() {
                 {errors.judul_proposal && (
                   <span className="text-xs text-red-600 font-medium">
                     {errors.judul_proposal.message}
+                  </span>
+                )}
+              </div>
+            </div>
+
+            {/* Abstrak / Ringkasan Usulan & Ruang Lingkup */}
+            <div className="flex flex-col gap-2">
+              <label
+                htmlFor="abstrak"
+                className="text-[11px] font-bold uppercase tracking-[0.5px] text-[#52647A]"
+              >
+                Abstrak / Ringkasan Usulan &amp; Ruang Lingkup{" "}
+                <span className="text-red-600">*</span>
+              </label>
+              <textarea
+                id="abstrak"
+                rows={4}
+                {...register("abstrak")}
+                placeholder="Uraikan latar belakang, tujuan, ruang lingkup, metode, dan target luaran usulan secara ringkas (minimal 20 karakter)..."
+                className={cn(
+                  "w-full text-[13px] p-3 border rounded-lg bg-white text-[#172B43] focus:outline-none transition-colors resize-y min-h-[110px]",
+                  errors.abstrak
+                    ? "border-red-500 focus:border-red-600"
+                    : "border-[#C9D3DF] focus:border-[#0384D6]"
+                )}
+              />
+              <div className="flex items-center justify-between">
+                <span className="text-[11px] text-[#52647A]">
+                  Akan ditampilkan pada halaman verifikasi Kaprodi dan telaah Reviewer.
+                </span>
+                {errors.abstrak && (
+                  <span className="text-xs text-red-600 font-medium">
+                    {errors.abstrak.message}
                   </span>
                 )}
               </div>

@@ -58,41 +58,66 @@ export function VerifikasiProposalView({
           ...extraTim.map((m: any) => m?.nama ? `${m.nama}${m.nidn ? ` (${m.nidn})` : ""}` : "").filter(Boolean),
         ];
 
-        const lolosAdmin = [
-          "MENUNGGU_VERIFIKASI_KAPRODI",
-          "MENUNGGU_REVIEW",
-          "PERLU_KEPUTUSAN",
-          "MENUNGGU_SK_ST",
-          "LOLOS",
-          "SELESAI",
-          "DITOLAK",
-        ].includes(p.status);
+        const riwayatDb = Array.isArray(b?.data?.riwayat)
+          ? (b.data.riwayat as Array<{ tahap?: string; keputusan?: string; createdAt?: string }>)
+          : [];
+        const verifAdmin = riwayatDb.find(
+          (rv) => rv.tahap === "ADMIN" && rv.keputusan === "SETUJUI"
+        );
+        const lolosAdmin = Boolean(verifAdmin);
         const statusAdminText = lolosAdmin
-          ? "Lolos verifikasi administratif Admin LPPM"
+          ? `Lolos verifikasi administratif Admin LPPM${
+              verifAdmin?.createdAt
+                ? ` (${new Date(verifAdmin.createdAt).toLocaleDateString("id-ID", {
+                    day: "numeric",
+                    month: "short",
+                    year: "numeric",
+                  })})`
+                : ""
+            }`
           : p.status === "MENUNGGU_VERIFIKASI_ADMIN"
             ? "Menunggu verifikasi administratif Admin LPPM"
-            : "Belum masuk tahap verifikasi Admin LPPM";
+            : "Belum diverifikasi Admin LPPM";
+
+        const abstrakTerisi = Boolean(p.abstrak && String(p.abstrak).trim().length > 0);
+        const anggaranTerisi = Boolean(p.anggaran && Number(p.anggaran) > 0);
+        const driveTerisi = Boolean(ft["Tautan Drive"] || ft.driveLink);
 
         // Checklist roadmap DINAMIS dari kondisi proposal ini (bukan teks mati).
         const roadmapChecks = [
-          { domain: "Abstrak & Ruang Lingkup",
-            description: p.abstrak
-              ? `Terisi (${String(p.abstrak).length} karakter)`
-              : "Belum diisi pengusul" },
-          { domain: "Pagu Anggaran",
-            description: p.anggaran
+          {
+            domain: "Abstrak & Ruang Lingkup",
+            description: abstrakTerisi
+              ? `Terisi (${String(p.abstrak).trim().length} karakter)`
+              : "Belum diisi pengusul",
+            ok: abstrakTerisi,
+          },
+          {
+            domain: "Pagu Anggaran",
+            description: anggaranTerisi
               ? `Rp${Number(p.anggaran).toLocaleString("id-ID")} tercatat`
-              : "Belum ada anggaran" },
-          { domain: "Keanggotaan Tim",
+              : "Belum ada anggaran",
+            ok: anggaranTerisi,
+          },
+          {
+            domain: "Keanggotaan Tim",
             description: semuaAnggota.length
               ? `${semuaAnggota.length} anggota terdaftar`
-              : "Belum ada anggota" },
-          { domain: "Dokumen Naskah (Drive)",
-            description: ft["Tautan Drive"] || ft.driveLink
+              : "Belum ada anggota",
+            ok: semuaAnggota.length > 0,
+          },
+          {
+            domain: "Dokumen Naskah (Drive)",
+            description: driveTerisi
               ? "Tautan naskah tersedia"
-              : "Tautan belum dilampirkan" },
-          { domain: "Verifikasi Admin LPPM",
-            description: statusAdminText },
+              : "Tautan belum dilampirkan",
+            ok: driveTerisi,
+          },
+          {
+            domain: "Verifikasi Admin LPPM",
+            description: statusAdminText,
+            ok: lolosAdmin,
+          },
         ];
 
         setRawStatus(p.status ?? "");
@@ -349,19 +374,35 @@ export function VerifikasiProposalView({
         </div>
         <div className="p-6">
           <div className="space-y-3">
-            {proposal.roadmapChecks.map((check, idx) => (
-              <div key={idx} className="flex items-start gap-3 text-sm">
-                <div className="w-5 h-5 rounded-full bg-[#EAF5EF] border border-[#9AD4BA] flex items-center justify-center shrink-0 mt-0.5">
-                  <Check className="w-3.5 h-3.5 text-[#176443]" />
+            {proposal.roadmapChecks.map((check, idx) => {
+              const isOk = check.ok !== false;
+              return (
+                <div key={idx} className="flex items-start gap-3 text-sm">
+                  <div
+                    className={`w-5 h-5 rounded-full border flex items-center justify-center shrink-0 mt-0.5 ${
+                      isOk
+                        ? "bg-[#EAF5EF] border-[#9AD4BA]"
+                        : "bg-[#FFF5D6] border-[#F5D075]"
+                    }`}
+                  >
+                    {isOk ? (
+                      <Check className="w-3.5 h-3.5 text-[#176443]" />
+                    ) : (
+                      <AlertTriangle className="w-3 h-3 text-[#704B00]" />
+                    )}
+                  </div>
+                  <div className="text-[#172B43] leading-relaxed">
+                    <strong className="font-bold text-[#043975]">
+                      {check.domain}
+                    </strong>
+                    :{" "}
+                    <span className={isOk ? "text-[#172B43]" : "text-[#704B00] font-medium"}>
+                      {check.description}
+                    </span>
+                  </div>
                 </div>
-                <div className="text-[#172B43] leading-relaxed">
-                  <strong className="font-bold text-[#043975]">
-                    {check.domain}
-                  </strong>
-                  : {check.description}
-                </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         </div>
       </section>
