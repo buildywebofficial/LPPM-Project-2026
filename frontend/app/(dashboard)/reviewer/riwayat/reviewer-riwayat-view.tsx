@@ -1,17 +1,17 @@
 "use client";
 
 import * as React from "react";
-import { Search, RotateCcw, FilterX, FileText, X } from "lucide-react";
+import { Search, RotateCcw, FilterX, X } from "lucide-react";
 import {
   type ReviewerHistoryItem,
 } from "@/lib/data/reviewer-riwayat-data";
 
-const PETA_KEPUTUSAN: Record<string, ReviewerHistoryItem["decision"]> = {
-  LOLOS: "diterima",
-  SELESAI: "diterima",
-  PERLU_REVISI: "revisi",
-  DITOLAK: "ditolak",
+const LABEL_JENIS: Record<string, string> = {
+  PENELITIAN: "Penelitian",
+  PENGABDIAN: "Pengabdian",
+  KKN: "KKN",
 };
+
 const LABEL_KEPUTUSAN: Record<ReviewerHistoryItem["decision"], string> = {
   diterima: "Diterima",
   revisi: "Perlu Revisi",
@@ -27,54 +27,65 @@ function tglPendek(iso?: string | null): string {
 }
 
 export function ReviewerRiwayatView() {
-  const [items, setItems] = React.useState<ReviewerHistoryItem[]>(
-    []
-  );
+  const [items, setItems] = React.useState<ReviewerHistoryItem[]>([]);
+  const [loading, setLoading] = React.useState(true);
+  const [errorMsg, setErrorMsg] = React.useState<string | null>(null);
+  const [reloadKey, setReloadKey] = React.useState(0);
 
   // Riwayat review milik reviewer yang login (endpoint backend sudah difilter
   // hanya proposal yang menjadi tugas reviewer).
   React.useEffect(() => {
     let batal = false;
+    setLoading(true);
+    setErrorMsg(null);
     (async () => {
       try {
         const r = await fetch("/api/proposal?per=100");
-        const b = await r.json();
-        if (batal || b?.status !== "success" || !Array.isArray(b.data?.proposals)) return;
+        const b = await r.json().catch(() => null);
+        if (batal) return;
+        if (!r.ok || b?.status !== "success" || !Array.isArray(b?.data?.proposals)) {
+          setErrorMsg(b?.detail || `Gagal memuat riwayat penilaian (status ${r.status}).`);
+          return;
+        }
         const rows: ReviewerHistoryItem[] = [];
         for (const p of b.data.proposals as Array<Record<string, any>>) {
           const myRev = Array.isArray(p.reviews) ? p.reviews[0] : null;
           if (!myRev || !myRev.rekomendasi) continue; // hanya proposal yang sudah dinilai reviewer ini
           const decision: ReviewerHistoryItem["decision"] =
-            myRev.rekomendasi === "TERIMA"
-              ? "diterima"
-              : myRev.rekomendasi === "TOLAK"
-                ? "ditolak"
-                : "revisi";
+            myRev.rekomendasi === "TERIMA" ? "diterima" : "revisi";
           const ang = p.anggaran && Number(p.anggaran) > 0 ? `Rp${Number(p.anggaran).toLocaleString("id-ID")}` : "—";
-          const schemeCode: ReviewerHistoryItem["schemeCode"] =
-            p.jenis === "PENGABDIAN" ? "PKM" : p.jenis === "KKN" ? "PTU" : "PDP";
+          const tglNilai = myRev.updatedAt ?? myRev.createdAt ?? p.updatedAt ?? p.createdAt ?? "";
           rows.push({
             id: p.id,
             code: String(p.id).slice(0, 8).toUpperCase(),
-            year: String(myRev.createdAt ?? myRev.updatedAt ?? p.createdAt ?? "").slice(0, 4) || "—",
-            scheme: p.jenis ?? "—",
-            schemeCode,
+            year: String(tglNilai).slice(0, 4) || "—",
+            scheme: LABEL_JENIS[p.jenis ?? "PENELITIAN"] ?? "Penelitian",
+            schemeCode: "PTU",
             title: p.judul ?? "",
             author: p.dosen?.nama ?? p.pengusulNama ?? "—",
             prodi: p.programStudi?.nama ?? "—",
             decision,
             decisionLabel: LABEL_KEPUTUSAN[decision],
             budget: ang,
-            date: tglPendek(myRev.createdAt ?? myRev.updatedAt ?? p.createdAt),
-            strengths: myRev.skor != null ? `Skor Penilaian: ${myRev.skor}/100` : "",
+            date: tglPendek(tglNilai),
+            strengths: "",
             notes: myRev.catatan || "(Tidak ada catatan evaluasi tertulis)",
           });
         }
         setItems(rows);
-      } catch { /* tetap data awal */ }
+      } catch {
+        if (!batal) setErrorMsg("Tidak dapat terhubung ke server saat memuat riwayat.");
+      } finally {
+        if (!batal) setLoading(false);
+      }
     })();
     return () => { batal = true; };
-  }, []);
+  }, [reloadKey]);
+
+  const yearOptions = React.useMemo(() => {
+    const years = Array.from(new Set(items.map((i) => i.year).filter((y) => /^\d{4}$/.test(y))));
+    return years.sort((a, b) => Number(b) - Number(a));
+  }, [items]);
 
   const [searchQuery, setSearchQuery] = React.useState("");
   const [yearFilter, setYearFilter] = React.useState("all");
@@ -82,6 +93,15 @@ export function ReviewerRiwayatView() {
   const [decisionFilter, setDecisionFilter] = React.useState("all");
   const [selectedItem, setSelectedItem] =
     React.useState<ReviewerHistoryItem | null>(null);
+
+  React.useEffect(() => {
+    if (!selectedItem) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setSelectedItem(null);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [selectedItem]);
 
   const filteredItems = React.useMemo(() => {
     return items.filter((item) => {
@@ -100,8 +120,8 @@ export function ReviewerRiwayatView() {
         return false;
       }
 
-      // Filter by scheme code
-      if (schemeFilter !== "all" && item.schemeCode !== schemeFilter) {
+      // Filter by scheme (aligned to unified Indonesian scheme labels)
+      if (schemeFilter !== "all" && item.scheme !== schemeFilter) {
         return false;
       }
 
@@ -156,7 +176,7 @@ export function ReviewerRiwayatView() {
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Ketik judul proposal atau nama pengusul..."
+                placeholder="Cari judul, dosen, kode..."
                 suppressHydrationWarning
                 className="w-full text-sm pl-9 pr-3 py-2 border border-[#C9D3DF] rounded-lg bg-white text-[#172B43] outline-none focus:border-[#0384D6] transition-colors"
               />
@@ -179,9 +199,9 @@ export function ReviewerRiwayatView() {
               className="w-full text-sm px-3 py-2 border border-[#C9D3DF] rounded-lg bg-white text-[#172B43] outline-none focus:border-[#0384D6] transition-colors"
             >
               <option value="all">Semua Tahun</option>
-              <option value="2026">Tahun 2026</option>
-              <option value="2025">Tahun 2025</option>
-              <option value="2024">Tahun 2024</option>
+              {yearOptions.map((y) => (
+                <option key={y} value={y}>Tahun {y}</option>
+              ))}
             </select>
           </div>
 
@@ -200,9 +220,9 @@ export function ReviewerRiwayatView() {
               className="w-full text-sm px-3 py-2 border border-[#C9D3DF] rounded-lg bg-white text-[#172B43] outline-none focus:border-[#0384D6] transition-colors"
             >
               <option value="all">Semua Skema</option>
-              <option value="PTU">Penelitian Terapan (PTU)</option>
-              <option value="PDP">Dosen Pemula (PDP)</option>
-              <option value="PKM">Pengabdian (PKM)</option>
+              <option value="Penelitian">Penelitian</option>
+              <option value="Pengabdian">Pengabdian</option>
+              <option value="KKN">KKN</option>
             </select>
           </div>
 
@@ -219,7 +239,7 @@ export function ReviewerRiwayatView() {
                 <button
                   type="button"
                   onClick={handleResetFilter}
-                  className="text-[11px] text-[#0384D6] hover:underline flex items-center gap-1 font-medium cursor-pointer"
+                  className="text-[11px] text-[#026AA7] hover:underline flex items-center gap-1 font-medium cursor-pointer"
                 >
                   <RotateCcw className="w-3 h-3" />
                   Reset
@@ -233,9 +253,8 @@ export function ReviewerRiwayatView() {
               className="w-full text-sm px-3 py-2 border border-[#C9D3DF] rounded-lg bg-white text-[#172B43] outline-none focus:border-[#0384D6] transition-colors"
             >
               <option value="all">Semua Keputusan</option>
-              <option value="diterima">Diterima Penuh</option>
-              <option value="revisi">Diterima dengan Revisi</option>
-              <option value="ditolak">Ditolak</option>
+              <option value="diterima">Diterima</option>
+              <option value="revisi">Perlu Revisi</option>
             </select>
           </div>
         </div>
@@ -259,7 +278,24 @@ export function ReviewerRiwayatView() {
         </div>
 
         {/* Tabel Data */}
-        {filteredItems.length > 0 ? (
+        {loading ? (
+          <div className="py-12 px-4 text-center text-sm text-[#52647A]">
+            Memuat riwayat penilaian...
+          </div>
+        ) : errorMsg ? (
+          <div className="py-12 px-4 text-center">
+            <h3 className="text-sm font-bold text-[#B42318] mb-1">Gagal Memuat Data</h3>
+            <p className="text-xs text-[#52647A] max-w-sm mx-auto mb-4">{errorMsg}</p>
+            <button
+              type="button"
+              onClick={() => setReloadKey((k) => k + 1)}
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold rounded-md bg-[#043975] text-white hover:bg-[#032B59] transition-colors cursor-pointer"
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+              Coba Lagi
+            </button>
+          </div>
+        ) : filteredItems.length > 0 ? (
           <div className="overflow-x-auto">
             <table className="w-full border-collapse text-left text-sm">
               <thead>
@@ -294,7 +330,7 @@ export function ReviewerRiwayatView() {
                     <td className="px-5 py-4.5 align-middle">
                       <div className="font-bold text-[#043975]">{item.code}</div>
                       <div className="text-[11px] text-[#52647A]">
-                        {item.schemeCode} · {item.year}
+                        {item.scheme} · {item.year}
                       </div>
                     </td>
 
@@ -359,19 +395,25 @@ export function ReviewerRiwayatView() {
               <FilterX className="w-6 h-6" />
             </div>
             <h3 className="text-sm font-bold text-[#043975] mb-1">
-              Tidak Ada Riwayat yang Sesuai
+              {items.length === 0
+                ? "Belum Ada Riwayat Penilaian"
+                : "Tidak Ada Riwayat yang Sesuai"}
             </h3>
             <p className="text-xs text-[#52647A] max-w-sm mx-auto mb-4">
-              Tidak ditemukan arsip rekam jejak penilaian dengan kriteria filter yang Anda terapkan.
+              {items.length === 0
+                ? "Proposal yang telah selesai Anda nilai akan tercatat otomatis di halaman ini."
+                : "Tidak ditemukan arsip rekam jejak penilaian dengan kriteria filter yang Anda terapkan."}
             </p>
-            <button
-              type="button"
-              onClick={handleResetFilter}
-              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold rounded-md bg-[#043975] text-white hover:bg-[#032B59] transition-colors cursor-pointer"
-            >
-              <RotateCcw className="w-3.5 h-3.5" />
-              Reset Semua Filter
-            </button>
+            {isFiltered && (
+              <button
+                type="button"
+                onClick={handleResetFilter}
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold rounded-md bg-[#043975] text-white hover:bg-[#032B59] transition-colors cursor-pointer"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                Reset Semua Filter
+              </button>
+            )}
           </div>
         )}
       </div>
@@ -382,11 +424,12 @@ export function ReviewerRiwayatView() {
           className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs"
           role="dialog"
           aria-modal="true"
+          aria-labelledby="catatan-reviewer-title"
         >
           <div className="bg-white rounded-2xl border border-[#C9D3DF] max-w-lg w-full p-6 shadow-xl space-y-4 animate-in fade-in zoom-in-95 duration-150">
             <div className="flex items-start justify-between gap-4">
               <div>
-                <h3 className="text-lg font-bold text-[#043975]">
+                <h3 id="catatan-reviewer-title" className="text-lg font-bold text-[#043975]">
                   Catatan Evaluasi Reviewer
                 </h3>
                 <p className="text-xs text-[#52647A] mt-0.5 line-clamp-2">
@@ -395,6 +438,7 @@ export function ReviewerRiwayatView() {
               </div>
               <button
                 type="button"
+                aria-label="Tutup"
                 onClick={() => setSelectedItem(null)}
                 className="text-[#52647A] hover:text-[#172B43] p-1 rounded-md transition-colors cursor-pointer"
               >
@@ -403,7 +447,7 @@ export function ReviewerRiwayatView() {
             </div>
 
             {/* Status & Pagu Grid */}
-            <div className="grid grid-cols-2 gap-3 bg-[#EAF3FA] p-3.5 rounded-lg border border-[#C9D3DF]">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-[#EAF3FA] p-3.5 rounded-lg border border-[#C9D3DF]">
               <div>
                 <span className="text-[10px] font-bold text-[#043975] uppercase tracking-[0.5px] block mb-0.5">
                   Status Rekomendasi:

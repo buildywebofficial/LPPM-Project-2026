@@ -16,7 +16,7 @@ export const metadata: Metadata = {
     template: "%s · LPPM STIKOM PGRI Banyuwangi",
   },
   description:
-    "Sistem Informasi Lembaga Penelitian dan Pengabdian kepada Masyarakat (LPPM) STIKOM PGRI Banyuwangi — Portal Pengajuan Proposal, Verifikasi Berjenjang, Blind Review, dan Publikasi Ilmiah.",
+    "Sistem Informasi Lembaga Penelitian dan Pengabdian kepada Masyarakat (LPPM) STIKOM PGRI Banyuwangi: Portal Pengajuan Proposal, Verifikasi Berjenjang, Blind Review, dan Publikasi Ilmiah.",
   keywords: [
     "LPPM",
     "STIKOM PGRI Banyuwangi",
@@ -56,7 +56,7 @@ export default function RootLayout({
     <html lang="id" className={`${montserrat.variable} h-full antialiased`}>
       <body className="min-h-full flex flex-col font-sans bg-background text-foreground">
         {children}
-        <Toaster richColors position="top-right" />
+        <Toaster richColors position="bottom-right" />
       </body>
     </html>
   );

@@ -48,25 +48,53 @@ export function AdminDashboardView() {
     "all" | "verifikasi" | "reviewer" | "dokumen"
   >("all");
   const [queueItems, setQueueItems] = React.useState<AdminQueueItem[]>([]);
-  const [kpi, setKpi] = React.useState<typeof ADMIN_KPI_METRICS>([]);
+  const [kpi, setKpi] = React.useState<typeof ADMIN_KPI_METRICS>(ADMIN_KPI_METRICS);
+  const [loading, setLoading] = React.useState(true);
+  const [errorMsg, setErrorMsg] = React.useState<string | null>(null);
+  const [reloadTick, setReloadTick] = React.useState(0);
+  const [activePeriode, setActivePeriode] = React.useState("");
 
   // Data asli dari backend
   React.useEffect(() => {
     let batal = false;
+    setLoading(true);
+    setErrorMsg(null);
     (async () => {
       try {
-        const r = await fetch("/api/proposal?per=100");
-        const b = await r.json();
-        if (batal || b?.status !== "success" || !Array.isArray(b.data?.proposals)) return;
+        const [r, rp] = await Promise.all([
+          fetch("/api/proposal?per=100", { credentials: "include" }),
+          fetch("/api/admin/periode", { credentials: "include" }),
+        ]);
+        const [b, bp] = await Promise.all([
+          r.json().catch(() => null),
+          rp.json().catch(() => null),
+        ]);
+        if (batal) return;
+        const aktif = Array.isArray(bp?.data?.periode)
+          ? bp.data.periode.find((p: { aktif?: boolean; nama?: string }) => p.aktif)
+          : null;
+        if (aktif?.nama) setActivePeriode(String(aktif.nama));
+
+        if (!r.ok || b?.status !== "success" || !Array.isArray(b.data?.proposals)) {
+          setErrorMsg(b?.detail ?? `Gagal memuat data antrean (HTTP ${r.status}).`);
+          return;
+        }
         const props = b.data.proposals as Array<{
           id: string; judul?: string; jenis?: string; status?: string; createdAt?: string;
           dosen?: { nama?: string; nidn?: string }; programStudi?: { nama?: string };
+          dokumen?: { nomorSk?: string | null; nomorSt?: string | null } | null;
         }>;
         const hitung = (pred: (s: string) => boolean) => props.filter(p => pred(p.status ?? "")).length;
+        const siapSt = (p: (typeof props)[number]) =>
+          (p.status === "MENUNGGU_SK_ST" || p.status === "LOLOS") && !p.dokumen?.nomorSt;
 
         setQueueItems(props
-          .filter(p => HITUNG[p.status ?? ""] != null)
-          .slice(0, 8)
+          .filter(p => {
+            const tipe = HITUNG[p.status ?? ""];
+            if (!tipe) return false;
+            if (tipe === "dokumen" && p.dokumen?.nomorSt) return false;
+            return true;
+          })
           .map(p => {
             const tipe = HITUNG[p.status ?? ""] as "verifikasi" | "reviewer" | "dokumen";
             const href =
@@ -97,12 +125,16 @@ export function AdminDashboardView() {
           if (i === 0) return { ...m, value: String(hitung(s => s === "MENUNGGU_VERIFIKASI_ADMIN")) };
           if (i === 1) return { ...m, value: String(hitung(s => s === "MENUNGGU_REVIEW")) };
           if (i === 2) return { ...m, value: String(hitung(s => s === "PERLU_KEPUTUSAN")) };
-          return { ...m, value: String(hitung(s => s === "MENUNGGU_SK_ST" || s === "LOLOS")) };
+          return { ...m, value: String(props.filter(siapSt).length) };
         }));
-      } catch { /* tetap data awal */ }
+      } catch {
+        if (!batal) setErrorMsg("Tidak dapat terhubung ke server LPPM.");
+      } finally {
+        if (!batal) setLoading(false);
+      }
     })();
     return () => { batal = true; };
-  }, []);
+  }, [reloadTick]);
 
   const filteredItems = React.useMemo(() => {
     if (activeTab === "all") return queueItems;
@@ -120,6 +152,15 @@ export function AdminDashboardView() {
 
   return (
     <div className="space-y-6">
+      <div className="flex flex-col gap-0.5">
+        <h1 className="text-[22px] sm:text-[24px] font-bold text-[#043975] leading-snug">
+          Dashboard Admin LPPM
+        </h1>
+        <p className="text-xs sm:text-[13px] text-[#52647A]">
+          Ringkasan antrean operasional verifikasi berkas, penugasan reviewer, dan penerbitan Surat Tugas.
+        </p>
+      </div>
+
       {/* Alert Banner: hanya tampil bila benar-benar ada usulan menunggu verifikasi admin */}
       {counts.verifikasi > 0 && (
         <div className="bg-[#FFF5D6] border border-[#F5D075] rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-xs">
@@ -166,7 +207,7 @@ export function AdminDashboardView() {
             </div>
             <div className="my-2">
               <span className="text-3xl font-bold text-[#043975] leading-none">
-                {kpi.value}
+                {loading ? "…" : kpi.value}
               </span>
             </div>
             <p className="text-xs text-[#52647A] leading-snug">{kpi.subtext}</p>
@@ -320,7 +361,34 @@ export function AdminDashboardView() {
               </tr>
             </thead>
             <tbody className="divide-y divide-[#E4E9F0]">
-              {filteredItems.map((item) => (
+              {loading ? (
+                <tr>
+                  <td colSpan={5} className="px-5 py-10 text-center text-xs text-[#52647A]">
+                    Memuat antrean tindakan...
+                  </td>
+                </tr>
+              ) : errorMsg ? (
+                <tr>
+                  <td colSpan={5} className="px-5 py-10 text-center text-xs">
+                    <div className="text-[#B42318] font-semibold mb-2">{errorMsg}</div>
+                    <button
+                      type="button"
+                      onClick={() => setReloadTick((t) => t + 1)}
+                      className="px-3 py-1.5 text-xs font-semibold text-[#043975] bg-white border border-[#C9D3DF] rounded-md hover:bg-[#EAF3FA] cursor-pointer"
+                    >
+                      Coba Lagi
+                    </button>
+                  </td>
+                </tr>
+              ) : filteredItems.length === 0 ? (
+                <tr>
+                  <td colSpan={5} className="px-5 py-10 text-center text-xs text-[#52647A]">
+                    {queueItems.length === 0
+                      ? "Tidak ada antrean prioritas saat ini. Semua usulan sudah diproses."
+                      : "Tidak ada usulan pada kategori antrean ini."}
+                  </td>
+                </tr>
+              ) : filteredItems.map((item) => (
                 <tr
                   key={item.id}
                   className="hover:bg-[#F8FAFD] transition-colors"
@@ -399,9 +467,11 @@ export function AdminDashboardView() {
             </strong>{" "}
             usulan prioritas yang memerlukan tindak lanjut Admin.
           </div>
-          <div className="text-[11px]">
-            Siklus Hibah Internal T.A. 2025/2026 Genap
-          </div>
+          {activePeriode && (
+            <div className="text-[11px]">
+              {activePeriode}
+            </div>
+          )}
         </div>
       </div>
     </div>

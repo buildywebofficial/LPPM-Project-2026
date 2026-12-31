@@ -15,6 +15,7 @@ const BUCKET = {
   PERLU_REVISI: 'Perlu Revisi',
   LOLOS: 'Lolos',
   MENUNGGU_SK_ST: 'Lolos',
+  SELESAI: 'Lolos',
   DITOLAK: 'Ditolak',
 };
 
@@ -53,14 +54,14 @@ export async function rekap({ periodeId = null, tahunAkademik = null, programStu
     prisma.proposals.groupBy({ by: ['jenis'], where: batas, _count: { _all: true } }),
     prisma.proposals.groupBy({ by: ['status'], where: batas, _count: { _all: true } }),
     prisma.proposals.groupBy({
-      by: ['programStudiId'], where: { periodeId: periode.id },
+      by: ['programStudiId'], where: batas,
       _count: { _all: true },
     }),
     prisma.proposals.groupBy({
       by: ['periodeId'], where: batas, _count: { _all: true },
     }),
     prisma.reviews.count({
-      where: { proposal: { periodeId: periode.id } },
+      where: { proposal: batas },
     }),
   ]);
 

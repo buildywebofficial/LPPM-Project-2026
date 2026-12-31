@@ -34,16 +34,25 @@ import {
 } from "@/lib/schemas/profil";
 
 const LABEL_AKSI_ADMIN: Record<string, string> = {
+  buat_proposal: "Membuat Proposal",
+  ubah_proposal: "Memperbarui Proposal",
   submit: "Pengajuan Proposal",
   verifikasi: "Verifikasi Berkas",
   tugaskan_reviewer: "Menugaskan Reviewer",
   review: "Penilaian Reviewer",
   hasil_kombinasi: "Konsolidasi Hasil Review",
   keputusan: "Keputusan Rapat Pleno",
+  keputusan_rapat: "Keputusan Rapat Pleno",
   isi_sumber_dana: "Penetapan Sumber Dana",
   generate_sk: "Menerbitkan SK",
   generate_st: "Menerbitkan Surat Tugas",
 };
+
+function labelAksi(raw?: string | null): string {
+  const k = String(raw ?? "").toLowerCase();
+  if (!k) return "Aktivitas";
+  return LABEL_AKSI_ADMIN[k] ?? k.replaceAll("_", " ").replace(/\b\w/g, (c) => c.toUpperCase());
+}
 
 const LABEL_STATUS_ADMIN: Record<string, string> = {
   DRAFT: "Draf",
@@ -71,25 +80,22 @@ const LABEL_ROLE_ADMIN: Record<string, string> = {
 export function ProfilAdminView() {
   const [metrics, setMetrics] = React.useState(ADMIN_PROFILE_METRICS);
   const [sesi, setSesi] = React.useState<typeof ADMIN_SESSION_HISTORY>([]);
+  const [activePeriode, setActivePeriode] = React.useState("");
+  const [profilError, setProfilError] = React.useState<string | null>(null);
+  const [reloadTick, setReloadTick] = React.useState(0);
 
-  // Riwayat aktivitas = log audit asli, bukan contoh.
+  // Riwayat aktivitas pribadi admin dari log audit asli (difilter NIDN sendiri saat tersedia).
   React.useEffect(() => {
     let batal = false;
     (async () => {
       try {
-        const r = await fetch("/api/admin/audit?per=8");
-        const b = await r.json();
-        if (batal || b?.status !== "success") return;
-        setSesi((b.data?.audit ?? []).map((a: any) => ({
-          id: a.id,
-          time: new Date(a.waktu).toLocaleString("id-ID",
-            { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }),
-          action: LABEL_AKSI_ADMIN[String(a.aksi ?? "").toLowerCase()] ?? a.aksi ?? "Aktivitas",
-          target: a.proposal?.judul ?? a.keterangan ?? "—",
-          status: LABEL_STATUS_ADMIN[String(a.proposal?.status ?? "")] ?? a.proposal?.status ?? "—",
-          statusColor: "#176443",
-        })));
-      } catch { /* tetap kosong */ }
+        const rp = await fetch("/api/admin/periode", { credentials: "include" });
+        const bp = await rp.json().catch(() => null);
+        const aktif = Array.isArray(bp?.data?.periode)
+          ? bp.data.periode.find((p: { aktif?: boolean; nama?: string }) => p.aktif)
+          : null;
+        if (!batal && aktif?.nama) setActivePeriode(String(aktif.nama));
+      } catch { /* abaikan */ }
     })();
     return () => { batal = true; };
   }, []);
@@ -140,36 +146,70 @@ export function ProfilAdminView() {
     profileData.avatar
   );
 
-  // Data asli dari backend (/api/auth/me)
+  // Data asli dari backend (/api/auth/me) + riwayat aktivitas personal
   React.useEffect(() => {
     let batal = false;
+    setProfilError(null);
     (async () => {
       try {
-        const r = await fetch("/api/auth/me");
-        const b = await r.json();
+        const r = await fetch("/api/auth/me", { credentials: "include" });
+        const b = await r.json().catch(() => null);
         const u = b?.data?.user;
-        if (batal || b?.status !== "success" || !u) return;
+        if (batal) return;
+        if (!r.ok || b?.status !== "success" || !u) {
+          setProfilError(b?.detail ?? `Gagal memuat profil (HTTP ${r.status}).`);
+          return;
+        }
         setProfileData({
           nama: u.nama ?? "",
           nip: u.nidn ?? "",
-          jabatan: "—",
-          unit: u.programStudi?.nama ?? "—",
+          jabatan: "",
+          unit: u.programStudi?.nama ?? "LPPM STIKOM PGRI Banyuwangi",
           email: u.email ?? "",
-          noHp: "",
+          noHp: u.noHp ?? "",
           golongan: "",
-          avatar: null,
-          status: u.status ?? "—",
+          avatar: u.foto ?? null,
+          status: u.status ?? "",
           roles: Array.isArray(u.roles) ? u.roles : [],
-          hakAkses: Array.isArray(u.roles) ? u.roles.join(", ") : "—",
+          hakAkses: Array.isArray(u.roles) ? u.roles.join(", ") : "",
         });
-        setAvatarPreview(null);
-      } catch { /* tetap data awal */ }
+        setAvatarPreview(u.foto ?? null);
+
+        if (u.nidn) {
+          const ra = await fetch(`/api/admin/audit?per=8&nidn=${encodeURIComponent(u.nidn)}`, {
+            credentials: "include",
+          });
+          const ba = await ra.json().catch(() => null);
+          if (!batal && ra.ok && ba?.status === "success") {
+            setSesi((ba.data?.audit ?? []).map((a: any) => ({
+              id: a.id,
+              time: new Date(a.waktu).toLocaleString("id-ID",
+                { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }),
+              action: labelAksi(a.aksi),
+              target: a.proposal?.judul ?? a.keterangan ?? "—",
+              status: LABEL_STATUS_ADMIN[String(a.proposal?.status ?? "")] ?? (a.proposal?.status ? String(a.proposal.status).replaceAll("_", " ") : "—"),
+              statusColor: "#176443",
+            })));
+          }
+        }
+      } catch {
+        if (!batal) setProfilError("Tidak dapat terhubung ke server LPPM.");
+      }
     })();
     return () => { batal = true; };
-  }, []);
+  }, [reloadTick]);
 
   // State Modal
   const [isEditModalOpen, setIsEditModalOpen] = React.useState(false);
+
+  React.useEffect(() => {
+    if (!isEditModalOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setIsEditModalOpen(false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [isEditModalOpen]);
 
   // State Password Form Toggle
   const [showOldPass, setShowOldPass] = React.useState(false);
@@ -227,12 +267,12 @@ export function ProfilAdminView() {
     if (!file) return;
 
     if (file.size > 2 * 1024 * 1024) {
-      alert("Ukuran file foto maksimal 2 MB.");
+      showToast("Ukuran file foto maksimal 2 MB.");
       return;
     }
 
     if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
-      alert("Format file harus berupa JPG, PNG, atau WEBP.");
+      showToast("Format file harus berupa JPG, PNG, atau WEBP.");
       return;
     }
 
@@ -277,19 +317,27 @@ export function ProfilAdminView() {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         credentials: "include",
-        body: JSON.stringify({ email: data.email.trim() }),
+        body: JSON.stringify({
+          email: data.email.trim(),
+          noHp: data.noHp.trim(),
+          foto: avatarPreview,
+        }),
       });
       const body = await res.json().catch(() => null);
-      if (body?.status !== "success") {
+      if (!res.ok || body?.status !== "success") {
         showToast(`Gagal memperbarui profil: ${body?.detail ?? `Status ${res.status}`}`);
         return;
       }
+      const u = body?.data?.user;
+      const savedFoto = u?.foto ?? avatarPreview ?? null;
       setProfileData((prev) => ({
         ...prev,
-        email: data.email.trim(),
-        noHp: data.noHp,
-        avatar: avatarPreview,
+        email: u?.email ?? data.email.trim(),
+        noHp: u?.noHp ?? data.noHp.trim(),
+        avatar: savedFoto,
       }));
+      setAvatarPreview(savedFoto);
+      window.dispatchEvent(new Event("lppm:profile-updated"));
       setIsEditModalOpen(false);
       showToast("Profil Administrator berhasil disimpan ke database.");
     } catch {
@@ -341,9 +389,11 @@ export function ProfilAdminView() {
         </div>
 
         <div className="flex items-center gap-3 self-stretch sm:self-auto justify-between sm:justify-end">
-          <span className="text-[12px] font-semibold text-[#52647A] bg-white border border-[#C9D3DF] px-3 py-1.5 rounded-lg shadow-2xs">
-            T.A. 2025/2026 Genap
-          </span>
+          {activePeriode && (
+            <span className="text-[12px] font-semibold text-[#52647A] bg-white border border-[#C9D3DF] px-3 py-1.5 rounded-lg shadow-2xs">
+              {activePeriode}
+            </span>
+          )}
           <button
             type="button"
             onClick={openEditModal}
@@ -355,6 +405,20 @@ export function ProfilAdminView() {
         </div>
       </div>
 
+      {/* Error banner bila gagal memuat profil */}
+      {profilError && (
+        <div className="bg-[#FDEDEA] border border-[#F7B5A9] rounded-xl p-4 flex items-center justify-between gap-3 text-xs text-[#B42318]">
+          <span className="font-semibold">{profilError}</span>
+          <button
+            type="button"
+            onClick={() => setReloadTick((t) => t + 1)}
+            className="px-3 py-1 bg-white border border-[#F7B5A9] rounded-md font-semibold hover:bg-[#FEF2F2] cursor-pointer"
+          >
+            Coba Lagi
+          </button>
+        </div>
+      )}
+
       {/* Hero Card Profil Admin (All-in-One SSO Card) */}
       <div className="bg-white border border-[#C9D3DF] rounded-2xl p-6 sm:p-7 shadow-xs flex flex-col md:flex-row items-center md:items-start gap-6">
         {/* Avatar Bulat Besar */}
@@ -364,6 +428,8 @@ export function ProfilAdminView() {
               <img
                 src={profileData.avatar}
                 alt={profileData.nama}
+                width={112}
+                height={112}
                 className="w-full h-full object-cover"
               />
             ) : (
@@ -392,7 +458,9 @@ export function ProfilAdminView() {
               {profileData.nama}
             </h2>
             <div className="text-[13px] text-[#52647A] font-medium mt-1">
-              NIP {profileData.nip} · {profileData.jabatan} · {profileData.golongan}
+              {[profileData.nip ? `NIP ${profileData.nip}` : "", profileData.jabatan, profileData.golongan]
+                .filter((v) => v && v !== "—")
+                .join(" · ")}
             </div>
             <div className="text-[12px] text-[#64748B] mt-0.5">
               {profileData.unit}
@@ -727,7 +795,9 @@ export function ProfilAdminView() {
 
           <div className="pt-4 mt-4 border-t border-[#E4E9F0] flex items-center justify-between text-[11px] text-[#52647A]">
             <span>Hak Akses Terverifikasi</span>
-            <span className="font-bold text-[#166534]">LPPM Super Admin</span>
+            <span className="font-bold text-[#166534]">
+              {profileData.roles.map((r) => LABEL_ROLE_ADMIN[r] ?? r).join(", ") || "—"}
+            </span>
           </div>
         </div>
       </div>
@@ -769,6 +839,8 @@ export function ProfilAdminView() {
                     <img
                       src={avatarPreview}
                       alt="Preview"
+                      width={80}
+                      height={80}
                       className="w-full h-full object-cover"
                     />
                   ) : (

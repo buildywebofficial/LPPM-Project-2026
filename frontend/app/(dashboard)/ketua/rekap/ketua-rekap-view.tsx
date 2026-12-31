@@ -1,7 +1,6 @@
 "use client";
 
 import * as React from "react";
-import Link from "next/link";
 import {
   Printer,
   Search,
@@ -10,13 +9,9 @@ import {
   CheckCircle2,
   Clock,
   AlertCircle,
-  FileText,
-  BarChart2,
 } from "lucide-react";
+import { getActiveRole } from "@/lib/auth";
 import {
-  KETUA_REKAP_KPI,
-  KETUA_PRODI_MATRIX,
-  KETUA_PROPOSALS_LIST,
   type KetuaProposalDetail,
   type KetuaProdiMatrixRow,
 } from "@/lib/data/ketua-rekap-data";
@@ -31,66 +26,112 @@ function rupiah(n: number): string {
 }
 
 const PETA_STATUS: Record<string, { status: "didanai" | "proses" | "ditolak"; label: string }> = {
-  LOLOS: { status: "didanai", label: "Didanai" },
+  LOLOS: { status: "didanai", label: "Lolos / Didanai" },
+  MENUNGGU_SK_ST: { status: "didanai", label: "Siap SK/ST" },
   SELESAI: { status: "didanai", label: "Selesai" },
+  PERLU_REVISI: { status: "proses", label: "Perlu Revisi" },
+  MENUNGGU_ADMIN: { status: "proses", label: "Verifikasi Admin" },
+  MENUNGGU_KAPRODI: { status: "proses", label: "Verifikasi Kaprodi" },
+  MENUNGGU_REVIEW: { status: "proses", label: "Peninjauan Reviewer" },
   DITERIMA_KAPRODI: { status: "proses", label: "Dalam Proses" },
-  DITOLAK: { status: "ditolak", label: "Ditolak" },
+  DITOLAK: { status: "ditolak", label: "Tidak Lolos" },
 };
 
 export function KetuaRekapView() {
-  const [filterYear, setFilterYear] = React.useState("2026");
+  const [filterYear, setFilterYear] = React.useState("all");
   const [filterProdi, setFilterProdi] = React.useState("all");
   const [filterSchema, setFilterSchema] = React.useState("all");
   const [filterStatus, setFilterStatus] = React.useState("all");
   const [searchQuery, setSearchQuery] = React.useState("");
-
-  const [kpi, setKpi] = React.useState(KETUA_REKAP_KPI);
-  const [matrix, setMatrix] = React.useState(KETUA_PRODI_MATRIX);
-  const [daftar, setDaftar] = React.useState<KetuaProposalDetail[]>(KETUA_PROPOSALS_LIST);
+  const [isAdmin, setIsAdmin] = React.useState(false);
+  const [loading, setLoading] = React.useState(true);
+  const [errorMsg, setErrorMsg] = React.useState<string | null>(null);
+  const [reloadTick, setReloadTick] = React.useState(0);
+  const [activePeriode, setActivePeriode] = React.useState<string>("");
 
   const [rawProps, setRawProps] = React.useState<Array<{
     id: string; judul?: string; abstrak?: string | null; jenis?: string; status?: string;
     anggaran?: number | string | null; createdAt?: string;
     dosen?: { nama?: string; nidn?: string }; programStudi?: { kode?: string; nama?: string };
-    reviews?: Array<{ urutanReviewer?: number; skor?: number | null; rekomendasi?: string | null }>;
+    reviews?: Array<{ urutanReviewer?: number; rekomendasi?: string | null }>;
   }>>([]);
+
+  React.useEffect(() => {
+    const role = getActiveRole();
+    const admin = role === "ADMIN";
+    setIsAdmin(admin);
+    if (admin) {
+      document.title = "Rekapitulasi Usulan · LPPM STIKOM PGRI Banyuwangi";
+    }
+    fetch("/api/rekap/periode", { credentials: "include" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((b) => {
+        const aktif = Array.isArray(b?.data?.periode)
+          ? b.data.periode.find((p: { isActive?: boolean; nama?: string }) => p.isActive)
+          : null;
+        if (aktif?.nama) setActivePeriode(String(aktif.nama));
+      })
+      .catch(() => {});
+  }, []);
 
   // Data asli dari backend
   React.useEffect(() => {
     let batal = false;
+    setLoading(true);
+    setErrorMsg(null);
     (async () => {
       try {
-        const r = await fetch("/api/proposal?per=100");
-        const b = await r.json();
-        if (batal || b?.status !== "success" || !Array.isArray(b.data?.proposals)) return;
-        setRawProps(b.data.proposals);
-      } catch { /* tetap data awal */ }
+        const r = await fetch("/api/proposal?per=100", { credentials: "include" });
+        const b = await r.json().catch(() => null);
+        if (batal) return;
+        if (!r.ok || b?.status !== "success" || !Array.isArray(b.data?.proposals)) {
+          setErrorMsg(b?.detail ?? `Gagal memuat rekapitulasi usulan (HTTP ${r.status}).`);
+          return;
+        }
+        setRawProps(b.data.proposals.filter((p: { status?: string }) => p.status !== "DRAFT"));
+      } catch {
+        if (!batal) setErrorMsg("Tidak dapat terhubung ke server LPPM.");
+      } finally {
+        if (!batal) setLoading(false);
+      }
     })();
     return () => { batal = true; };
-  }, []);
+  }, [reloadTick]);
 
-  // Hitung daftar, KPI, dan matriks secara dinamis mengikuti filterYear
-  React.useEffect(() => {
-    const list: KetuaProposalDetail[] = rawProps.map((p) => {
+  const daftar = React.useMemo<KetuaProposalDetail[]>(() => {
+    return rawProps.map((p) => {
       const putusan = PETA_STATUS[p.status ?? ""];
       const st = putusan ?? { status: "proses" as const, label: (p.status ?? "Dalam Proses").replaceAll("_", " ") };
       const skema = p.jenis === "PENGABDIAN" ? "Pengabdian" as const
         : p.jenis === "KKN" ? "KKN" as const : "Penelitian" as const;
       const ang = p.anggaran ? Number(p.anggaran) : 0;
       const revs = Array.isArray(p.reviews) ? p.reviews : [];
-      const skorList = revs
-        .map((r) => (r.skor != null && Number.isFinite(Number(r.skor)) ? Number(r.skor) : null))
-        .filter((n): n is number => n !== null);
-      const avgSkor = skorList.length > 0
-        ? (skorList.reduce((a, b) => a + b, 0) / skorList.length)
-        : null;
-      const scoreStr = avgSkor !== null
-        ? (Number.isInteger(avgSkor) ? String(avgSkor) : avgSkor.toFixed(1))
-        : "—";
-      const scoreDetailStr = revs
-        .filter((r) => r.skor != null)
-        .map((r) => `R${r.urutanReviewer ?? "?"}: ${r.skor}`)
-        .join(" · ");
+      const terisi = revs.filter((r) => r.rekomendasi);
+      const rekomendasiSummary =
+        terisi.length === 0
+          ? "Menunggu"
+          : terisi.every((r) => r.rekomendasi === "TERIMA")
+            ? "Diterima"
+            : terisi.some((r) => r.rekomendasi === "REVISI")
+              ? "Perlu Revisi"
+              : terisi.some((r) => r.rekomendasi === "TOLAK")
+                ? "Ditolak"
+                : "Menunggu";
+      const rekomendasiDetail =
+        terisi.length > 0
+          ? terisi
+              .map(
+                (r) =>
+                  `R${r.urutanReviewer ?? ""}: ${
+                    r.rekomendasi === "TERIMA"
+                      ? "Diterima"
+                      : r.rekomendasi === "REVISI"
+                        ? "Revisi"
+                        : r.rekomendasi
+                  }`
+              )
+              .join(" · ")
+          : "Belum ada penilaian reviewer";
       return {
         id: p.id,
         year: tahun(p.createdAt),
@@ -100,69 +141,50 @@ export function KetuaRekapView() {
         judul: p.judul ?? "",
         ketua: p.dosen?.nama ?? "—",
         nidn: p.dosen?.nidn ?? "—",
-        score: scoreStr,
-        scoreDetail: scoreDetailStr,
+        score: rekomendasiSummary,
+        scoreDetail: rekomendasiDetail,
         pagu: ang > 0 ? rupiah(ang) : "—",
         status: st.status,
         statusLabel: st.label,
         abstract: p.abstrak ?? "—",
       };
     });
-    setDaftar(list);
-
-    const props = filterYear === "all" ? rawProps : rawProps.filter((p) => tahun(p.createdAt) === filterYear);
-    const filteredByYear = filterYear === "all" ? list : list.filter((x) => x.year === filterYear);
-    const lolos = filteredByYear.filter((x) => x.status === "didanai").length;
-    const ditolak = filteredByYear.filter((x) => x.status === "ditolak").length;
-    const totalDana = props.reduce((a, p) => a + (p.anggaran ? Number(p.anggaran) : 0), 0);
-    const dosenUnik = new Set(props.map((p) => p.dosen?.nidn || p.dosen?.nama).filter(Boolean));
-    setKpi({
-      totalUsulan: filteredByYear.length,
-      lolos,
-      kelulusanRate: filteredByYear.length ? `${((lolos / filteredByYear.length) * 100).toFixed(1)}%` : "0%",
-      dosen: dosenUnik.size,
-      totalDana: rupiah(totalDana),
-      serapanRate: totalDana ? "100%" : "0%",
-    });
-
-    const prodis = [...new Set(filteredByYear.map((x) => x.prodiName))];
-    const rows: KetuaProdiMatrixRow[] = prodis.map((nama) => {
-      const subset = filteredByYear.filter((x) => x.prodiName === nama);
-      const l = subset.filter((x) => x.status === "didanai").length;
-      const d = subset.filter((x) => x.status === "ditolak").length;
-      const dalam = subset.filter((x) => x.status === "proses").length;
-      const dana = props
-        .filter((p) => (p.programStudi?.nama ?? "—") === nama)
-        .reduce((a, p) => a + (p.anggaran ? Number(p.anggaran) : 0), 0);
-      return {
-        prodi: nama,
-        usulanMasuk: subset.length,
-        lolos: l,
-        dalamPenilaian: dalam,
-        tidakLolos: d,
-        kelulusan: subset.length ? `${((l / subset.length) * 100).toFixed(1)}%` : "0%",
-        totalDana: rupiah(dana),
-        targetSinta: "—",
-        targetHki: "—",
-      };
-    });
-    rows.push({
-      prodi: "TOTAL",
-      usulanMasuk: filteredByYear.length,
-      lolos,
-      dalamPenilaian: filteredByYear.filter((x) => x.status === "proses").length,
-      tidakLolos: ditolak,
-      kelulusan: filteredByYear.length ? `${((lolos / filteredByYear.length) * 100).toFixed(1)}%` : "0%",
-      totalDana: rupiah(totalDana),
-      targetSinta: "—",
-      targetHki: "—",
-      isTotal: true,
-    });
-    setMatrix(rows);
-  }, [rawProps, filterYear]);
+  }, [rawProps]);
 
   const [activeModalProposal, setActiveModalProposal] =
     React.useState<KetuaProposalDetail | null>(null);
+
+  React.useEffect(() => {
+    if (!activeModalProposal) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setActiveModalProposal(null);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [activeModalProposal]);
+
+  const yearOptions = React.useMemo(() => {
+    const yrs = new Set<string>();
+    for (const p of rawProps) {
+      if (p.createdAt) {
+        const y = new Date(p.createdAt).getFullYear();
+        if (!Number.isNaN(y)) yrs.add(String(y));
+      }
+    }
+    return [...yrs].sort((a, b) => Number(b) - Number(a));
+  }, [rawProps]);
+
+  const prodiOptions = React.useMemo(() => {
+    const map = new Map<string, string>();
+    for (const p of rawProps) {
+      const kode = p.programStudi?.kode;
+      const nama = p.programStudi?.nama;
+      if (kode && nama && !map.has(kode)) map.set(kode, nama);
+    }
+    return [...map.entries()]
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([kode, nama]) => ({ kode, nama }));
+  }, [rawProps]);
 
   // Filtered proposals
   const filteredProposals = React.useMemo(() => {
@@ -182,6 +204,79 @@ export function KetuaRekapView() {
     });
   }, [daftar, filterYear, filterProdi, filterSchema, filterStatus, searchQuery]);
 
+  // KPI & matriks selalu sinkron dengan filter aktif
+  const { kpi, matrix, prodiBreakdown } = React.useMemo(() => {
+    const filteredIds = new Set(filteredProposals.map((x) => x.id));
+    const props = rawProps.filter((p) => filteredIds.has(p.id));
+    const lolos = filteredProposals.filter((x) => x.status === "didanai").length;
+    const ditolak = filteredProposals.filter((x) => x.status === "ditolak").length;
+    const totalDana = props.reduce((a, p) => a + (p.anggaran ? Number(p.anggaran) : 0), 0);
+    const dosenUnik = new Set(props.map((p) => p.dosen?.nidn || p.dosen?.nama).filter(Boolean));
+    const prodiCounts = new Map<string, number>();
+    for (const item of filteredProposals) {
+      prodiCounts.set(item.prodi, (prodiCounts.get(item.prodi) ?? 0) + 1);
+    }
+    const breakdown = [...prodiCounts.entries()]
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([kode, n]) => `${n} ${kode}`)
+      .join(" · ");
+
+    const prodis = [...new Set(filteredProposals.map((x) => x.prodiName))];
+    const rows: KetuaProdiMatrixRow[] = prodis.map((nama) => {
+      const subset = filteredProposals.filter((x) => x.prodiName === nama);
+      const l = subset.filter((x) => x.status === "didanai").length;
+      const d = subset.filter((x) => x.status === "ditolak").length;
+      const dalam = subset.filter((x) => x.status === "proses").length;
+      const dana = props
+        .filter((p) => (p.programStudi?.nama ?? "—") === nama)
+        .reduce((a, p) => a + (p.anggaran ? Number(p.anggaran) : 0), 0);
+      return {
+        prodi: nama,
+        usulanMasuk: subset.length,
+        lolos: l,
+        dalamPenilaian: dalam,
+        tidakLolos: d,
+        kelulusan: subset.length ? `${((l / subset.length) * 100).toFixed(1)}%` : "0%",
+        totalDana: rupiah(dana),
+      };
+    });
+    if (rows.length > 0) {
+      rows.push({
+        prodi: "TOTAL",
+        usulanMasuk: filteredProposals.length,
+        lolos,
+        dalamPenilaian: filteredProposals.filter((x) => x.status === "proses").length,
+        tidakLolos: ditolak,
+        kelulusan: filteredProposals.length ? `${((lolos / filteredProposals.length) * 100).toFixed(1)}%` : "0%",
+        totalDana: rupiah(totalDana),
+        isTotal: true,
+      });
+    }
+
+    return {
+      kpi:
+        filteredProposals.length === 0
+          ? {
+              totalUsulan: 0,
+              lolos: 0,
+              kelulusanRate: "0%",
+              dosen: 0,
+              totalDana: "Rp 0",
+              serapanRate: "0%",
+            }
+          : {
+              totalUsulan: filteredProposals.length,
+              lolos,
+              kelulusanRate: `${((lolos / filteredProposals.length) * 100).toFixed(1)}%`,
+              dosen: dosenUnik.size,
+              totalDana: rupiah(totalDana),
+              serapanRate: totalDana ? "Total dana usulan" : "0%",
+            },
+      matrix: rows,
+      prodiBreakdown: breakdown,
+    };
+  }, [rawProps, filteredProposals]);
+
   const handlePrint = () => {
     window.print();
   };
@@ -191,13 +286,6 @@ export function KetuaRekapView() {
       {/* Page Header */}
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
         <div>
-          <div className="flex items-center gap-2 text-xs font-semibold text-[#52647A] mb-1">
-            <Link href="/ketua" className="hover:text-[#043975] transition-colors">
-              Ruang Ketua LPPM
-            </Link>
-            <span>/</span>
-            <span className="text-[#043975]">Rekapitulasi Usulan</span>
-          </div>
           <h1 className="text-[22px] sm:text-[24px] font-bold text-[#043975] leading-snug">
             Rekapitulasi Usulan Riset & Abdimas
           </h1>
@@ -226,7 +314,7 @@ export function KetuaRekapView() {
             {kpi.totalUsulan}
           </div>
           <span className="text-[11px] text-[#64748B]">
-            {filterYear === "all" ? "Seluruh periode tercatat" : `Periode T.A. ${filterYear}`}
+            {prodiBreakdown || "Belum ada usulan pada filter ini"}
           </span>
         </div>
 
@@ -246,61 +334,72 @@ export function KetuaRekapView() {
           <span className="text-[11px] font-bold text-[#52647A] uppercase tracking-wide">
             Dosen Partisipasi
           </span>
-          <div className="text-2xl sm:text-3xl font-extrabold text-[#0384D6] my-1">
+          <div className="text-2xl sm:text-3xl font-extrabold text-[#026AA7] my-1">
             {kpi.dosen}
           </div>
-          <span className="text-[11px] text-[#64748B]">Ketua pengusul aktif tercatat</span>
+          <span className="text-[11px] text-[#64748B]">Ketua pengusul unik</span>
         </div>
 
         <div className="bg-white border border-[#C9D3DF] rounded-xl p-4 sm:p-5 shadow-2xs">
           <span className="text-[11px] font-bold text-[#52647A] uppercase tracking-wide">
-            Total Dana Terserap
+            Total Dana Usulan
           </span>
           <div className="text-xl sm:text-2xl font-extrabold text-[#172B43] my-1">
             {kpi.totalDana}
           </div>
-          <span className="text-[11px] text-[#176443] font-semibold">
-            Akumulasi pagu usulan terdaftar
+          <span className="text-[11px] text-[#52647A] font-semibold">
+            Berdasarkan pagu proposal terfilter
           </span>
         </div>
       </div>
 
       {/* Filter Panel Interaktif */}
-      <div className="bg-white border border-[#C9D3DF] rounded-xl p-4 sm:p-5 flex flex-col md:flex-row items-stretch md:items-center justify-between gap-4 shadow-2xs bg-[#F8FAFC]">
-        <div className="flex flex-wrap items-center gap-3">
+      <div className="border border-[#C9D3DF] rounded-xl p-4 flex flex-col xl:flex-row xl:flex-wrap items-stretch xl:items-center justify-between gap-3 shadow-2xs bg-[#F8FAFC] overflow-hidden">
+        <div className="flex flex-wrap items-center gap-2.5 min-w-0">
           <div className="flex items-center gap-1.5">
-            <label className="text-xs font-bold text-[#52647A]">Tahun:</label>
+            <label htmlFor="ketua-filter-tahun" className="text-xs font-bold text-[#52647A]">Tahun:</label>
             <select
+              id="ketua-filter-tahun"
+              aria-label="Filter Tahun Anggaran"
               value={filterYear}
               onChange={(e) => setFilterYear(e.target.value)}
-              className="text-xs bg-white border border-[#C9D3DF] rounded-lg px-2.5 py-1.5 text-[#172B43] outline-none focus:border-[#0384D6]"
+              className="text-xs bg-white border border-[#C9D3DF] rounded-lg px-2.5 py-1.5 text-[#172B43] outline-none focus:border-[#026AA7]"
             >
-              <option value="2026">T.A. 2026</option>
-              <option value="2025">T.A. 2025</option>
-              <option value="2024">T.A. 2024</option>
               <option value="all">Semua Tahun</option>
+              {yearOptions.map((y) => (
+                <option key={y} value={y}>
+                  T.A. {y}
+                </option>
+              ))}
             </select>
           </div>
 
           <div className="flex items-center gap-1.5">
-            <label className="text-xs font-bold text-[#52647A]">Prodi:</label>
+            <label htmlFor="ketua-filter-prodi" className="text-xs font-bold text-[#52647A]">Prodi:</label>
             <select
+              id="ketua-filter-prodi"
+              aria-label="Filter Program Studi"
               value={filterProdi}
               onChange={(e) => setFilterProdi(e.target.value)}
-              className="text-xs bg-white border border-[#C9D3DF] rounded-lg px-2.5 py-1.5 text-[#172B43] outline-none focus:border-[#0384D6]"
+              className="text-xs bg-white border border-[#C9D3DF] rounded-lg px-2.5 py-1.5 text-[#172B43] outline-none focus:border-[#026AA7]"
             >
               <option value="all">Semua Prodi</option>
-              <option value="TI">S1 Teknik Informatika</option>
-              <option value="MI">D3 Manajemen Informatika</option>
+              {prodiOptions.map((p) => (
+                <option key={p.kode} value={p.kode}>
+                  {p.nama}
+                </option>
+              ))}
             </select>
           </div>
 
           <div className="flex items-center gap-1.5">
-            <label className="text-xs font-bold text-[#52647A]">Kegiatan:</label>
+            <label htmlFor="ketua-filter-kegiatan" className="text-xs font-bold text-[#52647A]">Kegiatan:</label>
             <select
+              id="ketua-filter-kegiatan"
+              aria-label="Filter Jenis Kegiatan"
               value={filterSchema}
               onChange={(e) => setFilterSchema(e.target.value)}
-              className="text-xs bg-white border border-[#C9D3DF] rounded-lg px-2.5 py-1.5 text-[#172B43] outline-none focus:border-[#0384D6]"
+              className="text-xs bg-white border border-[#C9D3DF] rounded-lg px-2.5 py-1.5 text-[#172B43] outline-none focus:border-[#026AA7]"
             >
               <option value="all">Semua Kegiatan</option>
               <option value="Penelitian">Penelitian</option>
@@ -310,28 +409,30 @@ export function KetuaRekapView() {
           </div>
 
           <div className="flex items-center gap-1.5">
-            <label className="text-xs font-bold text-[#52647A]">Status:</label>
+            <label htmlFor="ketua-filter-status" className="text-xs font-bold text-[#52647A]">Status:</label>
             <select
+              id="ketua-filter-status"
+              aria-label="Filter Status Seleksi"
               value={filterStatus}
               onChange={(e) => setFilterStatus(e.target.value)}
-              className="text-xs bg-white border border-[#C9D3DF] rounded-lg px-2.5 py-1.5 text-[#172B43] outline-none focus:border-[#0384D6]"
+              className="text-xs bg-white border border-[#C9D3DF] rounded-lg px-2.5 py-1.5 text-[#172B43] outline-none focus:border-[#026AA7]"
             >
               <option value="all">Semua Status</option>
               <option value="didanai">Lolos / Didanai</option>
-              <option value="proses">Dalam Penilaian</option>
-              <option value="ditolak">Tidak Lolos</option>
+              <option value="proses">Dalam Proses / Revisi</option>
             </select>
           </div>
         </div>
 
-        <div className="relative w-full md:w-72">
+        <div className="relative w-full xl:w-52 shrink-0">
           <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-[#64748B]" />
           <input
             type="text"
+            aria-label="Cari judul atau nama dosen pengusul"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Cari judul atau nama dosen pengusul..."
-            className="w-full pl-9 pr-3 py-1.5 text-xs bg-white border border-[#C9D3DF] rounded-lg text-[#172B43] placeholder-[#94A3B8] outline-none focus:border-[#0384D6]"
+            placeholder="Cari judul atau dosen..."
+            className="w-full pl-9 pr-3 py-1.5 text-xs bg-white border border-[#C9D3DF] rounded-lg text-[#172B43] placeholder-[#64748B] outline-none focus:border-[#026AA7]"
           />
         </div>
       </div>
@@ -348,7 +449,7 @@ export function KetuaRekapView() {
             </p>
           </div>
           <span className="text-xs text-[#52647A] font-semibold bg-slate-100 px-2.5 py-1 rounded-md">
-            Semester Genap 2025/2026
+            {activePeriode || (filterYear === "all" ? "Semua Tahun" : `T.A. ${filterYear}`)}
           </span>
         </div>
 
@@ -362,36 +463,40 @@ export function KetuaRekapView() {
                 <th className="py-3 px-3">Dalam Penilaian</th>
                 <th className="py-3 px-3">Tidak Lolos</th>
                 <th className="py-3 px-3">Kelulusan</th>
-                <th className="py-3 px-3">Total Alokasi Dana</th>
-                <th className="py-3 px-3">Target SINTA</th>
-                <th className="py-3 px-4">Target HKI</th>
+                <th className="py-3 px-4">Total Alokasi Dana</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[#E4E9F0] text-[#172B43]">
-              {matrix.map((row, idx) => (
-                <tr
-                  key={idx}
-                  className={`transition-colors ${
-                    row.isTotal ? "bg-[#F8FAFD] font-bold" : "hover:bg-[#F8FAFD]"
-                  }`}
-                >
-                  <td className="py-3 px-4">
-                    <strong>{row.prodi}</strong>
+              {matrix.length === 0 ? (
+                <tr>
+                  <td colSpan={7} className="py-8 text-center text-[#52647A]">
+                    {loading ? "Memuat matriks..." : "Belum ada data untuk matriks komparasi."}
                   </td>
-                  <td className="py-3 px-3">{row.usulanMasuk} usulan</td>
-                  <td className="py-3 px-3 text-[#176443] font-bold">
-                    {row.lolos} usulan
-                  </td>
-                  <td className="py-3 px-3">{row.dalamPenilaian} usulan</td>
-                  <td className="py-3 px-3">{row.tidakLolos} usulan</td>
-                  <td className="py-3 px-3 font-semibold">{row.kelulusan}</td>
-                  <td className="py-3 px-3 font-bold text-[#043975]">
-                    {row.totalDana}
-                  </td>
-                  <td className="py-3 px-3 text-[#52647A]">{row.targetSinta}</td>
-                  <td className="py-3 px-4 text-[#52647A]">{row.targetHki}</td>
                 </tr>
-              ))}
+              ) : (
+                matrix.map((row, idx) => (
+                  <tr
+                    key={idx}
+                    className={`transition-colors ${
+                      row.isTotal ? "bg-[#F8FAFD] font-bold" : "hover:bg-[#F8FAFD]"
+                    }`}
+                  >
+                    <td className="py-3 px-4">
+                      <strong>{row.prodi}</strong>
+                    </td>
+                    <td className="py-3 px-3">{row.usulanMasuk} usulan</td>
+                    <td className="py-3 px-3 text-[#176443] font-bold">
+                      {row.lolos} usulan
+                    </td>
+                    <td className="py-3 px-3">{row.dalamPenilaian} usulan</td>
+                    <td className="py-3 px-3">{row.tidakLolos} usulan</td>
+                    <td className="py-3 px-3 font-semibold">{row.kelulusan}</td>
+                    <td className="py-3 px-4 font-bold text-[#043975]">
+                      {row.totalDana}
+                    </td>
+                  </tr>
+                ))
+              )}
             </tbody>
           </table>
         </div>
@@ -423,17 +528,55 @@ export function KetuaRekapView() {
                 <th className="py-3 px-4">Judul & Ketua Pengusul</th>
                 <th className="py-3 px-4 w-[160px]">Program Studi</th>
                 <th className="py-3 px-4 w-[110px]">Jenis Kegiatan</th>
-                <th className="py-3 px-4 w-[110px]">Nilai Reviewer</th>
+                <th className="py-3 px-4 w-[130px]">Rekomendasi Reviewer</th>
                 <th className="py-3 px-4 w-[130px]">Pagu Disetujui</th>
                 <th className="py-3 px-4 w-[130px]">Status Seleksi</th>
                 <th className="py-3 px-4 w-[80px] text-right">Aksi</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[#E4E9F0] text-[#172B43]">
-              {filteredProposals.length === 0 ? (
+              {loading ? (
                 <tr>
                   <td colSpan={9} className="py-12 text-center text-[#52647A]">
-                    Tidak ada usulan proposal yang sesuai dengan filter pencarian.
+                    Memuat data rekapitulasi usulan...
+                  </td>
+                </tr>
+              ) : errorMsg ? (
+                <tr>
+                  <td colSpan={9} className="py-12 text-center">
+                    <div className="text-[#B42318] font-semibold mb-2">{errorMsg}</div>
+                    <button
+                      type="button"
+                      onClick={() => setReloadTick((t) => t + 1)}
+                      className="px-3 py-1.5 text-xs font-semibold text-[#043975] bg-white border border-[#C9D3DF] rounded-md hover:bg-[#EAF3FA] cursor-pointer"
+                    >
+                      Coba Lagi
+                    </button>
+                  </td>
+                </tr>
+              ) : filteredProposals.length === 0 ? (
+                <tr>
+                  <td colSpan={9} className="py-12 text-center text-[#52647A]">
+                    {daftar.length === 0 ? (
+                      "Belum ada usulan proposal yang masuk."
+                    ) : (
+                      <div className="flex flex-col items-center gap-2">
+                        <span>Tidak ada usulan proposal yang sesuai dengan filter pencarian.</span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setFilterYear("all");
+                            setFilterProdi("all");
+                            setFilterSchema("all");
+                            setFilterStatus("all");
+                            setSearchQuery("");
+                          }}
+                          className="px-3 py-1 text-xs font-semibold text-[#043975] bg-white border border-[#C9D3DF] rounded-md hover:bg-[#EAF3FA] cursor-pointer"
+                        >
+                          Reset Filter
+                        </button>
+                      </div>
+                    )}
                   </td>
                 </tr>
               ) : (
@@ -441,7 +584,7 @@ export function KetuaRekapView() {
                   <tr key={prop.id} className="hover:bg-[#F8FAFD] transition-colors">
                     <td className="py-3 px-4 font-semibold text-[#52647A]">{idx + 1}</td>
                     <td className="py-3 px-4 whitespace-nowrap">
-                      <strong className="text-[#043975] font-mono text-xs">
+                      <strong className="text-[#043975] font-mono text-xs" title={prop.id}>
                         {prop.id.slice(0, 8).toUpperCase()}
                       </strong>
                     </td>
@@ -459,8 +602,18 @@ export function KetuaRekapView() {
                         {prop.schema}
                       </span>
                     </td>
-                    <td className="py-3 px-4 whitespace-nowrap font-bold text-[#172B43]">
-                      {prop.score} <span className="font-normal text-[11px] text-[#64748B]">/ 100</span>
+                    <td className="py-3 px-4 whitespace-nowrap font-semibold text-[#172B43]">
+                      <span
+                        className={
+                          prop.score === "Diterima"
+                            ? "text-[#176443]"
+                            : prop.score === "Perlu Revisi"
+                              ? "text-[#854D0E]"
+                              : "text-[#52647A]"
+                        }
+                      >
+                        {prop.score}
+                      </span>
                     </td>
                     <td className="py-3 px-4 whitespace-nowrap font-bold text-[#043975]">
                       {prop.pagu}
@@ -474,7 +627,7 @@ export function KetuaRekapView() {
                       ) : prop.status === "proses" ? (
                         <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-bold bg-[#FFF5D6] text-[#704B00] border border-[#F5D075]">
                           <Clock className="w-3 h-3" />
-                          Dalam Penilaian
+                          {prop.statusLabel}
                         </span>
                       ) : (
                         <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-bold bg-[#FDEDEA] text-[#B42318] border border-[#F7B5A9]">
@@ -507,12 +660,13 @@ export function KetuaRekapView() {
           className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs"
           role="dialog"
           aria-modal="true"
+          aria-labelledby="modal-detail-rekap-title"
         >
           <div className="bg-white rounded-2xl border border-[#C9D3DF] max-w-xl w-full p-6 shadow-xl space-y-4 animate-in fade-in zoom-in-95 duration-150 max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between border-b border-[#E4E9F0] pb-3">
               <div>
-                <h3 className="text-base font-bold text-[#043975]">
-                  Detail Usulan ({activeModalProposal.id})
+                <h3 id="modal-detail-rekap-title" className="text-base font-bold text-[#043975]">
+                  Detail Usulan ({activeModalProposal.id.slice(0, 8).toUpperCase()})
                 </h3>
                 <span className="text-[11px] text-[#52647A]">
                   Informasi rekapitulasi penilaian dan alokasi dana pimpinan
@@ -520,6 +674,7 @@ export function KetuaRekapView() {
               </div>
               <button
                 type="button"
+                aria-label="Tutup"
                 onClick={() => setActiveModalProposal(null)}
                 className="text-[#52647A] hover:text-[#172B43] p-1 rounded-md transition-colors cursor-pointer"
               >
@@ -536,7 +691,7 @@ export function KetuaRekapView() {
                   {activeModalProposal.judul}
                 </span>
               </div>
-              <div className="grid grid-cols-2 p-3 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 p-3 gap-3">
                 <div>
                   <span className="font-semibold text-[#52647A] block">Ketua Pengusul</span>
                   <span className="font-bold text-[#172B43]">
@@ -551,7 +706,7 @@ export function KetuaRekapView() {
                   <span className="text-[#172B43]">{activeModalProposal.prodiName}</span>
                 </div>
               </div>
-              <div className="grid grid-cols-2 p-3 gap-3 bg-[#F8FAFC]">
+              <div className="grid grid-cols-1 sm:grid-cols-2 p-3 gap-3 bg-[#F8FAFC]">
                 <div>
                   <span className="font-semibold text-[#52647A] block">Skema / Kegiatan</span>
                   <span className="font-bold text-[#043975]">
@@ -567,15 +722,17 @@ export function KetuaRekapView() {
               </div>
               <div className="p-3">
                 <span className="font-semibold text-[#52647A] block mb-1">
-                  Evaluasi Reviewer
+                  Rekomendasi Reviewer
                 </span>
-                <div className="flex items-center gap-2">
-                  <span className="font-extrabold text-[#172B43] text-base">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span className="font-bold text-[#172B43] text-sm">
                     {activeModalProposal.score}
                   </span>
-                  <span className="text-xs text-[#52647A]">
-                    ({activeModalProposal.scoreDetail})
-                  </span>
+                  {activeModalProposal.scoreDetail && (
+                    <span className="text-xs text-[#52647A]">
+                      ({activeModalProposal.scoreDetail})
+                    </span>
+                  )}
                 </div>
               </div>
               <div className="p-3 bg-[#F8FAFC]">

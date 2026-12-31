@@ -74,7 +74,7 @@ export async function PATCH(req, { params }) {
         email: true,
         status: true,
         updatedAt: true,
-        programStudi: { select: { nama: true } },
+        programStudi: { select: { kode: true, nama: true } },
         roles: { select: { role: true } },
       },
     });
@@ -88,6 +88,7 @@ export async function PATCH(req, { params }) {
       email: u.email || null,
       status: u.status,
       unit: u.programStudi?.nama || null,
+      prodiKode: u.programStudi?.kode || null,
       roles: u.roles.map((r) => r.role),
       updatedAt: u.updatedAt,
     },

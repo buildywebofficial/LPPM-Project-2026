@@ -4,7 +4,7 @@ export interface KaprodiAntreanItem {
   academicYear: string;
   title: string;
   scheme: string;
-  category: "Penelitian" | "Pengabdian";
+  category: "Penelitian" | "Pengabdian" | "KKN";
   budget: string;
   author: string;
   entryDate: string;

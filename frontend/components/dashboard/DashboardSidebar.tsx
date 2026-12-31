@@ -51,6 +51,20 @@ export function DashboardSidebar({
   const pathname = usePathname();
   const router = useRouter();
   const [showLogoutModal, setShowLogoutModal] = React.useState(false);
+  const [fotoError, setFotoError] = React.useState(false);
+
+  React.useEffect(() => {
+    setFotoError(false);
+  }, [user?.foto]);
+
+  React.useEffect(() => {
+    if (!showLogoutModal) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setShowLogoutModal(false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [showLogoutModal]);
 
   const navGroups = ROLE_NAVIGATION[currentRole] || ROLE_NAVIGATION.DOSEN;
   const roleConfig = ROLE_CONFIGS[currentRole] || ROLE_CONFIGS.DOSEN;
@@ -58,19 +72,25 @@ export function DashboardSidebar({
   const handleLogout = async () => {
     setShowLogoutModal(false);
     try {
-      await fetch("/api/auth/logout", {
+      const res = await fetch("/api/auth/logout", {
         method: "POST",
         credentials: "include",
       });
+      if (!res.ok) {
+        toast.warning("Gagal Menghapus Sesi Server", {
+          description: "Sesi lokal dibersihkan. Tutup tab browser untuk keamanan.",
+        });
+      }
     } catch {
-      /* tetap bersihkan sesi lokal */
+      toast.warning("Gagal Menghapus Sesi Server", {
+        description: "Koneksi bermasalah. Tutup tab browser bila memakai perangkat bersama.",
+      });
     }
     clearSession();
     toast.info("Sesi Telah Diakhiri", {
       description: "Anda telah keluar dari sistem LPPM STIKOM Banyuwangi.",
     });
-    router.replace("/login");
-    router.refresh();
+    router.push("/login");
   };
 
   const renderNavIcon = (name: NavItem["iconName"]) => {
@@ -118,7 +138,7 @@ export function DashboardSidebar({
 
       <aside
         className={cn(
-          "w-[260px] bg-[#043975] text-white flex flex-col shrink-0 h-screen border-r border-white/12 z-50 select-none transition-transform duration-200 ease-out",
+          "w-[260px] bg-[#043975] text-white flex flex-col shrink-0 h-dvh border-r border-white/12 z-50 select-none transition-transform duration-200 ease-out",
           "fixed inset-y-0 left-0 lg:sticky lg:top-0 lg:translate-x-0",
           mobileOpen ? "translate-x-0 shadow-2xl" : "-translate-x-full"
         )}
@@ -164,7 +184,7 @@ export function DashboardSidebar({
                 type="button"
                 onClick={onClose}
                 aria-label="Tutup menu navigasi"
-                className="lg:hidden w-9 h-9 rounded-lg flex items-center justify-center text-white/80 hover:text-white hover:bg-white/10 shrink-0"
+                className="lg:hidden w-11 h-11 rounded-lg flex items-center justify-center text-white/80 hover:text-white hover:bg-white/10 shrink-0"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -174,8 +194,17 @@ export function DashboardSidebar({
 
         {/* User Card */}
         <div className="p-4 sm:px-5 bg-black/15 border-b border-white/8 flex items-center gap-3">
-          <div className="w-10 h-10 rounded-full bg-[#CBD5E1] flex items-center justify-center shrink-0 text-[#475569] font-bold text-sm shadow-inner">
-            {user?.nama ? (
+          <div className="w-10 h-10 rounded-full bg-[#CBD5E1] flex items-center justify-center shrink-0 overflow-hidden text-[#475569] font-bold text-sm shadow-inner">
+            {user?.foto && !fotoError ? (
+              <img
+                src={user.foto}
+                alt={user.nama || "Foto profil"}
+                width={40}
+                height={40}
+                className="w-full h-full object-cover"
+                onError={() => setFotoError(true)}
+              />
+            ) : user?.nama ? (
               user.nama
                 .split(" ")
                 .filter((part) => !part.includes("."))
@@ -220,6 +249,7 @@ export function DashboardSidebar({
                     key={item.href}
                     href={item.href}
                     onClick={onClose}
+                    aria-current={isActive ? "page" : undefined}
                     className={cn(
                       "flex items-center justify-between gap-3 px-3.5 py-2.5 min-h-[42px] rounded-lg text-[13px] font-medium transition-all group",
                       isActive
@@ -277,7 +307,12 @@ export function DashboardSidebar({
 
       {/* Modal Konfirmasi Logout */}
       {showLogoutModal && (
-        <div className="fixed inset-0 bg-[#043975]/50 backdrop-blur-xs flex items-center justify-center z-[1000] p-4">
+        <div
+          className="fixed inset-0 bg-[#043975]/50 backdrop-blur-xs flex items-center justify-center z-[1000] p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="logout-modal-title"
+        >
           <div className="bg-white border border-[#C9D3DF] rounded-2xl w-full max-w-md p-6 shadow-2xl animate-in fade-in-0 zoom-in-95 duration-150">
             <div className="flex items-start justify-between gap-4 mb-4">
               <div className="flex items-center gap-3">
@@ -285,7 +320,7 @@ export function DashboardSidebar({
                   <AlertTriangle className="w-5 h-5" />
                 </div>
                 <div>
-                  <h3 className="text-[17px] font-bold text-[#043975] leading-snug">
+                  <h3 id="logout-modal-title" className="text-[17px] font-bold text-[#043975] leading-snug">
                     Konfirmasi Keluar
                   </h3>
                   <p className="text-[12px] text-[#52647A]">
@@ -295,6 +330,7 @@ export function DashboardSidebar({
               </div>
               <button
                 type="button"
+                aria-label="Tutup"
                 onClick={() => setShowLogoutModal(false)}
                 className="text-[#52647A] hover:text-[#172B43] p-1 rounded-md"
               >

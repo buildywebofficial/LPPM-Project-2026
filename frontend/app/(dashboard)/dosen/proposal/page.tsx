@@ -41,6 +41,7 @@ function petakanProposal(p: {
   const pagu = typeof p.anggaran === "number"
     ? ` · Pagu Rp ${p.anggaran.toLocaleString("id-ID")}`
     : "";
+  const isDraft = (p.status || "DRAFT") === "DRAFT";
   return {
     id: p.id,
     code: p.id.slice(0, 8).toUpperCase(),
@@ -52,7 +53,7 @@ function petakanProposal(p: {
     category: kategori,
     statusKey: st.statusKey,
     statusText: st.statusText,
-    statusSub: tanggal ? `Diajukan ${tanggal}` : "",
+    statusSub: tanggal ? `${isDraft ? "Dibuat" : "Diajukan"} ${tanggal}` : "",
     statusVariant: st.statusVariant,
     actionText: st.actionText,
     actionHref: `/dosen/proposal/${p.id}`,
@@ -60,24 +61,33 @@ function petakanProposal(p: {
 }
 
 export default function DosenProposalPage() {
-  // ✅ Sumber data: API backend RFC 7807 (/api/proposal).
   const [propList, setPropList] = React.useState<DosenProposal[]>([]);
+  const [loading, setLoading] = React.useState(true);
+  const [errorMsg, setErrorMsg] = React.useState<string | null>(null);
+  const [reloadTick, setReloadTick] = React.useState(0);
 
   React.useEffect(() => {
     let batal = false;
+    setLoading(true);
+    setErrorMsg(null);
     (async () => {
       try {
-        const res = await fetch("/api/proposal?per=50");
-        const body = await res.json();
-        if (!batal && body?.status === "success" && Array.isArray(body.data?.proposals)) {
-          setPropList(body.data.proposals.map(petakanProposal));
+        const res = await fetch("/api/proposal?per=50", { credentials: "include" });
+        const body = await res.json().catch(() => null);
+        if (batal) return;
+        if (!res.ok || body?.status !== "success" || !Array.isArray(body.data?.proposals)) {
+          setErrorMsg(body?.detail ?? `Gagal memuat daftar usulan (HTTP ${res.status}).`);
+          return;
         }
+        setPropList(body.data.proposals.map(petakanProposal));
       } catch {
-        // daftar kosong; jangan jatuh ke data mock
+        if (!batal) setErrorMsg("Tidak dapat terhubung ke server LPPM.");
+      } finally {
+        if (!batal) setLoading(false);
       }
     })();
     return () => { batal = true; };
-  }, []);
+  }, [reloadTick]);
 
   const [searchQuery, setSearchQuery] = React.useState("");
   const [selectedCategory, setSelectedCategory] = React.useState("all");
@@ -146,7 +156,7 @@ export default function DosenProposalPage() {
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Cari judul proposal atau kode usulan..."
-              className="w-full text-[13px] pl-10 pr-4 py-2 border border-[#C9D3DF] rounded-lg bg-white text-[#172B43] placeholder:text-[#8E9BAE] focus:outline-none focus:border-[#0384D6] transition-colors"
+              className="w-full text-[13px] pl-10 pr-4 py-2 border border-[#C9D3DF] rounded-lg bg-white text-[#172B43] placeholder:text-[#64748B] focus:outline-none focus:border-[#026AA7] transition-colors"
               aria-label="Cari Proposal"
             />
           </div>
@@ -203,7 +213,22 @@ export default function DosenProposalPage() {
 
       {/* Tabel Katalog Proposal */}
       <div className="bg-white border border-[#C9D3DF] rounded-2xl shadow-xs overflow-hidden">
-        {filteredProposals.length > 0 ? (
+        {loading ? (
+          <div className="py-14 px-6 text-center text-xs text-[#52647A]">
+            Memuat daftar usulan proposal...
+          </div>
+        ) : errorMsg ? (
+          <div className="py-14 px-6 text-center text-xs">
+            <div className="text-[#B42318] font-semibold mb-2">{errorMsg}</div>
+            <button
+              type="button"
+              onClick={() => setReloadTick((t) => t + 1)}
+              className="px-3.5 py-1.5 bg-white border border-[#C9D3DF] text-[#043975] font-semibold rounded-lg hover:bg-[#EAF3FA] cursor-pointer"
+            >
+              Coba Lagi
+            </button>
+          </div>
+        ) : filteredProposals.length > 0 ? (
           <div className="w-full overflow-x-auto">
             <table
               className="w-full border-collapse text-left text-sm font-montserrat"
@@ -305,7 +330,7 @@ export default function DosenProposalPage() {
               <Search className="w-6 h-6 text-[#52647A]" />
             </div>
             <h3 className="text-[15px] font-bold text-[#043975] mb-1">
-              Tidak Ada Usulan yang Sesuai
+              {propList.length === 0 ? "Belum Ada Usulan Proposal" : "Tidak Ada Usulan yang Sesuai"}
             </h3>
             <p className="text-[12px] text-[#52647A] max-w-sm mb-4">
               Coba ubah kata kunci pencarian atau sesuaikan opsi filter kategori

@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { Search, FileText, ArrowUpDown, FilterX, RotateCcw } from "lucide-react";
+import { Search, FileText, FilterX, RotateCcw } from "lucide-react";
 import {
   type ReviewerAssignmentItem,
 } from "@/lib/data/reviewer-tugas-data";
@@ -31,9 +31,21 @@ const LABEL: Record<string, string> = {
   selesai: "Selesai",
 };
 
-const SKEMA_CODE: Record<string, "PTU" | "PDP" | "PKM"> = {
-  PENELITIAN: "PTU", PENGABDIAN: "PDP", KKN: "PKM",
+const LABEL_JENIS: Record<string, string> = {
+  PENELITIAN: "Penelitian",
+  PENGABDIAN: "Pengabdian",
+  KKN: "KKN",
 };
+
+const LABEL_REK: Record<string, string> = {
+  TERIMA: "Diterima",
+  REVISI: "Perlu Revisi",
+};
+
+function safeHttpUrl(url?: string | null): string {
+  if (!url) return "";
+  return /^https?:\/\//i.test(url.trim()) ? url.trim() : "";
+}
 
 export function ReviewerTugasView() {
   const [searchQuery, setSearchQuery] = React.useState("");
@@ -41,15 +53,24 @@ export function ReviewerTugasView() {
   const [skemaFilter, setSkemaFilter] = React.useState("all");
   const [statusFilter, setStatusFilter] = React.useState("all");
   const [assignments, setAssignments] = React.useState<ReviewerAssignmentItem[]>([]);
+  const [loading, setLoading] = React.useState(true);
+  const [errorMsg, setErrorMsg] = React.useState<string | null>(null);
+  const [reloadKey, setReloadKey] = React.useState(0);
 
   // Data asli dari backend (tahap reviewer saja)
   React.useEffect(() => {
     let batal = false;
+    setLoading(true);
+    setErrorMsg(null);
     (async () => {
       try {
         const r = await fetch("/api/proposal?per=100");
-        const b = await r.json();
-        if (batal || b?.status !== "success" || !Array.isArray(b.data?.proposals)) return;
+        const b = await r.json().catch(() => null);
+        if (batal) return;
+        if (!r.ok || b?.status !== "success" || !Array.isArray(b?.data?.proposals)) {
+          setErrorMsg(b?.detail || `Gagal memuat daftar tugas review (status ${r.status}).`);
+          return;
+        }
         const hasil: ReviewerAssignmentItem[] = [];
         for (const p of b.data.proposals as Array<Record<string, any>>) {
           const myRev = Array.isArray(p.reviews) ? p.reviews[0] : null;
@@ -63,33 +84,38 @@ export function ReviewerTugasView() {
           const anggotaDb = Array.isArray(p.anggota) ? p.anggota : [];
           const extraTim = Array.isArray(ft.anggotaTim) ? ft.anggotaTim : [];
           const totalAnggota = anggotaDb.length + extraTim.length;
+          const rekLabel = myRev.rekomendasi ? (LABEL_REK[String(myRev.rekomendasi)] ?? String(myRev.rekomendasi)) : "";
           hasil.push({
             id: p.id,
             code: String(p.id).slice(0, 8).toUpperCase(),
-            scheme: p.jenis ?? "PENELITIAN",
-            schemeCode: SKEMA_CODE[p.jenis ?? "PENELITIAN"] ?? "PTU",
+            scheme: LABEL_JENIS[p.jenis ?? "PENELITIAN"] ?? "Penelitian",
+            schemeCode: "PTU",
             assignedDate: tgl(p.createdAt),
             title: p.judul ?? "",
             leader: p.dosen?.nama ?? "—",
             prodi: p.programStudi?.nama ?? "—",
             membersInfo: totalAnggota > 0 ? `${totalAnggota} anggota tim` : "Mandiri (Ketua)",
-            proposalPdfUrl: ft["Tautan Drive"] || "",
+            proposalPdfUrl: safeHttpUrl(ft["Tautan Drive"]),
             budget: ang > 0 ? `Rp ${ang.toLocaleString("id-ID")}` : "—",
             budgetSource: ft["Jenis Pendanaan"] || p.sumberDana || "",
             deadlineDate: ft.penugasan?.deadline || "—",
-            daysRemaining: sudahDinilai ? `Dinilai (${myRev.rekomendasi})` : "Menunggu telaah",
+            daysRemaining: sudahDinilai ? `Dinilai (${rekLabel})` : "Menunggu telaah",
             status: st,
-            statusLabel: sudahDinilai ? `Sudah Dinilai (${myRev.rekomendasi})` : "Menunggu Penilaian",
+            statusLabel: sudahDinilai ? `Sudah Dinilai (${rekLabel})` : "Menunggu Penilaian",
             kegiatan,
             actionText: sudahDinilai ? "Lihat Penilaian" : "Nilai Sekarang",
             actionHref: `/reviewer/penilaian/${p.id}`,
           });
         }
         setAssignments(hasil);
-      } catch { /* tetap data awal */ }
+      } catch {
+        if (!batal) setErrorMsg("Tidak dapat terhubung ke server saat memuat tugas review.");
+      } finally {
+        if (!batal) setLoading(false);
+      }
     })();
     return () => { batal = true; };
-  }, []);
+  }, [reloadKey]);
 
   const filteredTasks = React.useMemo(() => {
     return assignments.filter((item) => {
@@ -108,8 +134,8 @@ export function ReviewerTugasView() {
         return false;
       }
 
-      // Filter by skema code
-      if (skemaFilter !== "all" && item.schemeCode !== skemaFilter) {
+      // Filter by skema (aligned to unified Indonesian scheme labels)
+      if (skemaFilter !== "all" && item.scheme !== skemaFilter) {
         return false;
       }
 
@@ -164,7 +190,7 @@ export function ReviewerTugasView() {
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Ketik kata kunci usulan atau nama dosen pengusul..."
+                placeholder="Cari judul, dosen, kode..."
                 suppressHydrationWarning
                 className="w-full text-sm pl-9 pr-3 py-2 border border-[#C9D3DF] rounded-lg bg-white text-[#172B43] outline-none focus:border-[#0384D6] transition-colors"
               />
@@ -208,9 +234,9 @@ export function ReviewerTugasView() {
               className="w-full text-sm px-3 py-2 border border-[#C9D3DF] rounded-lg bg-white text-[#172B43] outline-none focus:border-[#0384D6] transition-colors"
             >
               <option value="all">Semua Skema</option>
-              <option value="PTU">Penelitian Terapan (PTU)</option>
-              <option value="PDP">Dosen Pemula (PDP)</option>
-              <option value="PKM">Pengabdian (PKM)</option>
+              <option value="Penelitian">Penelitian</option>
+              <option value="Pengabdian">Pengabdian</option>
+              <option value="KKN">KKN</option>
             </select>
           </div>
 
@@ -227,7 +253,7 @@ export function ReviewerTugasView() {
                 <button
                   type="button"
                   onClick={handleResetFilter}
-                  className="text-[11px] text-[#0384D6] hover:underline flex items-center gap-1 font-medium"
+                  className="text-[11px] text-[#026AA7] hover:underline flex items-center gap-1 font-medium"
                 >
                   <RotateCcw className="w-3 h-3" />
                   Reset
@@ -242,7 +268,7 @@ export function ReviewerTugasView() {
             >
               <option value="all">Semua Status</option>
               <option value="menunggu">Menunggu Penilaian</option>
-              <option value="proses">Draf Penilaian</option>
+              <option value="selesai">Sudah Dinilai</option>
             </select>
           </div>
         </div>
@@ -266,7 +292,24 @@ export function ReviewerTugasView() {
         </div>
 
         {/* Table Body */}
-        {filteredTasks.length > 0 ? (
+        {loading ? (
+          <div className="py-12 px-4 text-center text-sm text-[#52647A]">
+            Memuat daftar tugas review...
+          </div>
+        ) : errorMsg ? (
+          <div className="py-12 px-4 text-center">
+            <h3 className="text-sm font-bold text-[#B42318] mb-1">Gagal Memuat Data</h3>
+            <p className="text-xs text-[#52647A] max-w-sm mx-auto mb-4">{errorMsg}</p>
+            <button
+              type="button"
+              onClick={() => setReloadKey((k) => k + 1)}
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold rounded-md bg-[#043975] text-white hover:bg-[#032B59] transition-colors"
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+              Coba Lagi
+            </button>
+          </div>
+        ) : filteredTasks.length > 0 ? (
           <div className="overflow-x-auto">
             <table className="w-full border-collapse text-left text-sm">
               <thead>
@@ -324,7 +367,7 @@ export function ReviewerTugasView() {
                             href={task.proposalPdfUrl}
                             target="_blank"
                             rel="noreferrer"
-                            className="text-xs font-medium text-[#0384D6] hover:text-[#026BB0] hover:underline inline-flex items-center gap-1.5"
+                            className="text-xs font-medium text-[#026AA7] hover:text-[#015384] hover:underline inline-flex items-center gap-1.5"
                           >
                             <FileText className="w-3.5 h-3.5 shrink-0" />
                             <span>Unduh / Buka Naskah Proposal Lengkap (PDF)</span>
@@ -371,7 +414,7 @@ export function ReviewerTugasView() {
                           task.status === "menunggu"
                             ? "text-[#854D0E]"
                             : task.status === "proses"
-                            ? "text-[#0384D6]"
+                            ? "text-[#026AA7]"
                             : "text-[#166534]"
                         }`}
                       >
@@ -400,19 +443,25 @@ export function ReviewerTugasView() {
               <FilterX className="w-6 h-6" />
             </div>
             <h3 className="text-sm font-bold text-[#043975] mb-1">
-              Tidak Ada Usulan yang Sesuai
+              {assignments.length === 0
+                ? "Belum Ada Penugasan Review"
+                : "Tidak Ada Usulan yang Sesuai"}
             </h3>
             <p className="text-xs text-[#52647A] max-w-sm mx-auto mb-4">
-              Tidak ditemukan usulan tugas review dengan kriteria pencarian atau filter yang Anda terapkan.
+              {assignments.length === 0
+                ? "Saat ini belum ada proposal yang ditugaskan kepada Anda oleh Admin LPPM."
+                : "Tidak ditemukan usulan tugas review dengan kriteria pencarian atau filter yang Anda terapkan."}
             </p>
-            <button
-              type="button"
-              onClick={handleResetFilter}
-              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold rounded-md bg-[#043975] text-white hover:bg-[#032B59] transition-colors"
-            >
-              <RotateCcw className="w-3.5 h-3.5" />
-              Reset Semua Filter
-            </button>
+            {isFiltered && (
+              <button
+                type="button"
+                onClick={handleResetFilter}
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold rounded-md bg-[#043975] text-white hover:bg-[#032B59] transition-colors"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                Reset Semua Filter
+              </button>
+            )}
           </div>
         )}
       </div>

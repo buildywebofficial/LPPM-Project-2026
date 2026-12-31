@@ -1,4 +1,4 @@
-export type JenisProposal = 'penelitian' | 'pengabdian';
+export type JenisProposal = 'penelitian' | 'pengabdian' | 'kkn';
 
 export type TipeInput = 'text' | 'textarea' | 'select' | 'number' | 'file';
 

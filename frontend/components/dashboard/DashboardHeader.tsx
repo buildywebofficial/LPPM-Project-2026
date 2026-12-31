@@ -49,7 +49,7 @@ export function DashboardHeader({
             type="button"
             onClick={onOpenMenu}
             aria-label="Buka menu navigasi"
-            className="lg:hidden w-10 h-10 -ml-1 rounded-lg flex items-center justify-center text-[#043975] hover:bg-[#EAF3FA] active:bg-[#D9EAF8] shrink-0 transition-colors cursor-pointer"
+            className="lg:hidden w-11 h-11 -ml-1 rounded-lg flex items-center justify-center text-[#043975] hover:bg-[#EAF3FA] active:bg-[#D9EAF8] shrink-0 transition-colors cursor-pointer"
           >
             <Menu className="w-5 h-5" />
           </button>

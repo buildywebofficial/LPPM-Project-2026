@@ -31,15 +31,54 @@ export function AdminPenugasanView() {
   const [proposals, setProposals] = React.useState<ProposalPenugasan[]>(
     []
   );
+  const [prodiList, setProdiList] = React.useState<Array<{ kode: string; nama: string }>>([]);
+  const [loading, setLoading] = React.useState(true);
+  const [errorMsg, setErrorMsg] = React.useState<string | null>(null);
+  const [reloadTick, setReloadTick] = React.useState(0);
+  const [activePeriode, setActivePeriode] = React.useState("");
 
-  // Data asli: penugasan reviewer per proposal (/api/penugasan, ADMIN).
   React.useEffect(() => {
     let batal = false;
     (async () => {
       try {
-        const r = await fetch("/api/penugasan");
-        const b = await r.json();
-        if (batal || b?.status !== "success" || !Array.isArray(b.data?.penugasan)) return;
+        const [r, rp] = await Promise.all([
+          fetch("/api/admin/prodi", { credentials: "include" }),
+          fetch("/api/admin/periode", { credentials: "include" }),
+        ]);
+        const [b, bp] = await Promise.all([r.json().catch(() => null), rp.json().catch(() => null)]);
+        if (batal) return;
+        if (b?.status === "success" && Array.isArray(b.data?.prodi)) {
+          setProdiList(b.data.prodi);
+        }
+        const aktif = Array.isArray(bp?.data?.periode)
+          ? bp.data.periode.find((p: { aktif?: boolean; nama?: string }) => p.aktif)
+          : null;
+        if (aktif?.nama) setActivePeriode(String(aktif.nama));
+      } catch { /* tetap kosong */ }
+    })();
+    return () => { batal = true; };
+  }, []);
+
+  // Data asli: penugasan reviewer per proposal (/api/penugasan, ADMIN).
+  React.useEffect(() => {
+    let batal = false;
+    setLoading(true);
+    setErrorMsg(null);
+    (async () => {
+      try {
+        const [r, rList] = await Promise.all([
+          fetch("/api/penugasan", { credentials: "include" }),
+          fetch("/api/proposal?per=100", { credentials: "include" }),
+        ]);
+        const [b, bList] = await Promise.all([
+          r.json().catch(() => null),
+          rList.json().catch(() => null),
+        ]);
+        if (batal) return;
+        if (!r.ok || b?.status !== "success" || !Array.isArray(b.data?.penugasan) || !rList.ok) {
+          setErrorMsg(b?.detail ?? bList?.detail ?? `Gagal memuat data penugasan (HTTP ${r.status}).`);
+          return;
+        }
         const rows = b.data.penugasan as Array<Record<string, any>>;
 
         // group per proposal
@@ -52,8 +91,6 @@ export function AdminPenugasanView() {
           slot.revs[row.urutanReviewer] = row.reviewer?.nama ?? "—";
         }
         // proposal tanpa penugasan pun ikut tampil (status "Belum Ditugaskan")
-        const rList = await fetch("/api/proposal?per=100");
-        const bList = await rList.json();
         const semua = (bList?.data?.proposals ?? []) as Array<Record<string, any>>;
 
         // Hanya tampilkan proposal yang sudah lolos verifikasi Kaprodi & Admin (tahap review ke atas)
@@ -84,6 +121,7 @@ export function AdminPenugasanView() {
               pengusulNama: p.dosen?.nama ?? p.pengusulNama ?? "—",
               pengusulNidn: p.dosen?.nidn ?? p.pengusulNidn ?? "—",
               prodi: p.programStudi?.nama ?? "—",
+              prodiKode: p.programStudi?.kode ?? "",
               bidangFokus: p.jenis ?? "—",
               statusAlokasi: ditugaskan ? "Sudah Ditugaskan" : "Belum Ditugaskan",
               statusNote:
@@ -101,43 +139,37 @@ export function AdminPenugasanView() {
             };
           });
         if (!batal) setProposals(daftar);
-      } catch { /* tetap data awal */ }
+      } catch {
+        if (!batal) setErrorMsg("Tidak dapat terhubung ke server LPPM.");
+      } finally {
+        if (!batal) setLoading(false);
+      }
     })();
     return () => { batal = true; };
-  }, []);
+  }, [reloadTick]);
   const [keyword, setKeyword] = React.useState("");
   const [filterSkema, setFilterSkema] = React.useState("all");
   const [filterProdi, setFilterProdi] = React.useState("all");
   const [filterStatus, setFilterStatus] = React.useState("all");
   const [reviewerList, setReviewerList] = React.useState<typeof REVIEWER_LIST>([]);
 
-  // Daftar reviewer = akun ber-role REVIEWER di database + beban penugasan aktif real.
+  // Daftar reviewer = akun ber-role REVIEWER di database.
   React.useEffect(() => {
     let batal = false;
     (async () => {
       try {
-        const [rAkun, rPen] = await Promise.all([
-          fetch("/api/akun?per=100"),
-          fetch("/api/penugasan"),
-        ]);
-        const [b, bPen] = await Promise.all([rAkun.json(), rPen.json()]);
+        const r = await fetch("/api/akun?per=100");
+        const b = await r.json();
         if (batal || b?.status !== "success") return;
-        const penRows = Array.isArray(bPen?.data?.penugasan) ? bPen.data.penugasan : [];
-        const hitungBeban = new Map<string, number>();
-        for (const row of penRows as Array<Record<string, any>>) {
-          const rid = row.reviewer?.id || row.reviewerId;
-          if (!rid) continue;
-          hitungBeban.set(rid, (hitungBeban.get(rid) ?? 0) + 1);
-        }
         setReviewerList((b.data?.pengguna ?? [])
           .filter((u: any) => Array.isArray(u.roles) && u.roles.includes("REVIEWER"))
           .map((u: any) => ({
             id: u.id,
             nama: u.nama,
             nidn: u.nidn,
-            bidangKeahlian: u.programStudi?.nama || "Reviewer LPPM",
+            bidangKeahlian: "Bidang belum diisi",
             tipe: "Internal" as const,
-            bebanAktif: hitungBeban.get(u.id) ?? 0,
+            bebanAktif: 0,
           })));
       } catch { /* tetap kosong */ }
     })();
@@ -251,7 +283,7 @@ export function AdminPenugasanView() {
         if (!matchKode && !matchJudul && !matchPengusul && !matchFokus) return false;
       }
       if (filterSkema !== "all" && p.skema !== filterSkema) return false;
-      if (filterProdi !== "all" && p.prodi !== filterProdi) return false;
+      if (filterProdi !== "all" && p.prodiKode !== filterProdi) return false;
       if (filterStatus !== "all" && p.statusAlokasi !== filterStatus) return false;
 
       return true;
@@ -310,7 +342,7 @@ export function AdminPenugasanView() {
           <span className="text-[11px] font-bold uppercase tracking-wider text-[#52647A] block">
             Sedang Dinilai (Review)
           </span>
-          <span className="text-2xl sm:text-3xl font-extrabold text-[#0384D6] block mt-1" id="statSedangReview">
+          <span className="text-2xl sm:text-3xl font-extrabold text-[#026AA7] block mt-1" id="statSedangReview">
             {stats.sedang}
           </span>
           <span className="text-[11px] text-[#52647A] block mt-0.5">
@@ -362,6 +394,7 @@ export function AdminPenugasanView() {
           <input
             id="searchInput"
             type="text"
+            aria-label="Cari judul, pengusul, bidang fokus, atau kode usulan"
             placeholder="Cari judul, pengusul, bidang fokus, atau ID usulan..."
             value={keyword}
             onChange={(e) => setKeyword(e.target.value)}
@@ -374,6 +407,7 @@ export function AdminPenugasanView() {
           {/* Skema */}
           <select
             id="filterSkema"
+            aria-label="Filter Skema Proposal"
             value={filterSkema}
             onChange={(e) => setFilterSkema(e.target.value)}
             className="px-3 py-2 bg-[#F8FAFC] border border-[#C9D3DF] rounded-xl text-xs sm:text-sm text-[#172B43] font-medium focus:outline-none focus:ring-2 focus:ring-[#0384D6] transition-all cursor-pointer"
@@ -386,18 +420,23 @@ export function AdminPenugasanView() {
           {/* Prodi */}
           <select
             id="filterProdi"
+            aria-label="Filter Program Studi"
             value={filterProdi}
             onChange={(e) => setFilterProdi(e.target.value)}
             className="px-3 py-2 bg-[#F8FAFC] border border-[#C9D3DF] rounded-xl text-xs sm:text-sm text-[#172B43] font-medium focus:outline-none focus:ring-2 focus:ring-[#0384D6] transition-all cursor-pointer"
           >
             <option value="all">Semua Program Studi</option>
-            <option value="Teknik Informatika">Teknik Informatika</option>
-            <option value="Sistem Informasi">Sistem Informasi</option>
+            {prodiList.map((p) => (
+              <option key={p.kode} value={p.kode}>
+                {p.nama}
+              </option>
+            ))}
           </select>
 
           {/* Status */}
           <select
             id="filterStatus"
+            aria-label="Filter Status Penugasan Reviewer"
             value={filterStatus}
             onChange={(e) => setFilterStatus(e.target.value)}
             className="px-3 py-2 bg-[#F8FAFC] border border-[#C9D3DF] rounded-xl text-xs sm:text-sm text-[#172B43] font-medium focus:outline-none focus:ring-2 focus:ring-[#0384D6] transition-all cursor-pointer"
@@ -424,13 +463,49 @@ export function AdminPenugasanView() {
               </tr>
             </thead>
             <tbody className="divide-y divide-[#E4E9F0]">
-              {filteredProposals.length === 0 ? (
+              {loading ? (
+                <tr>
+                  <td colSpan={6} className="py-12 text-center text-[#52647A] text-xs">
+                    Memuat antrean penugasan reviewer...
+                  </td>
+                </tr>
+              ) : errorMsg ? (
+                <tr>
+                  <td colSpan={6} className="py-12 text-center text-xs">
+                    <div className="text-[#B42318] font-semibold mb-2">{errorMsg}</div>
+                    <button
+                      type="button"
+                      onClick={() => setReloadTick((t) => t + 1)}
+                      className="px-3 py-1.5 text-xs font-semibold text-[#043975] bg-white border border-[#C9D3DF] rounded-md hover:bg-[#EAF3FA] cursor-pointer"
+                    >
+                      Coba Lagi
+                    </button>
+                  </td>
+                </tr>
+              ) : filteredProposals.length === 0 ? (
                 <tr>
                   <td colSpan={6} className="py-12 text-center text-[#52647A]">
                     <div className="flex flex-col items-center justify-center gap-2">
                       <Search className="w-8 h-8 text-[#C9D3DF]" />
-                      <p className="font-semibold text-sm">Tidak ada usulan yang cocok</p>
-                      <p className="text-xs">Coba sesuaikan kata kunci pencarian atau opsi filter di atas.</p>
+                      <p className="font-semibold text-sm">
+                        {proposals.length === 0
+                          ? "Belum ada usulan yang siap ditugaskan ke reviewer"
+                          : "Tidak ada usulan yang cocok"}
+                      </p>
+                      {proposals.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setKeyword("");
+                            setFilterSkema("all");
+                            setFilterProdi("all");
+                            setFilterStatus("all");
+                          }}
+                          className="px-3 py-1 text-xs font-semibold text-[#043975] bg-white border border-[#C9D3DF] rounded-md hover:bg-[#EAF3FA] cursor-pointer"
+                        >
+                          Reset Filter
+                        </button>
+                      )}
                     </div>
                   </td>
                 </tr>
@@ -541,7 +616,7 @@ export function AdminPenugasanView() {
           <span>
             Menampilkan <strong>{filteredProposals.length}</strong> dari total <strong>{proposals.length}</strong> usulan proposal hibah.
           </span>
-          <span className="text-[11px]">Siklus Hibah Internal T.A. 2025/2026 Genap</span>
+          {activePeriode && <span className="text-[11px]">{activePeriode}</span>}
         </div>
       </div>
 
@@ -683,8 +758,8 @@ export function AdminPenugasanView() {
                         <ExternalLink className="w-3 h-3" />
                       </a>
                     ) : (
-                      <span className="flex-1 inline-flex items-center justify-center px-3 py-2 bg-slate-50 text-[#64748B] border border-[#C9D3DF] text-[11px] font-medium rounded-xl italic">
-                        Tautan belum dilampirkan
+                      <span className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 bg-[#F8FAFC] text-[#64748B] border border-[#E4E9F0] text-[11px] font-semibold rounded-xl">
+                        Belum ada tautan dokumen
                       </span>
                     )}
                   </div>

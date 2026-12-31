@@ -23,6 +23,8 @@ const BUILTIN_META_KEYS = new Set([
   'Tanggal Selesai',
   'Durasi',
   'anggotaTim',
+  'anggotaMahasiswa',
+  'Catatan Revisi Dosen',
   'penugasan',
   'suratTugas',
 ]);
@@ -126,6 +128,7 @@ export const proposalService = {
       dosen: { select: { id: true, nidn: true, nama: true, programStudiId: true } },
       programStudi: { select: { id: true, kode: true, nama: true } },
       periode: { select: { id: true, nama: true, isActive: true } },
+      dokumen: { select: { nomorSk: true, nomorSt: true } },
     },
   }),
 
@@ -181,6 +184,7 @@ export const proposalService = {
     };
 
     if (semua) {
+      include.dokumen = { select: { nomorSk: true, nomorSt: true } };
       include.reviews = {
         orderBy: { urutanReviewer: 'asc' },
         select: {
@@ -216,8 +220,6 @@ export const proposalService = {
       include,
     });
 
-    // Isolasi double-blind sisi Reviewer: samarkan identitas pengusul & anggota
-    // untuk proposal yang bukan milik reviewer sendiri.
     const isReviewerOnly = !semua && !roles.includes('KAPRODI') && !roles.includes('PRODI') && roles.includes('REVIEWER');
     if (!isReviewerOnly) return rows;
 

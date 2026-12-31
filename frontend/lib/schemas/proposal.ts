@@ -2,8 +2,15 @@ import { z } from "zod";
 
 export const memberSchema = z.object({
   id: z.string(),
-  nidn: z.string().min(1, "NIM / NIDN anggota wajib diisi"),
-  name: z.string().min(1, "Nama lengkap anggota wajib diisi"),
+  nidn: z.string().min(1, "NIDN dosen anggota wajib diisi"),
+  name: z.string().min(1, "Nama lengkap dosen anggota wajib diisi"),
+});
+
+export const studentMemberSchema = z.object({
+  id: z.string(),
+  nim: z.string().min(1, "NIM mahasiswa wajib diisi"),
+  name: z.string().min(1, "Nama lengkap mahasiswa wajib diisi"),
+  prodi: z.string().optional(),
 });
 
 export const proposalSubmissionSchema = z.object({
@@ -14,10 +21,12 @@ export const proposalSubmissionSchema = z.object({
     .max(300, "Judul usulan proposal maksimal 300 karakter"),
   abstrak: z
     .string()
+    .trim()
     .min(20, "Abstrak / ringkasan usulan minimal 20 karakter")
     .max(5000, "Abstrak maksimal 5000 karakter"),
   jenis_pendanaan: z.string().min(1, "Pilih jenis pendanaan"),
   members: z.array(memberSchema),
+  student_members: z.array(studentMemberSchema),
   drive_link: z
     .string()
     .min(1, "Tautan berkas Google Drive proposal wajib diisi")

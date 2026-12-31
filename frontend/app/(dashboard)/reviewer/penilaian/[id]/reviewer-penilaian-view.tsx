@@ -8,24 +8,19 @@ import {
   ArrowLeft,
   Check,
   Edit3,
-  X,
   ExternalLink,
   AlertCircle,
 } from "lucide-react";
 import { toast } from "sonner";
-import {
-  REVIEWER_ASSIGNMENTS,
-  type ReviewerAssignmentItem,
-} from "@/lib/data/reviewer-tugas-data";
+import { type ReviewerAssignmentItem } from "@/lib/data/reviewer-tugas-data";
 
-type DecisionType = "Terima" | "Revisi" | "Tolak";
+type DecisionType = "Terima" | "Revisi";
 
 interface DecisionInfo {
   title: string;
   desc: string;
   statusColor: string;
   modalColor: string;
-  actionCode: "APPROVED" | "APPROVED_WITH_REVISION" | "REJECTED";
 }
 
 const DECISION_CONFIG: Record<DecisionType, DecisionInfo> = {
@@ -34,63 +29,101 @@ const DECISION_CONFIG: Record<DecisionType, DecisionInfo> = {
     desc: "Usulan memenuhi kriteria kelayakan dan standar mutu riset LPPM untuk direkomendasikan lolos pendanaan.",
     statusColor: "text-[#166534]",
     modalColor: "#166534",
-    actionCode: "APPROVED",
   },
   Revisi: {
     title: "Diterima dengan Revisi",
     desc: "Usulan disetujui dengan catatan perbaikan pada metodologi atau kelengkapan naskah sebelum penetapan.",
     statusColor: "text-[#854D0E]",
     modalColor: "#854D0E",
-    actionCode: "APPROVED_WITH_REVISION",
-  },
-  Tolak: {
-    title: "Ditolak",
-    desc: "Usulan belum memenuhi kriteria mutu kelayakan atau belum selaras dengan fokus riset prioritas institusi.",
-    statusColor: "text-[#B42318]",
-    modalColor: "#B42318",
-    actionCode: "REJECTED",
   },
 };
 
+const LABEL_JENIS: Record<string, string> = {
+  PENELITIAN: "Penelitian",
+  PENGABDIAN: "Pengabdian",
+  KKN: "KKN",
+};
+
+function safeHttpUrl(url?: string | null): string {
+  if (!url) return "";
+  return /^https?:\/\//i.test(url.trim()) ? url.trim() : "";
+}
+
 export function ReviewerPenilaianView({ proposalId }: { proposalId: string }) {
   const router = useRouter();
+  const draftKey = `lppm:reviewer-draft:${proposalId}`;
 
-  // Cari data proposal atau fallback ke item pertama jika ID tidak ditemukan
-  // Fallback netral: tanpa data contoh bila proposal tidak ditemukan.
-  const fallback: ReviewerAssignmentItem =
-    REVIEWER_ASSIGNMENTS.find((item) => item.id === proposalId) || {
-      id: proposalId,
-      code: "—",
-      scheme: "—",
-      schemeCode: "PTU",
-      assignedDate: "—",
-      title: "Memuat data proposal…",
-      leader: "—",
-      prodi: "—",
-      membersInfo: "—",
-      proposalPdfUrl: "",
-      budget: "—",
-      budgetSource: "—",
-      deadlineDate: "—",
-      daysRemaining: "—",
-      status: "menunggu",
-      statusLabel: "Memuat…",
-      kegiatan: "Penelitian",
-      actionText: "—",
-      actionHref: "#",
-    };
-    REVIEWER_ASSIGNMENTS[0];
+  const fallback: ReviewerAssignmentItem = {
+    id: proposalId,
+    code: "—",
+    scheme: "—",
+    schemeCode: "PTU",
+    assignedDate: "—",
+    title: "Memuat data proposal…",
+    leader: "—",
+    prodi: "—",
+    membersInfo: "—",
+    proposalPdfUrl: "",
+    budget: "—",
+    budgetSource: "—",
+    deadlineDate: "—",
+    daysRemaining: "—",
+    status: "menunggu",
+    statusLabel: "Memuat…",
+    kegiatan: "Penelitian",
+    actionText: "—",
+    actionHref: "#",
+  };
   const [proposal, setProposal] = React.useState<ReviewerAssignmentItem>(fallback);
 
-  // Data asli proposal dari backend
+  const [decision, setDecision] = React.useState<DecisionType | "">("");
+  const [evaluationNote, setEvaluationNote] = React.useState("");
+  const [showConfirmModal, setShowConfirmModal] = React.useState(false);
+
+  React.useEffect(() => {
+    if (!showConfirmModal) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setShowConfirmModal(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [showConfirmModal]);
+  const [isSubmitting, setIsSubmitting] = React.useState(false);
+  const [isAlreadySubmitted, setIsAlreadySubmitted] = React.useState(false);
+  const [loading, setLoading] = React.useState(true);
+  const [errorMsg, setErrorMsg] = React.useState<string | null>(null);
+  const [reloadKey, setReloadKey] = React.useState(0);
+  const [todayLabel, setTodayLabel] = React.useState("—");
+
+  React.useEffect(() => {
+    setTodayLabel(
+      new Date().toLocaleDateString("id-ID", {
+        day: "numeric", month: "short", year: "numeric",
+      })
+    );
+  }, []);
+
+  // Data asli proposal + penilaian saya (blind) dari backend
   React.useEffect(() => {
     let batal = false;
+    setLoading(true);
+    setErrorMsg(null);
     (async () => {
       try {
-        const r = await fetch(`/api/proposal/${proposalId}`);
-        const b = await r.json();
-        const p = b?.data?.proposal;
-        if (batal || b?.status !== "success" || !p) return;
+        const [rProp, rRev] = await Promise.all([
+          fetch(`/api/proposal/${proposalId}`, { credentials: "include" }),
+          fetch(`/api/proposal/${proposalId}/review`, { credentials: "include" }),
+        ]);
+        const [bProp, bRev] = await Promise.all([
+          rProp.json().catch(() => null),
+          rRev.json().catch(() => null),
+        ]);
+        if (batal) return;
+        const p = bProp?.data?.proposal ?? bRev?.data?.proposal;
+        if (!p) {
+          setErrorMsg(bRev?.detail || bProp?.detail || "Gagal memuat data proposal untuk dinilai.");
+          return;
+        }
         const ft = (p.fieldTambahan && typeof p.fieldTambahan === "object" ? p.fieldTambahan : {}) as Record<string, any>;
         const anggotaDb = Array.isArray(p.anggota) ? p.anggota : [];
         const extraTim = Array.isArray(ft.anggotaTim) ? ft.anggotaTim : [];
@@ -98,73 +131,99 @@ export function ReviewerPenilaianView({ proposalId }: { proposalId: string }) {
           ...anggotaDb.map((a: any) => a.user?.nama ?? a.nama ?? "").filter(Boolean),
           ...extraTim.map((m: any) => m?.nama || "").filter(Boolean),
         ];
-        setProposal(prev => ({
+        setProposal((prev) => ({
           ...prev,
           code: String(p.id).slice(0, 8).toUpperCase(),
           title: p.judul ?? prev.title,
           leader: p.dosen?.nama ?? p.pengusulNama ?? prev.leader,
           prodi: p.programStudi?.nama ?? prev.prodi,
-          scheme: p.jenis ?? prev.scheme,
+          scheme: LABEL_JENIS[p.jenis ?? "PENELITIAN"] ?? "Penelitian",
           budget: p.anggaran && Number(p.anggaran) > 0 ? `Rp${Number(p.anggaran).toLocaleString("id-ID")}` : prev.budget,
-          proposalPdfUrl: ft["Tautan Drive"] || "",
+          proposalPdfUrl: safeHttpUrl(ft["Tautan Drive"]),
           deadlineDate: ft.penugasan?.deadline || "—",
           membersInfo: semuaAnggota.length ? semuaAnggota.join(", ") : "Tidak ada anggota tambahan",
         }));
-      } catch { /* tetap data awal */ }
+        const nilaiSaya = bRev?.data?.nilaiSaya;
+        if (nilaiSaya?.rekomendasi) {
+          const rek = String(nilaiSaya.rekomendasi).toUpperCase();
+          setDecision(rek === "TERIMA" ? "Terima" : "Revisi");
+          setEvaluationNote(nilaiSaya.catatan ?? "");
+          setIsAlreadySubmitted(true);
+          try { localStorage.removeItem(draftKey); } catch {}
+        } else {
+          if (p.status && p.status !== "MENUNGGU_REVIEW") {
+            setIsAlreadySubmitted(true);
+          } else {
+            try {
+              const raw = localStorage.getItem(draftKey);
+              if (raw) {
+                const saved = JSON.parse(raw) as { decision?: string; catatan?: string };
+                if (saved.decision === "Terima" || saved.decision === "Revisi") {
+                  setDecision(saved.decision);
+                }
+                if (typeof saved.catatan === "string") {
+                  setEvaluationNote(saved.catatan);
+                }
+              }
+            } catch {}
+          }
+        }
+      } catch {
+        if (!batal) setErrorMsg("Tidak dapat terhubung ke server saat memuat proposal.");
+      } finally {
+        if (!batal) setLoading(false);
+      }
     })();
     return () => { batal = true; };
-  }, [proposalId]);
-
-  const [decision, setDecision] = React.useState<DecisionType | "">("");
-  const [scoreInput, setScoreInput] = React.useState<string>("90");
-  const [evaluationNote, setEvaluationNote] = React.useState("");
-  const [showConfirmModal, setShowConfirmModal] = React.useState(false);
-  const [isSubmitting, setIsSubmitting] = React.useState(false);
+  }, [proposalId, reloadKey, draftKey]);
 
   const activeConfig = decision ? DECISION_CONFIG[decision] : null;
 
   const handleSaveDraft = () => {
-    toast.info("Draf Tersimpan", {
-      description: `Draf telaah proposal ${proposal.code} berhasil disimpan sementara.`,
-    });
+    try {
+      localStorage.setItem(
+        draftKey,
+        JSON.stringify({ decision, catatan: evaluationNote, savedAt: new Date().toISOString() })
+      );
+      toast.info("Draf Tersimpan di Perangkat", {
+        description: `Draf telaah proposal ${proposal.code} tersimpan di browser ini dan akan tetap ada saat halaman dimuat ulang.`,
+      });
+    } catch {
+      toast.error("Gagal Menyimpan Draf", {
+        description: "Browser tidak mengizinkan penyimpanan lokal.",
+      });
+    }
   };
 
   const handleFinalSubmit = async () => {
     if (!decision || !activeConfig) {
       toast.error("Pilih Keputusan Terlebih Dahulu", {
-        description: "Silakan pilih salah satu rekomendasi (Terima atau Revisi).",
-      });
-      return;
-    }
-    const skorNum = Math.round(Number(scoreInput));
-    if (!Number.isFinite(skorNum) || skorNum < 0 || skorNum > 100) {
-      toast.error("Skor Tidak Valid", {
-        description: "Masukkan skor numerik antara 0 sampai 100.",
+        description: "Silakan pilih rekomendasi Terima atau Revisi.",
       });
       return;
     }
     setIsSubmitting(true);
     try {
       const rekomendasi = decision === "Terima" ? "TERIMA" : "REVISI";
-      const skor = skorNum;
 
       const res = await fetch(`/api/proposal/${proposalId}/review`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         credentials: "include",
-        body: JSON.stringify({ skor, rekomendasi, catatan: evaluationNote }),
+        body: JSON.stringify({ rekomendasi, catatan: evaluationNote }),
       });
-      const body = await res.json();
-      if (body?.status !== "success") {
+      const body = await res.json().catch(() => null);
+      if (!res.ok || body?.status !== "success") {
         toast.error("Penilaian Ditolak", {
           description: body?.detail ?? `Status ${res.status}`,
         });
         setIsSubmitting(false);
         return;
       }
+      try { localStorage.removeItem(draftKey); } catch {}
       setShowConfirmModal(false);
       toast.success("Keputusan Berhasil Dikirim", {
-        description: `Keputusan "${activeConfig.title}" (${activeConfig.actionCode}) untuk ${proposal.code} telah dikirim ke LPPM.`,
+        description: `Keputusan "${activeConfig.title}" untuk ${proposal.code} telah dikirim ke LPPM.`,
       });
       router.push("/reviewer/tugas");
     } catch (e) {
@@ -172,6 +231,38 @@ export function ReviewerPenilaianView({ proposalId }: { proposalId: string }) {
       setIsSubmitting(false);
     }
   };
+
+  if (loading) {
+    return (
+      <div className="bg-white border border-[#C9D3DF] rounded-2xl p-10 text-center text-sm text-[#52647A]">
+        Memuat data proposal untuk telaah...
+      </div>
+    );
+  }
+
+  if (errorMsg) {
+    return (
+      <div className="bg-white border border-[#C9D3DF] rounded-2xl p-10 text-center space-y-3">
+        <h2 className="text-base font-bold text-[#B42318]">Gagal Memuat Proposal</h2>
+        <p className="text-xs text-[#52647A] max-w-md mx-auto">{errorMsg}</p>
+        <div className="flex items-center justify-center gap-2 pt-2">
+          <button
+            type="button"
+            onClick={() => setReloadKey((k) => k + 1)}
+            className="px-4 py-2 text-xs font-semibold rounded-md bg-[#043975] text-white hover:bg-[#032B59] cursor-pointer"
+          >
+            Coba Lagi
+          </button>
+          <Link
+            href="/reviewer/tugas"
+            className="px-4 py-2 text-xs font-semibold rounded-md border border-[#C9D3DF] bg-white text-[#172B43] hover:bg-[#F4F6F9]"
+          >
+            Kembali ke Antrean
+          </Link>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6">
@@ -259,10 +350,10 @@ export function ReviewerPenilaianView({ proposalId }: { proposalId: string }) {
 
           <div>
             <span className="block text-[11px] font-bold text-[#52647A] uppercase tracking-[0.5px] mb-1">
-              Skema & Periode
+              Skema Hibah
             </span>
             <span className="text-sm font-semibold text-[#043975]">
-              {proposal.scheme} · 2026
+              {proposal.scheme}
             </span>
           </div>
 
@@ -276,6 +367,19 @@ export function ReviewerPenilaianView({ proposalId }: { proposalId: string }) {
           </div>
         </div>
       </div>
+
+      {/* Banner Read-Only jika penilaian final sudah dikirim */}
+      {isAlreadySubmitted && (
+        <div className="bg-[#EAF5EF] border border-[#9AD4BA] rounded-xl p-4 flex items-start gap-3 text-xs sm:text-sm text-[#166534]">
+          <AlertCircle className="w-5 h-5 shrink-0 mt-0.5 text-[#166534]" />
+          <div>
+            <strong className="font-bold block">Penilaian Final Sudah Dikirim (Mode Baca Saja)</strong>
+            <span>
+              Keputusan dan catatan evaluasi Anda untuk proposal ini telah terkunci dan tidak dapat diubah kembali.
+            </span>
+          </div>
+        </div>
+      )}
 
       {/* Review Layout: 2 Kolom (Kiri Formulir, Kanan Sticky Summary) */}
       <div className="grid grid-cols-1 lg:grid-cols-[1fr_360px] gap-6 items-start">
@@ -298,11 +402,11 @@ export function ReviewerPenilaianView({ proposalId }: { proposalId: string }) {
                 {/* Tombol 1: TERIMA */}
                 <button
                   type="button"
-                  onClick={() => {
-                    setDecision("Terima");
-                    if (!scoreInput || Number(scoreInput) < 75) setScoreInput("90");
-                  }}
-                  className={`border-2 rounded-lg p-4 flex flex-col items-center gap-1.5 transition-all text-center cursor-pointer ${
+                  disabled={isAlreadySubmitted}
+                  onClick={() => !isAlreadySubmitted && setDecision("Terima")}
+                  className={`border-2 rounded-lg p-4 flex flex-col items-center gap-1.5 transition-all text-center ${
+                    isAlreadySubmitted ? "cursor-not-allowed opacity-85" : "cursor-pointer"
+                  } ${
                     decision === "Terima"
                       ? "border-[#166534] bg-[#EAF5EF] text-[#166534]"
                       : "border-[#C9D3DF] bg-white text-[#172B43] hover:border-[#166534] hover:bg-[#F0FDF4]"
@@ -322,11 +426,11 @@ export function ReviewerPenilaianView({ proposalId }: { proposalId: string }) {
                 {/* Tombol 2: REVISI */}
                 <button
                   type="button"
-                  onClick={() => {
-                    setDecision("Revisi");
-                    if (!scoreInput || Number(scoreInput) >= 85) setScoreInput("70");
-                  }}
-                  className={`border-2 rounded-lg p-4 flex flex-col items-center gap-1.5 transition-all text-center cursor-pointer ${
+                  disabled={isAlreadySubmitted}
+                  onClick={() => !isAlreadySubmitted && setDecision("Revisi")}
+                  className={`border-2 rounded-lg p-4 flex flex-col items-center gap-1.5 transition-all text-center ${
+                    isAlreadySubmitted ? "cursor-not-allowed opacity-85" : "cursor-pointer"
+                  } ${
                     decision === "Revisi"
                       ? "border-[#D97706] bg-[#FFF5D6] text-[#854D0E]"
                       : "border-[#C9D3DF] bg-white text-[#172B43] hover:border-[#D97706] hover:bg-[#FFFBEB]"
@@ -342,33 +446,6 @@ export function ReviewerPenilaianView({ proposalId }: { proposalId: string }) {
                     Perlu perbaikan & kirim ulang
                   </span>
                 </button>
-              </div>
-
-              {/* Input Skor Numerik (0-100) */}
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-[#F8FAFC] border border-[#C9D3DF] rounded-lg px-4 py-3">
-                <div>
-                  <label
-                    htmlFor="input-skor-reviewer"
-                    className="block text-xs font-bold text-[#043975] uppercase tracking-wide"
-                  >
-                    Skor Penilaian (0 – 100) <span className="text-red-500">*</span>
-                  </label>
-                  <span className="text-[11px] text-[#52647A]">
-                    Nilai kelayakan substantif proposal (otomatis dihitung rata-rata di Rekapitulasi).
-                  </span>
-                </div>
-                <div className="flex items-center gap-2 shrink-0">
-                  <input
-                    id="input-skor-reviewer"
-                    type="number"
-                    min={0}
-                    max={100}
-                    value={scoreInput}
-                    onChange={(e) => setScoreInput(e.target.value)}
-                    className="w-24 text-center text-base font-bold text-[#043975] bg-white border border-[#C9D3DF] rounded-lg px-3 py-1.5 outline-none focus:border-[#0384D6]"
-                  />
-                  <span className="text-xs font-semibold text-[#52647A]">/ 100</span>
-                </div>
               </div>
 
               {/* Keterangan Status Aktif */}
@@ -394,8 +471,7 @@ export function ReviewerPenilaianView({ proposalId }: { proposalId: string }) {
                 Catatan Evaluasi Reviewer
               </span>
               <span className="text-xs text-[#52647A] font-medium mt-0.5 block">
-                Berikan telaah substantif, poin kelebihan proposal, bagian yang
-                wajib diperbaiki, atau alasan penolakan usulan.
+                Berikan telaah substantif, poin kelebihan proposal, dan bagian yang perlu diperbaiki.
               </span>
             </div>
 
@@ -409,16 +485,22 @@ export function ReviewerPenilaianView({ proposalId }: { proposalId: string }) {
               <textarea
                 id="textarea-catatan"
                 rows={7}
+                maxLength={2000}
+                readOnly={isAlreadySubmitted}
                 value={evaluationNote}
-                onChange={(e) => setEvaluationNote(e.target.value)}
-                placeholder="Tuliskan telaah substantif usulan, poin perbaikan (jika revisi), atau alasan penolakan..."
+                onChange={(e) => !isAlreadySubmitted && setEvaluationNote(e.target.value)}
+                placeholder="Tuliskan telaah substantif usulan dan poin perbaikan jika perlu revisi..."
                 suppressHydrationWarning
-                className="w-full text-sm p-3.5 border border-[#C9D3DF] rounded-lg bg-white text-[#172B43] outline-none focus:border-[#0384D6] transition-colors leading-relaxed resize-y"
+                className={`w-full text-sm p-3.5 border border-[#C9D3DF] rounded-lg text-[#172B43] outline-none transition-colors leading-relaxed resize-y ${
+                  isAlreadySubmitted ? "bg-[#F8FAFC] cursor-default" : "bg-white focus:border-[#0384D6]"
+                }`}
               />
-              <span className="text-[11px] text-[#52647A] leading-normal mt-1">
-                Catatan ini diteruskan ke dosen pengusul sebagai panduan
-                perbaikan usulan.
-              </span>
+              <div className="flex items-center justify-between text-[11px] text-[#52647A] leading-normal mt-1">
+                <span>
+                  Catatan ini diteruskan ke dosen pengusul sebagai panduan perbaikan usulan.
+                </span>
+                <span className="shrink-0 ml-2">{evaluationNote.length}/2000</span>
+              </div>
             </div>
           </div>
         </div>
@@ -458,9 +540,7 @@ export function ReviewerPenilaianView({ proposalId }: { proposalId: string }) {
               <div className="flex justify-between items-center py-2">
                 <span className="text-[#52647A]">Tanggal Review</span>
                 <span className="font-semibold text-[#172B43]">
-                  {new Date().toLocaleDateString("id-ID", {
-                    day: "numeric", month: "short", year: "numeric",
-                  })}
+                  {todayLabel}
                 </span>
               </div>
             </div>
@@ -468,28 +548,39 @@ export function ReviewerPenilaianView({ proposalId }: { proposalId: string }) {
 
           {/* Action Buttons */}
           <div className="flex flex-col gap-2.5 pt-1">
-            <button
-              type="button"
-              onClick={() => {
-                if (!decision) {
-                  toast.error("Pilih Keputusan Terlebih Dahulu", {
-                    description: "Silakan pilih rekomendasi Terima, Revisi, atau Tolak sebelum mengirim.",
-                  });
-                  return;
-                }
-                setShowConfirmModal(true);
-              }}
-              className="w-full py-2.5 px-4 text-xs font-bold rounded-md bg-[#043975] text-white hover:bg-[#032B59] transition-colors shadow-2xs text-center cursor-pointer"
-            >
-              Kirim Keputusan Final
-            </button>
-            <button
-              type="button"
-              onClick={handleSaveDraft}
-              className="w-full py-2 px-4 text-xs font-semibold rounded-md border border-[#C9D3DF] bg-white text-[#172B43] hover:bg-[#F4F6F9] transition-colors text-center cursor-pointer"
-            >
-              Simpan Sebagai Draf
-            </button>
+            {isAlreadySubmitted ? (
+              <Link
+                href="/reviewer/tugas"
+                className="w-full py-2.5 px-4 text-xs font-bold rounded-md border border-[#043975] bg-white text-[#043975] hover:bg-[#EAF3FA] transition-colors text-center"
+              >
+                Kembali ke Daftar Tugas
+              </Link>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (!decision) {
+                      toast.error("Pilih Keputusan Terlebih Dahulu", {
+                        description: "Silakan pilih rekomendasi Terima atau Revisi sebelum mengirim.",
+                      });
+                      return;
+                    }
+                    setShowConfirmModal(true);
+                  }}
+                  className="w-full py-2.5 px-4 text-xs font-bold rounded-md bg-[#043975] text-white hover:bg-[#032B59] transition-colors shadow-2xs text-center cursor-pointer"
+                >
+                  Kirim Keputusan Final
+                </button>
+                <button
+                  type="button"
+                  onClick={handleSaveDraft}
+                  className="w-full py-2 px-4 text-xs font-semibold rounded-md border border-[#C9D3DF] bg-white text-[#172B43] hover:bg-[#F4F6F9] transition-colors text-center cursor-pointer"
+                >
+                  Simpan Sebagai Draf
+                </button>
+              </>
+            )}
           </div>
 
           <div className="text-[11px] text-[#52647A] leading-relaxed text-center">
@@ -505,9 +596,10 @@ export function ReviewerPenilaianView({ proposalId }: { proposalId: string }) {
           className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs"
           role="dialog"
           aria-modal="true"
+          aria-labelledby="konfirmasi-review-title"
         >
           <div className="bg-white rounded-2xl border border-[#C9D3DF] max-w-md w-full p-6 shadow-xl space-y-4 animate-in fade-in zoom-in-95 duration-150">
-            <h3 className="text-lg font-bold text-[#043975]">
+            <h3 id="konfirmasi-review-title" className="text-lg font-bold text-[#043975]">
               Kirim Keputusan Telaah?
             </h3>
             <p className="text-xs text-[#52647A] leading-relaxed">

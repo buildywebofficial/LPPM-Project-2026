@@ -32,11 +32,19 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
     email: "",
     jabatan: "",
     prodi: "",
+    foto: null,
     roles: [],
   });
+  const [profileTick, setProfileTick] = React.useState(0);
   const [activeRole, setActiveRoleState] = React.useState<RoleKey>(() =>
     inferRoleFromPath(pathname)
   );
+
+  React.useEffect(() => {
+    const onUpdated = () => setProfileTick((n) => n + 1);
+    window.addEventListener("lppm:profile-updated", onUpdated);
+    return () => window.removeEventListener("lppm:profile-updated", onUpdated);
+  }, []);
 
   // Akun & role SELALU dari backend (/api/auth/me via cookie httpOnly).
   // localStorage hanya cache antar render — tanpa union role demo.
@@ -88,6 +96,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
             email: u.email ?? "",
             jabatan: u.jabatan ?? "",
             prodi: u.programStudi?.nama ?? "",
+            foto: u.foto ?? null,
             roles: normRoles.length ? normRoles : ["DOSEN"],
           });
           return;
@@ -99,14 +108,23 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
     })();
 
     return () => { batal = true; };
-  }, [pathname, inferRoleFromPath]);
+  }, [pathname, inferRoleFromPath, profileTick]);
 
   const [mobileMenuOpen, setMobileMenuOpen] = React.useState(false);
 
-  // Tutup drawer mobile otomatis saat berpindah halaman
+  // Tutup drawer mobile otomatis saat berpindah halaman atau tekan Escape
   React.useEffect(() => {
     setMobileMenuOpen(false);
   }, [pathname]);
+
+  React.useEffect(() => {
+    if (!mobileMenuOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setMobileMenuOpen(false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [mobileMenuOpen]);
 
   const handleRoleChange = (newRole: RoleKey) => {
     setActiveRoleState(newRole);

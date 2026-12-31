@@ -47,19 +47,29 @@ export async function POST(req, { params }) {
 
   // Reviewer tidak boleh menilai proposal miliknya sendiri, dan wajib ber-role REVIEWER.
   // UserRoles.role adalah enum skalar RoleName, bukan relasi ke tabel terpisah.
-  const pengguna = await prisma.users.findMany({
-    where: { nidn: { in: nidn } },
-    select: {
-      id: true, nidn: true, nama: true, programStudiId: true,
-      roles: { select: { role: true } },
-    },
-  });
+  const [pengguna, anggota] = await Promise.all([
+    prisma.users.findMany({
+      where: { nidn: { in: nidn } },
+      select: {
+        id: true, nidn: true, nama: true, programStudiId: true,
+        roles: { select: { role: true } },
+      },
+    }),
+    prisma.proposalMembers.findMany({
+      where: { proposalId: p.id },
+      select: { userId: true },
+    }),
+  ]);
+  const anggotaIds = new Set(anggota.map((a) => a.userId));
 
   for (const r of daftar) {
     const u = pengguna.find((x) => x.nidn === r.nidn);
     if (!u) return apiError(`NIDN ${r.nidn} tidak terdaftar.`, 'PENGGUNA_TIDAK_DITEMUKAN', 404);
     if (u.id === p.dosenId) {
       return apiError(`NIDN ${r.nidn} adalah pengusul proposal ini.`, 'REVIEWER_KONFLIK_KEPENTINGAN', 409);
+    }
+    if (anggotaIds.has(u.id)) {
+      return apiError(`NIDN ${r.nidn} adalah anggota tim proposal ini.`, 'REVIEWER_KONFLIK_KEPENTINGAN', 409);
     }
     const roles = u.roles.map((x) => x.role);
     if (!roles.includes('REVIEWER')) {
@@ -72,19 +82,29 @@ export async function POST(req, { params }) {
       const out = [];
       for (const r of daftar) {
         const u = pengguna.find((x) => x.nidn === r.nidn);
-        out.push(await tx.reviews.upsert({
+        const lama = await tx.reviews.findUnique({
+          where: {
+            proposalId_urutanReviewer: { proposalId: p.id, urutanReviewer: r.urutanReviewer },
+          },
+          select: { reviewerId: true, rekomendasi: true },
+        });
+        const pertahankanTerima = lama && lama.reviewerId === u.id && lama.rekomendasi === 'TERIMA';
+        const row = await tx.reviews.upsert({
           where: {
             proposalId_urutanReviewer: { proposalId: p.id, urutanReviewer: r.urutanReviewer },
           },
           create: { proposalId: p.id, reviewerId: u.id, urutanReviewer: r.urutanReviewer },
-          update: { reviewerId: u.id, skor: null, rekomendasi: null, catatan: null },
+          update: pertahankanTerima
+            ? { reviewerId: u.id }
+            : { reviewerId: u.id, skor: null, rekomendasi: null, catatan: null },
           select: {
             id: true, urutanReviewer: true, skor: true, rekomendasi: true,
             // reviewerId wajib ikut dipilih — dipakai sebagai penerima notifikasi.
             reviewerId: true,
             reviewer: { select: { nidn: true, nama: true } },
           },
-        }));
+        });
+        out.push({ ...row, _dipertahankan: Boolean(pertahankanTerima) });
       }
       if (deadline !== undefined || instruksi !== undefined) {
         const ft = (p.fieldTambahan && typeof p.fieldTambahan === 'object' && !Array.isArray(p.fieldTambahan))
@@ -107,18 +127,20 @@ export async function POST(req, { params }) {
       return out;
     });
 
-    // Efek samping: kabari tiap reviewer yang baru ditugaskan.
+    // Efek samping: kabari tiap reviewer yang baru ditugaskan / perlu menilai ulang.
     for (const h of hasil) {
+      if (h._dipertahankan) continue;
       await beritahu(h.reviewerId, PESAN.ditugaskanReviewer(p.judul, h.urutanReviewer));
     }
+    const reviewerResp = hasil.map(({ _dipertahankan, ...rest }) => rest);
     await catat({
       proposalId: p.id, userId: c.userId, aksi: AKSI.PENUGASAN_REVIEWER,
-      keterangan: `Reviewer 1 & 2 ditugaskan: ${daftar.map((r) => r.nidn).join(', ')}.`,
+      keterangan: 'Reviewer 1 & 2 telah ditugaskan.',
     });
 
     return apiSuccess({
       proposal: { id: p.id, judul: p.judul, status: p.status },
-      reviewer: hasil,
+      reviewer: reviewerResp,
       message: 'Reviewer 1 dan Reviewer 2 ditugaskan.',
       catatan: 'Sistem blind review: kedua reviewer tidak dapat melihat nilai satu sama lain.',
     }, undefined, 201);

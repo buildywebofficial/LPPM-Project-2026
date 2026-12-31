@@ -18,6 +18,8 @@ const CORS_HEADERS = {
 // dan advisory payload Server Action tak terbatas pada Next.js).
 // 1 MB lebih dari cukup: request body kita hanya JSON metadata proposal.
 const MAX_BODY_BYTES = 1024 * 1024;
+// Upload avatar base64 (maks 2 MB raw ≈ 2.67 MB JSON) diizinkan khusus PATCH /api/auth/me.
+const MAX_AVATAR_BODY_BYTES = 4 * 1024 * 1024;
 
 // Rute yang tidak butuh sesi.
 const PUBLIC_EXACT = new Set([
@@ -62,9 +64,13 @@ export async function middleware(req) {
   if (req.method !== 'GET' && req.method !== 'HEAD') {
     const cl = req.headers.get('content-length');
     const encoding = req.headers.get('content-encoding');
-    if (cl !== null && Number(cl) > MAX_BODY_BYTES) {
+    const maxBytes =
+      pathname === '/api/auth/me' && req.method === 'PATCH'
+        ? MAX_AVATAR_BODY_BYTES
+        : MAX_BODY_BYTES;
+    if (cl !== null && Number(cl) > maxBytes) {
       return deny(req, 413, 'PAYLOAD_TOO_LARGE',
-        `Ukuran permintaan melebihi batas ${Math.floor(MAX_BODY_BYTES / 1024)} KB.`);
+        `Ukuran permintaan melebihi batas ${Math.floor(maxBytes / 1024)} KB.`);
     }
     // Body terkompresi: Content-Length mentah tidak mewakili ukuran asli.
     // Transfer-Encoding chunked tanpa Content-Length juga harus dibatasi.

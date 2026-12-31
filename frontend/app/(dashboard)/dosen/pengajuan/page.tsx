@@ -41,14 +41,18 @@ function PengajuanProposalForm() {
   const router = useRouter();
   const [showSuccessModal, setShowSuccessModal] = React.useState(false);
   const [kodeUsulan, setKodeUsulan] = React.useState("");
-  const [savingDraft, setSavingDraft] = React.useState(false);
+  const [isSavingDraft, setIsSavingDraft] = React.useState(false);
+
+  React.useEffect(() => {
+    document.title = "Ajukan Proposal Baru · LPPM STIKOM PGRI Banyuwangi";
+  }, []);
 
   const {
     register,
     handleSubmit,
     watch,
-    setValue,
     getValues,
+    setValue,
     control,
     formState: { errors, isSubmitting },
   } = useForm<ProposalSubmissionFormData>({
@@ -59,6 +63,7 @@ function PengajuanProposalForm() {
       abstrak: "",
       jenis_pendanaan: "Hibah Internal",
       members: [],
+      student_members: [],
       drive_link: "",
       total_rab: "",
       tgl_mulai: "",
@@ -71,6 +76,15 @@ function PengajuanProposalForm() {
   const { fields, append, remove } = useFieldArray({
     control,
     name: "members",
+  });
+
+  const {
+    fields: studentFields,
+    append: appendStudent,
+    remove: removeStudent,
+  } = useFieldArray({
+    control,
+    name: "student_members",
   });
 
   const watchTglMulai = watch("tgl_mulai");
@@ -116,18 +130,10 @@ function PengajuanProposalForm() {
     };
   }, [watchTglMulai, watchTglSelesai]);
 
-  const kirimKeBackend = async (
-    data: Partial<ProposalSubmissionFormData>,
-    submitLangsung: boolean
+  const kirimProposal = async (
+    data: ProposalSubmissionFormData,
+    ajukanLangsung: boolean
   ) => {
-    const judul = (data.judul_proposal ?? "").trim();
-    if (judul.length < 3) {
-      toast.error("Judul Proposal Wajib Diisi", {
-        description: "Isi minimal judul usulan (minimal 3 karakter) untuk menyimpan draf.",
-      });
-      return false;
-    }
-
     // Ambil periode aktif + prodi pengusul dari /api/auth/me (fallback proposal terakhir).
     const [rPer, rMe, rProp] = await Promise.all([
       fetch("/api/rekap/periode"),
@@ -146,49 +152,66 @@ function PengajuanProposalForm() {
       toast.error("Gagal Menyiapkan Pengajuan", {
         description: "Periode aktif atau program studi tidak ditemukan.",
       });
-      return false;
+      return null;
     }
 
-    const rawRab = (data.total_rab ?? "").replace(/[^0-9]/g, "");
-    const anggaran = rawRab ? Number(rawRab) : undefined;
-    const jenis = (data.kategori ?? "penelitian").toUpperCase();
+    const anggaran = Number((data.total_rab || "").replace(/[^0-9]/g, "")) || undefined;
 
+    // fieldTambahan harus tepat berisi field terdaftar untuk jenis ini
+    // (backend menolak key di luar konfig dan mewajibkan field ber-flag wajib).
+    const jenis = (data.kategori || "penelitian").toUpperCase();
     const rCfg = await fetch(`/api/admin/form-field?jenis=${jenis}`);
     const bCfg = await rCfg.json();
     const konfig = (bCfg?.data?.fields ?? []).filter(
       (f: { jenisProposal: string }) => f.jenisProposal === jenis
     );
     const padanan: Record<string, string> = {
-      "Target Luaran": data.target_luaran ?? "",
-      "Nama Jurnal Target": data.nama_jurnal_target ?? "",
-      "Tautan Drive": data.drive_link ?? "",
-      "Jenis Pendanaan": data.jenis_pendanaan ?? "Hibah Internal",
+      "Target Luaran": data.target_luaran || "",
+      "Nama Jurnal Target": data.nama_jurnal_target || "",
+      "Tautan Drive": data.drive_link || "",
+      "Jenis Pendanaan": data.jenis_pendanaan || "Hibah Internal",
     };
     const fieldTambahan: Record<string, unknown> = {
-      ...(data.drive_link ? { "Tautan Drive": data.drive_link } : {}),
-      "Jenis Pendanaan": data.jenis_pendanaan ?? "Hibah Internal",
-      ...(data.target_luaran ? { "Target Luaran": data.target_luaran } : {}),
-      ...(data.nama_jurnal_target ? { "Nama Jurnal Target": data.nama_jurnal_target } : {}),
-      ...(data.tgl_mulai ? { "Tanggal Mulai": data.tgl_mulai } : {}),
-      ...(data.tgl_selesai ? { "Tanggal Selesai": data.tgl_selesai } : {}),
-      ...(data.tgl_mulai && data.tgl_selesai ? { Durasi: durationInfo.text } : {}),
+      "Tautan Drive": data.drive_link || "",
+      "Jenis Pendanaan": data.jenis_pendanaan || "Hibah Internal",
+      "Target Luaran": data.target_luaran || "",
+      "Nama Jurnal Target": data.nama_jurnal_target || "",
+      "Tanggal Mulai": data.tgl_mulai || "",
+      "Tanggal Selesai": data.tgl_selesai || "",
+      Durasi: durationInfo.text,
       ...(data.members?.length
         ? {
             anggotaTim: data.members
-              .filter((m) => m.name?.trim() || m.nidn?.trim())
+              .filter((m) => m.nidn?.trim() || m.name?.trim())
               .map((m) => ({
-                nidn: (m.nidn ?? "").trim(),
-                nama: (m.name ?? "").trim(),
+                nidn: m.nidn.trim(),
+                nama: m.name.trim(),
+              })),
+          }
+        : {}),
+      ...(data.student_members?.length
+        ? {
+            anggotaMahasiswa: data.student_members
+              .filter((s) => s.nim?.trim() || s.name?.trim())
+              .map((s) => ({
+                nim: s.nim.trim(),
+                nama: s.name.trim(),
+                ...(s.prodi?.trim() ? { prodi: s.prodi.trim() } : {}),
               })),
           }
         : {}),
     };
     for (const f of konfig) {
       if (fieldTambahan[f.label] !== undefined) continue;
-      if (f.tipeInput === "select" && f.opsi?.pilihan?.length) {
-        fieldTambahan[f.label] = padanan[f.label] || f.opsi.pilihan[0];
+      const opsiArr = Array.isArray(f.opsi)
+        ? f.opsi
+        : Array.isArray(f.opsi?.pilihan)
+          ? f.opsi.pilihan
+          : [];
+      if (f.tipeInput === "select" && opsiArr.length) {
+        fieldTambahan[f.label] = padanan[f.label] ?? opsiArr[0];
       } else {
-        fieldTambahan[f.label] = padanan[f.label] ?? "";
+        fieldTambahan[f.label] = padanan[f.label] || (f.wajib ? "-" : "");
       }
     }
 
@@ -197,79 +220,99 @@ function PengajuanProposalForm() {
       headers: { "Content-Type": "application/json" },
       credentials: "include",
       body: JSON.stringify({
-        judul,
-        abstrak: (data.abstrak ?? "").trim() || undefined,
+        judul: data.judul_proposal.trim(),
         jenis,
         programStudiId,
         periodeId: periode.id,
+        ...(data.abstrak?.trim() ? { abstrak: data.abstrak.trim() } : {}),
         anggaran,
         fieldTambahan,
       }),
     });
     const body = await res.json();
     if (body?.status !== "success") {
-      toast.error(submitLangsung ? "Pengajuan Ditolak" : "Simpan Draf Gagal", {
+      toast.error(ajukanLangsung ? "Pengajuan Ditolak" : "Gagal Menyimpan Draf", {
         description: body?.detail ?? `Status ${res.status}`,
       });
-      return false;
+      return null;
     }
 
     const idBaru = body?.data?.proposal?.id;
     if (idBaru) {
+      // Daftarkan anggota dosen yang punya NIDN terdaftar di DB (saat masih DRAFT)
       for (const m of data.members ?? []) {
         const nidnAnggota = m.nidn?.trim();
         if (!nidnAnggota) continue;
-        await fetch(`/api/proposal/${idBaru}/anggota`, {
+        const rAng = await fetch(`/api/proposal/${idBaru}/anggota`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           credentials: "include",
-          body: JSON.stringify({ nidn: nidnAnggota, optional: true }),
-        }).catch(() => {});
+          body: JSON.stringify({ nidn: nidnAnggota }),
+        });
+        const bAng = await rAng.json().catch(() => null);
+        if (!rAng.ok || bAng?.status !== "success") {
+          toast.error("Gagal Menambahkan Anggota Dosen", {
+            description: bAng?.detail ?? `NIDN ${nidnAnggota} ditolak server (Status ${rAng.status}). Usulan tersimpan sebagai draf.`,
+          });
+          return null;
+        }
       }
-
-      if (submitLangsung) {
-        // Ajukan dari DRAFT -> MENUNGGU_VERIFIKASI_ADMIN agar masuk antrean verifikasi Admin LPPM
-        await fetch(`/api/proposal/${idBaru}/submit`, {
+      if (ajukanLangsung) {
+        // Ajukan dari DRAFT -> MENUNGGU_VERIFIKASI_ADMIN
+        const rSub = await fetch(`/api/proposal/${idBaru}/submit`, {
           method: "POST",
           credentials: "include",
-        }).catch(() => {});
-        try {
-          localStorage.setItem(
-            "lppm_last_submitted_proposal",
-            JSON.stringify({ id: idBaru, judul })
-          );
-        } catch (e) {
-          console.warn("Storage warning:", e);
+        });
+        const bSub = await rSub.json().catch(() => null);
+        if (!rSub.ok || bSub?.status !== "success") {
+          toast.error("Gagal Mengajukan Proposal", {
+            description: bSub?.detail ?? `Status ${rSub.status}. Proposal tersimpan sebagai draf.`,
+          });
+          return null;
         }
-        setKodeUsulan(String(idBaru).slice(0, 8).toUpperCase());
       }
     }
-    return true;
+    return idBaru as string | undefined;
   };
 
   const handleSaveDraft = async () => {
-    if (savingDraft || isSubmitting) return;
-    setSavingDraft(true);
+    const data = getValues();
+    if (!data.judul_proposal || data.judul_proposal.trim().length < 5) {
+      toast.error("Judul Proposal Belum Diisi", {
+        description: "Isi judul proposal minimal 5 karakter sebelum menyimpan sebagai draf.",
+      });
+      return;
+    }
+    setIsSavingDraft(true);
     try {
-      const ok = await kirimKeBackend(getValues(), false);
-      if (ok) {
-        toast.success("Draf Berhasil Disimpan ke Database", {
-          description:
-            "Usulan Anda tersimpan sebagai Draf. Anda dapat melengkapi dan mengajukannya kapan saja.",
-        });
-        router.push("/dosen/proposal");
-      }
+      const idBaru = await kirimProposal(data, false);
+      if (!idBaru) return;
+      toast.success("Draf Berhasil Disimpan", {
+        description:
+          "Draf usulan proposal telah tersimpan di database. Anda dapat melanjutkannya kapan saja.",
+      });
+      router.push("/dosen/proposal");
     } catch (e) {
       toast.error("Gagal Menyimpan Draf", { description: String(e).slice(0, 120) });
     } finally {
-      setSavingDraft(false);
+      setIsSavingDraft(false);
     }
   };
 
   const onSubmit = async (data: ProposalSubmissionFormData) => {
     try {
-      const ok = await kirimKeBackend(data, true);
-      if (ok) setShowSuccessModal(true);
+      const idBaru = await kirimProposal(data, true);
+      if (!idBaru) return;
+      try {
+        localStorage.setItem(
+          "lppm_last_submitted_proposal",
+          JSON.stringify({ id: idBaru, judul: data.judul_proposal })
+        );
+      } catch (e) {
+        console.warn("Storage warning:", e);
+      }
+      setKodeUsulan(String(idBaru).slice(0, 8).toUpperCase());
+      setShowSuccessModal(true);
     } catch (e) {
       toast.error("Gagal Mengirim", { description: String(e).slice(0, 120) });
     }
@@ -372,22 +415,21 @@ function PengajuanProposalForm() {
               </div>
             </div>
 
-            {/* Abstrak / Ringkasan Usulan & Ruang Lingkup */}
+            {/* Abstrak / Ringkasan Usulan */}
             <div className="flex flex-col gap-2">
               <label
                 htmlFor="abstrak"
                 className="text-[11px] font-bold uppercase tracking-[0.5px] text-[#52647A]"
               >
-                Abstrak / Ringkasan Usulan &amp; Ruang Lingkup{" "}
-                <span className="text-red-600">*</span>
+                Abstrak / Ringkasan Usulan <span className="text-red-600">*</span>
               </label>
               <textarea
                 id="abstrak"
                 rows={4}
                 {...register("abstrak")}
-                placeholder="Uraikan latar belakang, tujuan, ruang lingkup, metode, dan target luaran usulan secara ringkas (minimal 20 karakter)..."
+                placeholder="Uraikan secara singkat latar belakang, tujuan, metode, dan target luaran usulan Anda..."
                 className={cn(
-                  "w-full text-[13px] p-3 border rounded-lg bg-white text-[#172B43] focus:outline-none transition-colors resize-y min-h-[110px]",
+                  "w-full text-[13px] p-3 border rounded-lg bg-white text-[#172B43] focus:outline-none transition-colors resize-y min-h-[100px]",
                   errors.abstrak
                     ? "border-red-500 focus:border-red-600"
                     : "border-[#C9D3DF] focus:border-[#0384D6]"
@@ -395,7 +437,7 @@ function PengajuanProposalForm() {
               />
               <div className="flex items-center justify-between">
                 <span className="text-[11px] text-[#52647A]">
-                  Akan ditampilkan pada halaman verifikasi Kaprodi dan telaah Reviewer.
+                  Ringkasan ini akan ditampilkan pada lembar verifikasi keilmuan Kaprodi dan rekapitulasi Ketua LPPM.
                 </span>
                 {errors.abstrak && (
                   <span className="text-xs text-red-600 font-medium">
@@ -436,72 +478,159 @@ function PengajuanProposalForm() {
             <span className="text-[12px] text-[#52647A]">Tahap 2 dari 4</span>
           </div>
 
-          <div className="p-6 flex flex-col gap-4">
-            <div className="flex items-center justify-between gap-4">
-              <div className="flex items-center gap-2.5">
-                <Users className="w-5 h-5 text-[#043975]" />
-                <span className="text-[14px] font-bold text-[#043975]">
-                  Anggota Tim Pengusul
-                </span>
-                <span className="text-[12px] text-[#52647A] font-medium">
-                  ({fields.length} anggota)
-                </span>
+          <div className="p-6 flex flex-col gap-6">
+            {/* Bagian A: Anggota Dosen */}
+            <div className="flex flex-col gap-3">
+              <div className="flex items-center justify-between gap-4">
+                <div className="flex items-center gap-2.5">
+                  <Users className="w-5 h-5 text-[#043975]" />
+                  <span className="text-[14px] font-bold text-[#043975]">
+                    Anggota Dosen
+                  </span>
+                  <span className="text-[12px] text-[#52647A] font-medium">
+                    ({fields.length} dosen)
+                  </span>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() =>
+                    append({
+                      id: String(Date.now()),
+                      nidn: "",
+                      name: "",
+                    })
+                  }
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 border border-[#043975] text-[#043975] hover:bg-[#EAF3FA] text-xs font-semibold rounded-lg transition-colors cursor-pointer"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>Tambah Dosen</span>
+                </button>
               </div>
 
-              <button
-                type="button"
-                onClick={() =>
-                  append({
-                    id: String(Date.now()),
-                    nidn: "",
-                    name: "",
-                  })
-                }
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 border border-[#043975] text-[#043975] hover:bg-[#EAF3FA] text-xs font-semibold rounded-lg transition-colors cursor-pointer"
-              >
-                <Plus className="w-3.5 h-3.5" />
-                <span>Tambah Anggota</span>
-              </button>
-            </div>
+              {/* List Anggota Dosen */}
+              <div className="flex flex-col gap-3 mt-1">
+                {fields.map((field, index) => (
+                  <div key={field.id} className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
+                    <div className="w-8 h-8 rounded-full bg-blue-50 text-blue-600 font-bold text-xs flex items-center justify-center shrink-0">
+                      {index + 1}
+                    </div>
 
-            {/* List Anggota Dinamis */}
-            <div className="flex flex-col gap-3 mt-1">
-              {fields.map((field, index) => (
-                <div key={field.id} className="flex items-center gap-3">
-                  <div className="w-8 h-8 rounded-full bg-blue-50 text-blue-600 font-bold text-xs flex items-center justify-center shrink-0">
-                    {index + 1}
+                    <input
+                      type="text"
+                      aria-label={`NIDN dosen anggota ${index + 1}`}
+                      {...register(`members.${index}.nidn` as const)}
+                      placeholder="NIDN Dosen"
+                      className="flex-1 text-[13px] px-3.5 py-2 border border-[#C9D3DF] rounded-lg bg-white text-[#172B43] focus:outline-none focus:border-[#0384D6]"
+                    />
+
+                    <input
+                      type="text"
+                      aria-label={`Nama lengkap dosen anggota ${index + 1}`}
+                      {...register(`members.${index}.name` as const)}
+                      placeholder="Nama lengkap dosen anggota"
+                      className="flex-[1.5] text-[13px] px-3.5 py-2 border border-[#C9D3DF] rounded-lg bg-white text-[#172B43] focus:outline-none focus:border-[#0384D6]"
+                    />
+
+                    <button
+                      type="button"
+                      onClick={() => remove(index)}
+                      className="p-2 text-[#52647A] hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors cursor-pointer shrink-0 self-end sm:self-auto"
+                      title="Hapus anggota dosen"
+                      aria-label={`Hapus anggota dosen ${index + 1}`}
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
                   </div>
+                ))}
+              </div>
 
-                  <input
-                    type="text"
-                    {...register(`members.${index}.nidn` as const)}
-                    placeholder="NIM / NIDN"
-                    className="flex-1 text-[13px] px-3.5 py-2 border border-[#C9D3DF] rounded-lg bg-white text-[#172B43] focus:outline-none focus:border-[#0384D6]"
-                  />
-
-                  <input
-                    type="text"
-                    {...register(`members.${index}.name` as const)}
-                    placeholder="Nama lengkap anggota"
-                    className="flex-[1.5] text-[13px] px-3.5 py-2 border border-[#C9D3DF] rounded-lg bg-white text-[#172B43] focus:outline-none focus:border-[#0384D6]"
-                  />
-
-                  <button
-                    type="button"
-                    onClick={() => remove(index)}
-                    className="p-2 text-[#52647A] hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors cursor-pointer shrink-0"
-                    title="Hapus anggota"
-                    aria-label={`Hapus anggota ${index + 1}`}
-                  >
-                    <Trash2 className="w-4 h-4" />
-                  </button>
-                </div>
-              ))}
+              <p className="text-[12px] text-[#52647A]">
+                Masukkan NIDN dan nama lengkap dosen anggota (di luar ketua pengusul).
+              </p>
             </div>
 
-            <p className="text-[12px] text-[#52647A] mt-2">
-              Masukkan NIM / NIDN dan nama lengkap setiap anggota tim pengusul.
-            </p>
+            <div className="border-t border-[#E4E9F0]" />
+
+            {/* Bagian B: Anggota Mahasiswa */}
+            <div className="flex flex-col gap-3">
+              <div className="flex items-center justify-between gap-4">
+                <div className="flex items-center gap-2.5">
+                  <Users className="w-5 h-5 text-[#0384D6]" />
+                  <span className="text-[14px] font-bold text-[#043975]">
+                    Anggota Mahasiswa
+                  </span>
+                  <span className="text-[12px] text-[#52647A] font-medium">
+                    ({studentFields.length} mahasiswa)
+                  </span>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() =>
+                    appendStudent({
+                      id: String(Date.now()),
+                      nim: "",
+                      name: "",
+                      prodi: "Teknik Informatika",
+                    })
+                  }
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 border border-[#0384D6] text-[#0384D6] hover:bg-[#EAF3FA] text-xs font-semibold rounded-lg transition-colors cursor-pointer"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>Tambah Mahasiswa</span>
+                </button>
+              </div>
+
+              {/* List Anggota Mahasiswa */}
+              <div className="flex flex-col gap-3 mt-1">
+                {studentFields.map((field, index) => (
+                  <div key={field.id} className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
+                    <div className="w-8 h-8 rounded-full bg-emerald-50 text-emerald-700 font-bold text-xs flex items-center justify-center shrink-0">
+                      {index + 1}
+                    </div>
+
+                    <input
+                      type="text"
+                      aria-label={`NIM mahasiswa ${index + 1}`}
+                      {...register(`student_members.${index}.nim` as const)}
+                      placeholder="NIM Mahasiswa"
+                      className="flex-1 text-[13px] px-3.5 py-2 border border-[#C9D3DF] rounded-lg bg-white text-[#172B43] focus:outline-none focus:border-[#0384D6]"
+                    />
+
+                    <input
+                      type="text"
+                      aria-label={`Nama lengkap mahasiswa ${index + 1}`}
+                      {...register(`student_members.${index}.name` as const)}
+                      placeholder="Nama lengkap mahasiswa"
+                      className="flex-[1.3] text-[13px] px-3.5 py-2 border border-[#C9D3DF] rounded-lg bg-white text-[#172B43] focus:outline-none focus:border-[#0384D6]"
+                    />
+
+                    <input
+                      type="text"
+                      aria-label={`Program studi mahasiswa ${index + 1}`}
+                      {...register(`student_members.${index}.prodi` as const)}
+                      placeholder="Prodi (mis. Teknik Informatika)"
+                      className="flex-1 text-[13px] px-3.5 py-2 border border-[#C9D3DF] rounded-lg bg-white text-[#172B43] focus:outline-none focus:border-[#0384D6]"
+                    />
+
+                    <button
+                      type="button"
+                      onClick={() => removeStudent(index)}
+                      className="p-2 text-[#52647A] hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors cursor-pointer shrink-0 self-end sm:self-auto"
+                      title="Hapus anggota mahasiswa"
+                      aria-label={`Hapus anggota mahasiswa ${index + 1}`}
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+
+              <p className="text-[12px] text-[#52647A]">
+                Opsional. Data mahasiswa ini akan otomatis terisi pada Surat Tugas (ST) saat proposal lolos.
+              </p>
+            </div>
           </div>
         </div>
 
@@ -788,11 +917,12 @@ function PengajuanProposalForm() {
         <div className="flex flex-col sm:flex-row items-center justify-between gap-4 py-5 border-t border-[#C9D3DF]">
           <button
             type="button"
+            disabled={isSavingDraft || isSubmitting}
             onClick={handleSaveDraft}
-            className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-4 py-2.5 border border-[#043975] text-[#043975] hover:bg-[#EAF3FA] text-xs font-semibold rounded-lg transition-colors cursor-pointer"
+            className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-4 py-2.5 border border-[#043975] text-[#043975] hover:bg-[#EAF3FA] text-xs font-semibold rounded-lg transition-colors cursor-pointer disabled:opacity-60"
           >
             <Save className="w-4 h-4" />
-            <span>Simpan sebagai Draf</span>
+            <span>{isSavingDraft ? "Menyimpan Draf..." : "Simpan sebagai Draf"}</span>
           </button>
 
           <div className="w-full sm:w-auto flex items-center gap-3">
@@ -836,8 +966,7 @@ function PengajuanProposalForm() {
 
             <p className="text-[13px] text-[#172B43] leading-relaxed mb-6">
               Proposal usulan berhasil dikirimkan ke Admin LPPM untuk verifikasi
-              kelengkapan berkas administratif, sebelum diteruskan ke Kaprodi
-              untuk verifikasi keilmuan.
+              administratif sebelum diteruskan ke Ketua Program Studi.
             </p>
 
             <div className="flex items-center justify-end gap-3">

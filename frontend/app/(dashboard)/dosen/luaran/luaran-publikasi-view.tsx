@@ -62,7 +62,21 @@ export function LuaranPublikasiView() {
         const daftar = (bL.data.luaran as Array<Record<string, any>>).map((l) => {
           const ft = (l.fieldTambahan || {}) as Record<string, any>;
           const kat = PETA_KATEGORI[String(ft.kategori)] ?? "jurnal";
-          const valid = ft.status === "valid";
+          const stRaw = String(ft.status || "menunggu");
+          const mappedStatus: LuaranItem["status"] =
+            stRaw === "valid" ? "valid" : stRaw === "revision" ? "revision" : "pending";
+          const statusText =
+            mappedStatus === "valid"
+              ? "Valid"
+              : mappedStatus === "revision"
+                ? "Perlu Perbaikan"
+                : "Menunggu Validasi";
+          const statusVariant: LuaranItem["statusVariant"] =
+            mappedStatus === "valid"
+              ? "success"
+              : mappedStatus === "revision"
+                ? "danger"
+                : "warning";
           return {
             id: l.id,
             kategori: kat,
@@ -74,11 +88,12 @@ export function LuaranPublikasiView() {
             detailPenerbit: l.tahun ? String(l.tahun) : "—",
             buktiUrl: ft.buktiUrl || "",
             buktiLabel: "Dokumen Bukti",
-            status: (valid ? "valid" : "pending") as LuaranItem["status"],
-            statusText: valid ? "Valid" : "Menunggu Validasi",
-            statusVariant: (valid ? "success" : "warning") as LuaranItem["statusVariant"],
+            status: mappedStatus,
+            statusText,
+            statusVariant,
             penulis: ft.penulis || "—",
-            peran: "—",
+            peran: ft.peran || "—",
+            verifikasiNotes: ft.catatanRevisi || undefined,
             submittedAt: l.createdAt
               ? new Date(l.createdAt).toLocaleDateString("id-ID",
                   { day: "numeric", month: "short", year: "numeric" })
@@ -92,6 +107,17 @@ export function LuaranPublikasiView() {
   }, []);
   const [kategoriFilter, setKategoriFilter] = React.useState<string>("all");
   const [statusFilter, setStatusFilter] = React.useState<string>("all");
+
+  React.useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setIsAddModalOpen(false);
+        setSelectedForDetail(null);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
 
   // State Modal
   const [isAddModalOpen, setIsAddModalOpen] = React.useState(false);
@@ -195,35 +221,72 @@ export function LuaranPublikasiView() {
       (p) => p.code === data.proposalId
     );
 
-    if (editingItem) {
-      // Update item yang perlu perbaikan
-      setLuaranList((prev) =>
-        prev.map((item) =>
-          item.id === editingItem.id
-            ? {
-                ...item,
-                judul: data.judul,
-                penulis: data.penulis,
-                peran: data.peran,
-                buktiUrl: data.gdriveUrl,
-                status: "pending",
-                statusText: "Menunggu Validasi Ulang",
-                statusVariant: "warning",
-                verifikasiNotes: "Berkas revisi telah diunggah oleh dosen, menunggu verifikasi LPPM.",
-              }
-            : item
-        )
-      );
-      showToast("Pembaruan berkas luaran berhasil dikirim ke LPPM.");
-    } else {
-      // Add new item
-      let penerbitOrReg = data.namaJurnal || data.noPencatatan || data.namaKonferensi || data.penerbitBuku || "Penerbit Terdaftar";
-      let detailPenerbit = data.volumeEdisi || data.tahunHki || data.isbnProsiding || data.isbnBuku || "Tahun 2026";
-      let katLabel = "Jurnal Ilmiah";
-      if (data.kategori === "hki") katLabel = "HKI Hak Cipta";
-      if (data.kategori === "prosiding") katLabel = "Prosiding Konferensi";
-      if (data.kategori === "buku") katLabel = "Buku / Modul";
+    let penerbitOrReg = data.namaJurnal || data.noPencatatan || data.namaKonferensi || data.penerbitBuku || "Penerbit Terdaftar";
+    let detailPenerbit = data.volumeEdisi || data.tahunHki || data.isbnProsiding || data.isbnBuku || "";
+    let katLabel = "Jurnal Ilmiah";
+    if (data.kategori === "hki") katLabel = "HKI Hak Cipta";
+    if (data.kategori === "prosiding") katLabel = "Prosiding Konferensi";
+    if (data.kategori === "buku") katLabel = "Buku / Modul";
+    const tahunAngka = Number(data.tahunHki || "") || new Date().getFullYear();
 
+    if (editingItem) {
+      // Update item yang perlu perbaikan ke backend
+      try {
+        const res = await fetch(`/api/luaran/${editingItem.id}`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          credentials: "include",
+          body: JSON.stringify({
+            judul: data.judul,
+            kategori: data.kategori,
+            kategoriLabel: katLabel,
+            namaJurnal: data.namaJurnal || null,
+            tahun: tahunAngka,
+            penerbit: penerbitOrReg,
+            penulis: data.penulis,
+            peran: data.peran,
+            buktiUrl: data.gdriveUrl,
+            akreditasiSinta: data.akreditasiSinta || null,
+            jenisHki: data.jenisHki || null,
+            noPencatatan: data.noPencatatan || null,
+            namaKonferensi: data.namaKonferensi || null,
+            isbnProsiding: data.isbnProsiding || null,
+            penerbitBuku: data.penerbitBuku || null,
+            isbnBuku: data.isbnBuku || null,
+          }),
+        });
+        const body = await res.json().catch(() => null);
+        if (!res.ok || body?.status !== "success") {
+          showToast(body?.detail ?? `Gagal memperbarui luaran (status ${res.status})`);
+          return;
+        }
+        setLuaranList((prev) =>
+          prev.map((item) =>
+            item.id === editingItem.id
+              ? {
+                  ...item,
+                  judul: data.judul,
+                  kategori: data.kategori,
+                  kategoriLabel: katLabel,
+                  penerbitOrReg,
+                  detailPenerbit: detailPenerbit || String(tahunAngka),
+                  penulis: data.penulis,
+                  peran: data.peran,
+                  buktiUrl: data.gdriveUrl,
+                  status: "pending",
+                  statusText: "Menunggu Validasi",
+                  statusVariant: "warning",
+                  verifikasiNotes: "Berkas revisi telah diunggah oleh dosen, menunggu verifikasi LPPM.",
+                }
+              : item
+          )
+        );
+        showToast("Pembaruan berkas luaran berhasil dikirim ke LPPM.");
+      } catch (e) {
+        showToast(`Gagal menyimpan pembaruan: ${String(e).slice(0, 100)}`);
+        return;
+      }
+    } else {
       const newItem: LuaranItem = {
         id: String(Date.now()),
         kategori: data.kategori,
@@ -232,7 +295,7 @@ export function LuaranPublikasiView() {
         proposalCode: data.proposalId,
         proposalTitle: matchedProposal?.title || "",
         penerbitOrReg,
-        detailPenerbit,
+        detailPenerbit: detailPenerbit || String(tahunAngka),
         buktiUrl: data.gdriveUrl,
         buktiLabel: "Dokumen Bukti",
         status: "pending",
@@ -258,22 +321,29 @@ export function LuaranPublikasiView() {
             kategori: data.kategori,
             kategoriLabel: katLabel,
             namaJurnal: data.namaJurnal || null,
+            tahun: tahunAngka,
             penerbit: penerbitOrReg,
             penulis: data.penulis,
+            peran: data.peran,
             buktiUrl: data.gdriveUrl,
+            akreditasiSinta: data.akreditasiSinta || null,
+            jenisHki: data.jenisHki || null,
+            noPencatatan: data.noPencatatan || null,
+            namaKonferensi: data.namaKonferensi || null,
+            isbnProsiding: data.isbnProsiding || null,
+            penerbitBuku: data.penerbitBuku || null,
+            isbnBuku: data.isbnBuku || null,
             status: "menunggu",
           }),
         });
-        const body = await res.json();
-        if (body?.status !== "success") {
+        const body = await res.json().catch(() => null);
+        if (!res.ok || body?.status !== "success") {
           showToast(body?.detail ?? `Pendaftaran ditolak (status ${res.status})`);
-          closeAddModal();
           return;
         }
         if (body.data?.luaran?.id) newItem.id = body.data.luaran.id;
       } catch (e) {
         showToast(`Gagal menyimpan: ${String(e).slice(0, 100)}`);
-        closeAddModal();
         return;
       }
 
@@ -386,18 +456,20 @@ export function LuaranPublikasiView() {
           <Search className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-[#52647A]" />
           <input
             type="text"
+            aria-label="Cari judul luaran, nama jurnal, atau nomor HKI"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="Cari judul luaran, nama jurnal, atau nomor HKI..."
-            className="w-full pl-10 pr-4 py-2 text-[13px] bg-white border border-[#C9D3DF] rounded-lg outline-none focus:border-[#0384D6] transition-colors"
+            className="w-full pl-10 pr-4 py-2 text-[13px] bg-white border border-[#C9D3DF] rounded-lg outline-none focus:border-[#026AA7] transition-colors"
           />
         </div>
 
         <div className="flex items-center gap-2.5">
           <select
+            aria-label="Filter Kategori Luaran"
             value={kategoriFilter}
             onChange={(e) => setKategoriFilter(e.target.value)}
-            className="text-[12px] font-semibold text-[#043975] bg-white border border-[#C9D3DF] rounded-lg px-3 py-2 outline-none focus:border-[#0384D6] cursor-pointer"
+            className="text-[12px] font-semibold text-[#043975] bg-white border border-[#C9D3DF] rounded-lg px-3 py-2 outline-none focus:border-[#026AA7] cursor-pointer"
           >
             <option value="all">Semua Kategori Luaran</option>
             <option value="jurnal">Artikel Jurnal Ilmiah</option>
@@ -407,9 +479,10 @@ export function LuaranPublikasiView() {
           </select>
 
           <select
+            aria-label="Filter Status Validasi Luaran"
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value)}
-            className="text-[12px] font-semibold text-[#043975] bg-white border border-[#C9D3DF] rounded-lg px-3 py-2 outline-none focus:border-[#0384D6] cursor-pointer"
+            className="text-[12px] font-semibold text-[#043975] bg-white border border-[#C9D3DF] rounded-lg px-3 py-2 outline-none focus:border-[#026AA7] cursor-pointer"
           >
             <option value="all">Semua Status Validasi</option>
             <option value="valid">Terverifikasi Valid</option>
@@ -864,8 +937,9 @@ export function LuaranPublikasiView() {
               </h3>
               <button
                 type="button"
+                aria-label="Tutup"
                 onClick={() => setSelectedForDetail(null)}
-                className="text-[#52647A] hover:text-[#043975] cursor-pointer"
+                className="text-[#52647A] hover:text-[#043975] p-1 rounded-md cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -886,7 +960,7 @@ export function LuaranPublikasiView() {
                 </strong>
               </div>
 
-              <div className="grid grid-cols-2 gap-2 pt-2 border-t border-[#E4E9F0]">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-2 border-t border-[#E4E9F0]">
                 <div>
                   <span className="text-[#52647A] block">Kategori</span>
                   <strong className="text-[#172B43]">{selectedForDetail.kategoriLabel}</strong>
@@ -897,7 +971,7 @@ export function LuaranPublikasiView() {
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-2">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                 <div>
                   <span className="text-[#52647A] block">Penerbit / Registrasi</span>
                   <strong className="text-[#172B43]">{selectedForDetail.penerbitOrReg}</strong>

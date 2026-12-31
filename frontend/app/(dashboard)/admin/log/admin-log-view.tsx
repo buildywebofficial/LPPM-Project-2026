@@ -34,19 +34,22 @@ function formatPanjang(iso: string): string {
 }
 
 function petaModul(aksi: string): string {
-  if (aksi.includes("review") || aksi.includes("kombinasi")) return "Hasil Review";
-  if (aksi.includes("verifikasi")) return "Verifikasi Berkas";
-  if (aksi.includes("penugasan") || aksi.includes("assign")) return "Penugasan Reviewer";
-  if (aksi.includes("surat") || aksi.includes("generate")) return "Surat Tugas";
-  return "Hasil Review";
+  const a = aksi.toLowerCase();
+  if (a.includes("tugaskan") || a.includes("penugasan") || a.includes("assign")) return "Penugasan Reviewer";
+  if (a.includes("verifikasi")) return "Verifikasi Berkas";
+  if (a.includes("generate") || a.includes("surat") || a.includes("sk") || a.includes("st")) return "Surat Tugas";
+  if (a.includes("sumber_dana")) return "Pendanaan";
+  if (a.includes("buat_proposal") || a.includes("submit")) return "Pengajuan Proposal";
+  if (a.includes("review") || a.includes("kombinasi") || a.includes("keputusan")) return "Hasil Review";
+  return "Sistem";
 }
 
 function rapikanKeteranganLog(teks?: string | null): string {
   if (!teks) return "";
   return teks
-    .replace(/TERIMA_TERIMA\s*->\s*status\s*LOLOS/gi, "Kedua reviewer menerima — Usulan Lolos")
-    .replace(/ADA_REVISI\s*->\s*status\s*PERLU_REVISI/gi, "Terdapat catatan revisi — Perlu Perbaikan")
-    .replace(/TERIMA_TOLAK\s*->\s*status\s*PERLU_KEPUTUSAN/gi, "Perbedaan rekomendasi — Menunggu Rapat Pleno")
+    .replace(/TERIMA_TERIMA\s*->\s*status\s*LOLOS/gi, "Kedua reviewer menerima, usulan lolos")
+    .replace(/ADA_REVISI\s*->\s*status\s*PERLU_REVISI/gi, "Terdapat catatan revisi, perlu perbaikan")
+    .replace(/TERIMA_TOLAK\s*->\s*status\s*PERLU_KEPUTUSAN/gi, "Perbedaan rekomendasi, menunggu rapat pleno")
     .replace(/MENUNGGU_VERIFIKASI_KAPRODI/g, "Menunggu Verifikasi Kaprodi")
     .replace(/MENUNGGU_VERIFIKASI_ADMIN/g, "Menunggu Verifikasi Admin")
     .replace(/MENUNGGU_REVIEW/g, "Menunggu Penilaian Reviewer")
@@ -58,16 +61,29 @@ function rapikanKeteranganLog(teks?: string | null): string {
     .replace(/\bDITOLAK\b/g, "Ditolak")
     .replace(/\bINTERNAL\b/g, "Dana Internal")
     .replace(/\bEKSTERNAL\b/g, "Dana Eksternal")
-    .replace(/\bMANDIRI\b/g, "Dana Mandiri");
+    .replace(/\bMANDIRI\b/g, "Dana Mandiri")
+    .replace(/\s—\s/g, ", ");
 }
 
 function petaAksi(aksi: string, keterangan: string): AdminLogItem["aksi"] {
   const a = aksi.toLowerCase();
+  const k = (keterangan || "").toUpperCase();
   if (a.includes("login")) return "LOGIN";
-  if (a.includes("kombinasi")) return keterangan.includes("DITOLAK") ? "REJECT" : "APPROVE";
-  if (a.includes("review")) return "UPDATE";
-  if (a.includes("assign") || a.includes("penugasan")) return "ASSIGN";
+  if (a.includes("tugaskan") || a.includes("assign") || a.includes("penugasan")) return "ASSIGN";
   if (a.includes("generate") || a.includes("surat")) return "GENERATE";
+  if (a.includes("kombinasi")) {
+    if (k.includes("DITOLAK") || k.includes("TOLAK")) return "REJECT";
+    if (k.includes("REVISI")) return "UPDATE";
+    if (k.includes("LOLOS") || k.includes("TERIMA_TERIMA")) return "APPROVE";
+    return "UPDATE";
+  }
+  if (a.includes("verifikasi")) {
+    if (k.includes("TOLAK") || k.includes("REJECT")) return "REJECT";
+    if (k.includes("REVISI")) return "UPDATE";
+    if (k.includes("SETUJUI") || k.includes("TERIMA")) return "APPROVE";
+    return "UPDATE";
+  }
+  if (a.includes("review")) return "UPDATE";
   if (a.includes("tolak") || a.includes("reject")) return "REJECT";
   if (a.includes("terima") || a.includes("approve")) return "APPROVE";
   return "UPDATE";
@@ -80,33 +96,57 @@ export function AdminLogView() {
   const [activeModalItem, setActiveModalItem] =
     React.useState<AdminLogItem | null>(null);
   const [logItems, setLogItems] = React.useState<AdminLogItem[]>([]);
+  const [totalLog, setTotalLog] = React.useState<number>(0);
+  const [loading, setLoading] = React.useState<boolean>(true);
+  const [errorMsg, setErrorMsg] = React.useState<string | null>(null);
+  const [reloadTick, setReloadTick] = React.useState<number>(0);
   const [currentPage, setCurrentPage] = React.useState<number>(1);
   const PAGE_SIZE = 10;
+
+  React.useEffect(() => {
+    if (!activeModalItem) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setActiveModalItem(null);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [activeModalItem]);
 
   // Data asli dari backend
   React.useEffect(() => {
     let batal = false;
+    setLoading(true);
+    setErrorMsg(null);
     (async () => {
       try {
-        const r = await fetch("/api/admin/audit");
-        const b = await r.json();
-        if (batal || b?.status !== "success" || !Array.isArray(b.data?.audit)) return;
+        const r = await fetch("/api/admin/audit?per=200", { credentials: "include" });
+        const b = await r.json().catch(() => null);
+        if (batal) return;
+        if (!r.ok || b?.status !== "success" || !Array.isArray(b.data?.audit)) {
+          setErrorMsg(b?.detail ?? `Gagal memuat log aktivitas (HTTP ${r.status}).`);
+          return;
+        }
+        setTotalLog(Number(b.data.total ?? b.data.audit.length));
         setLogItems(b.data.audit.map((a: { id: string; waktu: string; aksi: string; keterangan: string; oleh?: { nama?: string; nidn?: string }; proposal?: { judul?: string } }) => ({
           id: a.id,
           time: formatJam(a.waktu),
           fullTime: formatPanjang(a.waktu),
           user: a.oleh?.nama ?? "—",
-          userRole: a.oleh?.nidn ?? "",
-          userFull: [a.oleh?.nama, a.oleh?.nidn].filter(Boolean).join(" · "),
+          userRole: a.oleh?.nidn ? `NIDN: ${a.oleh.nidn}` : "",
+          userFull: [a.oleh?.nama, a.oleh?.nidn ? `NIDN ${a.oleh.nidn}` : ""].filter(Boolean).join(" · "),
           modul: petaModul(a.aksi),
           aksi: petaAksi(a.aksi, a.keterangan),
           detail: rapikanKeteranganLog(a.keterangan),
           target: a.proposal?.judul ?? "—",
         })));
-      } catch { /* tetap data awal */ }
+      } catch {
+        if (!batal) setErrorMsg("Tidak dapat terhubung ke server LPPM.");
+      } finally {
+        if (!batal) setLoading(false);
+      }
     })();
     return () => { batal = true; };
-  }, []);
+  }, [reloadTick]);
 
   // Filter items
   const filteredItems = React.useMemo(() => {
@@ -170,8 +210,8 @@ export function AdminLogView() {
         );
       case "LOGIN":
         return (
-          <span className="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-bold bg-[#F3E8FF] text-[#6B21A8] border border-[#D8B4FE]">
-            LOGIN
+          <span className="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-bold bg-[#EAF3FA] text-[#043975] border border-[#C9D3DF]">
+            MASUK
           </span>
         );
       case "REJECT":
@@ -210,7 +250,7 @@ export function AdminLogView() {
           Log Aktivitas & Jejak Audit (Audit Trail)
         </h1>
         <p className="text-[13px] text-[#52647A] max-w-4xl">
-          Catatan riwayat digital transaksi sistem, verifikasi berkas, alokasi reviewer, penerbitan Surat Tugas (ST), serta aktivitas masuk SSO untuk integritas tata kelola.
+          Catatan riwayat transaksi sistem untuk verifikasi berkas, alokasi reviewer, dan penerbitan Surat Tugas (ST).
         </p>
       </div>
 
@@ -218,12 +258,15 @@ export function AdminLogView() {
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         {ADMIN_LOG_METRICS.map((metric, idx) => ({
           ...metric,
-          // Semua nilai dihitung dari log yang dimuat, bukan angka mati.
           value:
-            idx === 0 ? String(logItems.length)
-            : idx === 1 ? String(logItems.filter((l) => l.aksi === "APPROVE" || l.aksi === "REJECT").length)
+            idx === 0 ? String(totalLog || logItems.length)
+            : idx === 1 ? String(logItems.filter((l) => l.modul === "Verifikasi Berkas").length)
             : idx === 2 ? String(logItems.filter((l) => l.aksi === "ASSIGN").length)
             : String(logItems.filter((l) => l.aksi === "REJECT").length),
+          subtext:
+            idx === 0 && totalLog > logItems.length
+              ? `Menampilkan ${logItems.length} terbaru dari ${totalLog} log`
+              : metric.subtext,
         })).map((metric, idx) => (
           <div
             key={idx}
@@ -266,11 +309,12 @@ export function AdminLogView() {
                 className="text-xs font-medium bg-white border border-[#C9D3DF] rounded-lg px-2.5 py-1.5 text-[#172B43] outline-none focus:border-[#0384D6]"
               >
                 <option value="all">Semua Modul</option>
+                <option value="Pengajuan Proposal">Pengajuan Proposal</option>
                 <option value="Verifikasi Berkas">Verifikasi Berkas</option>
                 <option value="Penugasan Reviewer">Penugasan Reviewer</option>
                 <option value="Hasil Review">Hasil Review & Putusan</option>
+                <option value="Pendanaan">Pendanaan</option>
                 <option value="Surat Tugas">Penerbitan Surat Tugas (ST)</option>
-                <option value="SSO / Akun">Autentikasi SSO / Pengguna</option>
               </select>
             </div>
 
@@ -292,7 +336,6 @@ export function AdminLogView() {
                 <option value="APPROVE">Persetujuan (APPROVE)</option>
                 <option value="ASSIGN">Penugasan (ASSIGN)</option>
                 <option value="GENERATE">Penerbitan (GENERATE)</option>
-                <option value="LOGIN">Autentikasi (LOGIN)</option>
                 <option value="REJECT">Penolakan (REJECT)</option>
                 <option value="UPDATE">Pembaruan (UPDATE)</option>
               </select>
@@ -307,7 +350,7 @@ export function AdminLogView() {
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Cari civitas, ID berkas, rincian..."
-              className="w-full pl-9 pr-3 py-1.5 text-xs bg-white border border-[#C9D3DF] rounded-lg text-[#172B43] placeholder-[#94A3B8] outline-none focus:border-[#0384D6]"
+              className="w-full pl-9 pr-3 py-1.5 text-xs bg-white border border-[#C9D3DF] rounded-lg text-[#172B43] placeholder-[#64748B] outline-none focus:border-[#026AA7]"
             />
           </div>
         </div>
@@ -327,13 +370,49 @@ export function AdminLogView() {
               </tr>
             </thead>
             <tbody className="divide-y divide-[#E4E9F0] text-[#172B43]">
-              {filteredItems.length === 0 ? (
+              {loading ? (
+                <tr>
+                  <td colSpan={7} className="py-12 text-center text-[#52647A] text-xs">
+                    Memuat log aktivitas...
+                  </td>
+                </tr>
+              ) : errorMsg ? (
+                <tr>
+                  <td colSpan={7} className="py-12 text-center text-xs">
+                    <div className="text-[#B42318] font-semibold mb-2">{errorMsg}</div>
+                    <button
+                      type="button"
+                      onClick={() => setReloadTick((t) => t + 1)}
+                      className="px-3 py-1.5 text-xs font-semibold text-[#043975] bg-white border border-[#C9D3DF] rounded-md hover:bg-[#EAF3FA] cursor-pointer"
+                    >
+                      Coba Lagi
+                    </button>
+                  </td>
+                </tr>
+              ) : filteredItems.length === 0 ? (
                 <tr>
                   <td
                     colSpan={7}
                     className="py-12 text-center text-[#52647A] text-xs"
                   >
-                    Tidak ada catatan log aktivitas yang sesuai dengan filter pencarian.
+                    {logItems.length === 0 ? (
+                      "Belum ada catatan log aktivitas."
+                    ) : (
+                      <div className="flex flex-col items-center gap-2">
+                        <span>Tidak ada catatan log aktivitas yang sesuai dengan filter pencarian.</span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSelectedModul("all");
+                            setSelectedAksi("all");
+                            setSearchQuery("");
+                          }}
+                          className="px-3 py-1 text-xs font-semibold text-[#043975] bg-white border border-[#C9D3DF] rounded-md hover:bg-[#EAF3FA] cursor-pointer"
+                        >
+                          Reset Filter
+                        </button>
+                      </div>
+                    )}
                   </td>
                 </tr>
               ) : (
@@ -349,7 +428,7 @@ export function AdminLogView() {
                       <div className="font-bold text-[#172B43] leading-snug">
                         {item.user}
                       </div>
-                      <div className="text-[11px] font-semibold text-[#D97706]">
+                      <div className="text-[11px] font-semibold text-[#52647A]">
                         {item.userRole}
                       </div>
                     </td>
@@ -418,7 +497,7 @@ export function AdminLogView() {
             </div>
           ) : (
             <span className="font-semibold text-[#176443]">
-              Sistem Audit Trail Aktif (RFC 5424)
+              Log Audit Append-Only
             </span>
           )}
         </div>
@@ -435,7 +514,7 @@ export function AdminLogView() {
             <div className="flex items-center justify-between border-b border-[#E4E9F0] pb-3">
               <div>
                 <h3 className="text-base font-bold text-[#043975]">
-                  Detail Jejak Audit ({activeModalItem.id})
+                  Detail Jejak Audit ({activeModalItem.id.slice(0, 8).toUpperCase()})
                 </h3>
                 <span className="text-[11px] text-[#52647A]">
                   Catatan digital transaksional sistem untuk kepatuhan tata kelola
@@ -443,6 +522,7 @@ export function AdminLogView() {
               </div>
               <button
                 type="button"
+                aria-label="Tutup"
                 onClick={() => setActiveModalItem(null)}
                 className="text-[#52647A] hover:text-[#172B43] p-1 rounded-md transition-colors cursor-pointer"
               >
@@ -453,8 +533,8 @@ export function AdminLogView() {
             <div className="border border-[#E4E9F0] rounded-xl overflow-hidden divide-y divide-[#E4E9F0] text-xs">
               <div className="grid grid-cols-3 p-3 bg-[#F8FAFC]">
                 <span className="font-semibold text-[#52647A]">Event ID</span>
-                <span className="col-span-2 font-mono font-bold text-[#043975]">
-                  {activeModalItem.id}
+                <span className="col-span-2 font-mono font-bold text-[#043975]" title={activeModalItem.id}>
+                  {activeModalItem.id.slice(0, 8).toUpperCase()}
                 </span>
               </div>
               <div className="grid grid-cols-3 p-3">
@@ -491,18 +571,6 @@ export function AdminLogView() {
                 <span className="font-semibold text-[#52647A]">Rincian Transaksi</span>
                 <span className="col-span-2 text-[#172B43] leading-relaxed">
                   {activeModalItem.detail}
-                </span>
-              </div>
-              <div className="grid grid-cols-3 p-3">
-                <span className="font-semibold text-[#52647A]">Alamat IP Asal</span>
-                <span className="col-span-2 font-mono text-[#52647A]">
-                  {activeModalItem.ip}
-                </span>
-              </div>
-              <div className="grid grid-cols-3 p-3 bg-[#F8FAFC]">
-                <span className="font-semibold text-[#52647A]">Perangkat / Browser</span>
-                <span className="col-span-2 text-[#64748B]">
-                  {activeModalItem.userAgent}
                 </span>
               </div>
             </div>

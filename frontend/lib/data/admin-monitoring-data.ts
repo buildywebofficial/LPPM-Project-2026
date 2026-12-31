@@ -22,12 +22,13 @@ export interface ReviewerFeedback {
 export interface ProposalMonitoringItem {
   id: string; // e.g. "PROP-2026-001"
   judul: string;
-  skema: 'PDP' | 'PKM';
+  skema: 'PDP' | 'PKM' | 'KKN';
   skemaFull: string;
   pagu: string;
   paguNominal: number;
   pengusulNama: string;
-  prodi: 'Teknik Informatika' | 'Sistem Informasi';
+  prodi: string;
+  prodiKode?: string;
   reviewer1: ReviewerFeedback;
   reviewer2: ReviewerFeedback;
   statusKeputusan: KeputusanStatus;

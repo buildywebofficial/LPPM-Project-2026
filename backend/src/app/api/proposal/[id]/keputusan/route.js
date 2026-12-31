@@ -82,6 +82,37 @@ export async function GET(req, { params }) {
   const c = ctx(req);
   if (!c.userId) return apiError('Sesi tidak ditemukan.', 'UNAUTHENTICATED', 401);
 
+  const p = await prisma.proposals.findUnique({
+    where: { id: params.id },
+    select: { id: true, dosenId: true, programStudiId: true },
+  });
+  if (!p) return apiError('Proposal tidak ditemukan.', 'NOT_FOUND', 404);
+
+  const isAdmin = c.hasRole('ADMIN');
+  const assignedReviewer = isAdmin
+    ? null
+    : await prisma.reviews.findFirst({
+        where: { proposalId: params.id, reviewerId: c.userId },
+        select: { id: true },
+      });
+  if (!isAdmin && assignedReviewer) {
+    return apiError('Reviewer yang ditugaskan tidak dapat mengakses ringkasan keputusan proposal ini.', 'FORBIDDEN', 403);
+  }
+
+  let isKaprodiOwnProdi = false;
+  if (!isAdmin && c.hasRole('KAPRODI')) {
+    const saya = await prisma.users.findUnique({
+      where: { id: c.userId },
+      select: { programStudiId: true },
+    });
+    isKaprodiOwnProdi = Boolean(saya?.programStudiId && p.programStudiId === saya.programStudiId);
+  }
+  const isOwner = p.dosenId === c.userId;
+
+  if (!isAdmin && !isKaprodiOwnProdi && !isOwner) {
+    return apiError('Anda tidak berhak melihat hasil evaluasi proposal ini.', 'FORBIDDEN', 403);
+  }
+
   const ev = await prisma.reviewEvaluations.findUnique({
     where: { proposalId: params.id },
     select: {
@@ -91,8 +122,8 @@ export async function GET(req, { params }) {
   });
   if (!ev) return apiSuccess({ evaluasi: null, pesan: 'Belum ada hasil kombinasi reviewer untuk proposal ini.' });
 
-  // Kepentingan penasaran: nilai rinci hanya untuk ADMIN & KAPRODI.
-  const bolehRinci = c.hasRole('ADMIN') || c.hasRole('KAPRODI');
+  // Nilai rinci hanya untuk ADMIN & KAPRODI prodi pemilik proposal (bukan reviewer yang ditugaskan).
+  const bolehRinci = isAdmin || isKaprodiOwnProdi;
   const detail = bolehRinci
     ? await prisma.reviews.findMany({
         where: { proposalId: params.id },

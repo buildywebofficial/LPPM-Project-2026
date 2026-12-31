@@ -1,22 +1,27 @@
 import { z } from "zod";
 
 export const revisiProposalSchema = z.object({
+  responseVerifikasi: z
+    .string()
+    .max(2500, {
+      message: "Catatan perbaikan maksimal 2500 karakter.",
+    })
+    .optional()
+    .or(z.literal("")),
   responseR1: z
     .string()
-    .min(10, {
-      message: "Tanggapan untuk Reviewer 1 minimal 10 karakter.",
-    })
     .max(2500, {
       message: "Tanggapan maksimal 2500 karakter.",
-    }),
+    })
+    .optional()
+    .or(z.literal("")),
   responseR2: z
     .string()
-    .min(10, {
-      message: "Tanggapan untuk Reviewer 2 minimal 10 karakter.",
-    })
     .max(2500, {
       message: "Tanggapan maksimal 2500 karakter.",
-    }),
+    })
+    .optional()
+    .or(z.literal("")),
   driveRevision: z
     .string()
     .url({ message: "Format tautan dokumen tidak valid." })

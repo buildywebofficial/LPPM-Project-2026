@@ -3,18 +3,18 @@
 import * as React from "react";
 import Link from "next/link";
 import {
-  Award,
   ArrowRight,
   BarChart3,
   CheckCircle2,
-  Clock,
-  XCircle,
-  Users,
   Coins,
-  FileCheck2,
   Calendar,
 } from "lucide-react";
-import { KETUA_DASHBOARD_DATA } from "@/lib/data/ketua-dashboard-data";
+
+const LABEL_JENIS: Record<string, string> = {
+  PENELITIAN: "Penelitian",
+  PENGABDIAN: "Pengabdian",
+  KKN: "KKN",
+};
 
 function tgl(iso?: string | null): string {
   if (!iso) return "—";
@@ -29,41 +29,79 @@ function rupiah(n: number): string {
 }
 
 export function KetuaDashboardView() {
-  const [selectedYear, setSelectedYear] = React.useState<string>("2026");
-  const KETUA_NETRAL: typeof KETUA_DASHBOARD_DATA = {
-  ...KETUA_DASHBOARD_DATA,
-  kpi: {
-    totalUsulan: 0, totalSubtext: "Memuat…",
-    lolos: 0, lolosSubtext: "Memuat…",
-    proses: 0, prosesSubtext: "Memuat…",
-    ditolak: 0, ditolakSubtext: "Memuat…",
-    dosen: 0, dosenSubtext: "Memuat…",
-  },
-  budget: { terserap: "Rp 0", paguTotal: "Rp 0", persentase: "0%" },
-  prodiStats: [],
-  activityStats: [],
-  priorityProposals: [],
-};
-const [data, setData] = React.useState(KETUA_NETRAL);
+  const [selectedYear, setSelectedYear] = React.useState<string>("all");
+  const [loading, setLoading] = React.useState(true);
+  const [errorMsg, setErrorMsg] = React.useState<string | null>(null);
+  const [reloadTick, setReloadTick] = React.useState(0);
+  const [activePeriode, setActivePeriode] = React.useState<string>("");
+
+  const [data, setData] = React.useState({
+    kpi: {
+      totalUsulan: 0, totalSubtext: "Memuat…",
+      lolos: 0, lolosSubtext: "Memuat…",
+      proses: 0, prosesSubtext: "Memuat…",
+      dosen: 0, dosenSubtext: "Memuat…",
+    },
+    budget: { terserap: "Rp 0", paguTotal: "Rp 0", persentase: "0%" },
+    prodiStats: [] as Array<{ prodi: string; total: number; persentase: number; detail: string; color: string }>,
+    activityStats: [] as Array<{ kategori: string; total: number; anggaran: string; persentase: number; color: string }>,
+    priorityProposals: [] as Array<{
+      id: string; skema: string; judul: string; ketua: string; target: string;
+      prodi: string; status: string; statusNote: string; pagu: string;
+    }>,
+  });
 
   const [allProps, setAllProps] = React.useState<Array<{
     id: string; judul?: string; jenis?: string; status?: string; anggaran?: number | string | null;
     createdAt?: string; dosen?: { nama?: string; nidn?: string }; programStudi?: { nama?: string };
   }>>([]);
 
-  // Data asli dari backend (daftar semua usulan)
+  // Data asli dari backend (daftar semua usulan non-draf + periode aktif)
   React.useEffect(() => {
     let batal = false;
+    setLoading(true);
+    setErrorMsg(null);
     (async () => {
       try {
-        const r = await fetch("/api/proposal?per=100");
-        const b = await r.json();
-        if (batal || b?.status !== "success" || !Array.isArray(b.data?.proposals)) return;
-        setAllProps(b.data.proposals);
-      } catch { /* tetap kosong */ }
+        const [r, rPer] = await Promise.all([
+          fetch("/api/proposal?per=100", { credentials: "include" }),
+          fetch("/api/rekap/periode", { credentials: "include" }).catch(() => null),
+        ]);
+        const b = await r.json().catch(() => null);
+        if (batal) return;
+        if (!r.ok || b?.status !== "success" || !Array.isArray(b.data?.proposals)) {
+          setErrorMsg(b?.detail ?? `Gagal memuat data dashboard (HTTP ${r.status}).`);
+          return;
+        }
+        setAllProps(
+          b.data.proposals.filter((p: { status?: string }) => p.status !== "DRAFT")
+        );
+        if (rPer && rPer.ok) {
+          const bPer = await rPer.json().catch(() => null);
+          const aktif = Array.isArray(bPer?.data?.periode)
+            ? bPer.data.periode.find((p: { isActive?: boolean; nama?: string }) => p.isActive)
+            : null;
+          if (!batal && aktif?.nama) setActivePeriode(String(aktif.nama));
+        }
+      } catch {
+        if (!batal) setErrorMsg("Tidak dapat terhubung ke server LPPM.");
+      } finally {
+        if (!batal) setLoading(false);
+      }
     })();
     return () => { batal = true; };
-  }, []);
+  }, [reloadTick]);
+
+  const yearOptions = React.useMemo(() => {
+    const yrs = new Set<string>();
+    for (const p of allProps) {
+      if (p.createdAt) {
+        const y = new Date(p.createdAt).getFullYear();
+        if (!Number.isNaN(y)) yrs.add(String(y));
+      }
+    }
+    return [...yrs].sort((a, b) => Number(b) - Number(a));
+  }, [allProps]);
 
   // Hitung ulang KPI & statistik secara dinamis saat selectedYear berubah
   React.useEffect(() => {
@@ -79,14 +117,19 @@ const [data, setData] = React.useState(KETUA_NETRAL);
     const ditolak = props.filter((p) => p.status === "DITOLAK").length;
     const proses = total - lolos - ditolak;
 
-    let totalDana = 0;
+    let totalDanaUsulan = 0;
+    let totalDanaDisetujui = 0;
     const dosenUnik = new Set<string>();
     const prodiMap = new Map<string, number>();
     const jenisMap = new Map<string, { jumlah: number; dana: number }>();
 
+    const statusLolosSet = new Set(["LOLOS", "SELESAI", "MENUNGGU_SK_ST"]);
     for (const p of props) {
       const ang = p.anggaran ? Number(p.anggaran) : 0;
-      if (ang > 0) totalDana += ang;
+      if (ang > 0) {
+        totalDanaUsulan += ang;
+        if (statusLolosSet.has(p.status ?? "")) totalDanaDisetujui += ang;
+      }
       if (p.dosen?.nidn) dosenUnik.add(p.dosen.nidn);
       else if (p.dosen?.nama) dosenUnik.add(p.dosen.nama);
       const pr = p.programStudi?.nama ?? "Lainnya";
@@ -134,20 +177,23 @@ const [data, setData] = React.useState(KETUA_NETRAL);
     setData({
       kpi: {
         totalUsulan: total,
-        totalSubtext: perJenis.map((p) => `${p.jumlah} ${p.jenis}`).join(" · ") || "Belum ada usulan",
+        totalSubtext:
+          perJenis
+            .map((p) => `${p.jumlah} ${LABEL_JENIS[p.jenis] ?? p.jenis}`)
+            .join(" · ") || "Belum ada usulan",
         lolos,
         lolosSubtext: total ? `Tingkat kelulusan ${((lolos / total) * 100).toFixed(1)}%` : "0%",
         proses,
         prosesSubtext: "Tahap verifikasi, telaah & revisi",
-        ditolak,
-        ditolakSubtext: "Tidak lolos seleksi",
         dosen: dosenUnik.size,
         dosenSubtext: "Pengusul unik pada filter tahun",
       },
       budget: {
-        terserap: rupiah(totalDana),
-        paguTotal: rupiah(totalDana),
-        persentase: totalDana ? "100%" : "0%",
+        terserap: rupiah(totalDanaDisetujui),
+        paguTotal: rupiah(totalDanaUsulan),
+        persentase: totalDanaUsulan
+          ? `${((totalDanaDisetujui / totalDanaUsulan) * 100).toFixed(1)}%`
+          : "0%",
       },
       prodiStats: perProdi.map((p, i) => ({
         prodi: p.programStudi,
@@ -157,7 +203,7 @@ const [data, setData] = React.useState(KETUA_NETRAL);
         color: warna[i % warna.length],
       })),
       activityStats: perJenis.map((p, i) => ({
-        kategori: p.jenis,
+        kategori: LABEL_JENIS[p.jenis] ?? p.jenis,
         total: p.jumlah,
         anggaran: p.dana > 0 ? rupiah(p.dana) : "—",
         persentase: total ? Math.round((p.jumlah / total) * 1000) / 10 : 0,
@@ -217,17 +263,29 @@ const [data, setData] = React.useState(KETUA_NETRAL);
         </Link>
       </div>
 
+      {/* Banner Error jika gagal fetch */}
+      {errorMsg && (
+        <div className="bg-[#FDEDEA] border border-[#F7B5A9] rounded-xl p-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+          <span className="text-xs font-semibold text-[#B42318]">{errorMsg}</span>
+          <button
+            type="button"
+            onClick={() => setReloadTick((t) => t + 1)}
+            className="px-3 py-1.5 text-xs font-semibold text-[#043975] bg-white border border-[#C9D3DF] rounded-md hover:bg-[#EAF3FA] cursor-pointer shrink-0"
+          >
+            Coba Lagi
+          </button>
+        </div>
+      )}
+
       {/* Toolbar Filter Periode Tahun */}
       <div className="bg-white border border-[#C9D3DF] rounded-xl p-3 sm:px-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 shadow-2xs">
         <div className="flex items-center gap-2 flex-wrap">
           <span className="text-xs font-bold text-[#52647A] mr-1">
-            Periode Tahun Anggaran:
+            Tahun Usulan:
           </span>
           {[
-            { id: "2026", label: "T.A. 2025/2026" },
-            { id: "2025", label: "T.A. 2024/2025" },
-            { id: "2024", label: "T.A. 2023/2024" },
             { id: "all", label: "Semua Tahun" },
+            ...yearOptions.map((y) => ({ id: y, label: y })),
           ].map((item) => (
             <button
               key={item.id}
@@ -246,26 +304,27 @@ const [data, setData] = React.useState(KETUA_NETRAL);
         <div className="flex items-center gap-1.5 text-[11px] text-[#52647A]">
           <Calendar className="w-3.5 h-3.5" />
           <span>
-            Data diperbarui:{" "}
+            {activePeriode ? `Periode aktif: ` : `Data diperbarui: `}
             <strong suppressHydrationWarning>
-              {new Date().toLocaleString("id-ID", {
-                day: "numeric", month: "long", year: "numeric",
-                hour: "2-digit", minute: "2-digit",
-                timeZone: "Asia/Jakarta",
-              })}{" "}WIB
+              {activePeriode ||
+                `${new Date().toLocaleString("id-ID", {
+                  day: "numeric", month: "long", year: "numeric",
+                  hour: "2-digit", minute: "2-digit",
+                  timeZone: "Asia/Jakarta",
+                })} WIB`}
             </strong>
           </span>
         </div>
       </div>
 
-      {/* 5 KPI Eksekutif */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+      {/* 4 KPI Eksekutif */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <div className="bg-white border border-[#C9D3DF] rounded-xl p-4 shadow-2xs flex flex-col justify-between">
           <span className="text-[11px] font-bold text-[#52647A] uppercase tracking-wide">
             Total Usulan
           </span>
           <div className="text-2xl sm:text-3xl font-extrabold text-[#172B43] my-1">
-            {kpi.totalUsulan}
+            {loading ? "…" : kpi.totalUsulan}
           </div>
           <span className="text-[11px] text-[#64748B]">{kpi.totalSubtext}</span>
         </div>
@@ -275,7 +334,7 @@ const [data, setData] = React.useState(KETUA_NETRAL);
             Lolos / Didanai
           </span>
           <div className="text-2xl sm:text-3xl font-extrabold text-[#176443] my-1">
-            {kpi.lolos}
+            {loading ? "…" : kpi.lolos}
           </div>
           <span className="text-[11px] text-[#176443] font-medium">
             {kpi.lolosSubtext}
@@ -287,27 +346,17 @@ const [data, setData] = React.useState(KETUA_NETRAL);
             Dalam Penilaian
           </span>
           <div className="text-2xl sm:text-3xl font-extrabold text-[#D97706] my-1">
-            {kpi.proses}
+            {loading ? "…" : kpi.proses}
           </div>
           <span className="text-[11px] text-[#64748B]">{kpi.prosesSubtext}</span>
         </div>
 
         <div className="bg-white border border-[#C9D3DF] rounded-xl p-4 shadow-2xs flex flex-col justify-between">
           <span className="text-[11px] font-bold text-[#52647A] uppercase tracking-wide">
-            Tidak Lolos
-          </span>
-          <div className="text-2xl sm:text-3xl font-extrabold text-[#64748B] my-1">
-            {kpi.ditolak}
-          </div>
-          <span className="text-[11px] text-[#64748B]">{kpi.ditolakSubtext}</span>
-        </div>
-
-        <div className="bg-white border border-[#C9D3DF] rounded-xl p-4 shadow-2xs flex flex-col justify-between">
-          <span className="text-[11px] font-bold text-[#52647A] uppercase tracking-wide">
             Dosen Partisipasi
           </span>
-          <div className="text-2xl sm:text-3xl font-extrabold text-[#0384D6] my-1">
-            {kpi.dosen}
+          <div className="text-2xl sm:text-3xl font-extrabold text-[#026AA7] my-1">
+            {loading ? "…" : kpi.dosen}
           </div>
           <span className="text-[11px] text-[#64748B]">{kpi.dosenSubtext}</span>
         </div>
@@ -317,13 +366,13 @@ const [data, setData] = React.useState(KETUA_NETRAL);
       <div className="bg-[#032B59] text-white border border-[#043975] rounded-2xl p-5 sm:p-6 shadow-xs flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
         <div>
           <span className="text-[11px] uppercase tracking-wider text-white/80 block font-semibold">
-            Total Realisasi Alokasi Dana Hibah
+            Total Alokasi Dana Disetujui / Didanai
           </span>
           <div className="text-2xl sm:text-3xl font-extrabold text-[#FFBF1B] my-1">
             {budget.terserap}
           </div>
           <span className="text-xs text-white/90">
-            Pagu terserap <strong>{budget.persentase}</strong> dari total alokasi pagu tahunan {budget.paguTotal}
+            <strong>{budget.persentase}</strong> dari total dana diusulkan {budget.paguTotal} (usulan non-draf)
           </span>
         </div>
         <Link
@@ -348,37 +397,46 @@ const [data, setData] = React.useState(KETUA_NETRAL);
             </p>
           </div>
           <div className="p-5 flex flex-col gap-5">
-            {prodiStats.map((item, idx) => (
-              <div key={idx} className="flex flex-col gap-1.5">
-                <div className="flex items-center justify-between text-xs font-bold text-[#172B43]">
-                  <span>{item.prodi}</span>
-                  <span className="text-[#043975]">
-                    {item.total} Usulan ({item.persentase}%)
-                  </span>
-                </div>
-                <div className="w-full h-3 bg-slate-100 rounded-full overflow-hidden">
-                  <div
-                    className="h-full rounded-full transition-all duration-500"
-                    style={{
-                      width: `${item.persentase}%`,
-                      backgroundColor: item.color,
-                    }}
-                  />
-                </div>
-                <span className="text-[11px] text-[#64748B]">{item.detail}</span>
-              </div>
-            ))}
+            {prodiStats.length === 0 ? (
+              <p className="text-xs text-[#52647A] py-4 text-center">
+                {loading ? "Memuat sebaran program studi..." : "Belum ada data usulan pada filter tahun ini."}
+              </p>
+            ) : (
+              <>
+                {prodiStats.map((item, idx) => (
+                  <div key={idx} className="flex flex-col gap-1.5">
+                    <div className="flex items-center justify-between text-xs font-bold text-[#172B43]">
+                      <span>{item.prodi}</span>
+                      <span className="text-[#043975]">
+                        {item.total} Usulan ({item.persentase}%)
+                      </span>
+                    </div>
+                    <div className="w-full h-3 bg-slate-100 rounded-full overflow-hidden">
+                      <div
+                        className="h-full rounded-full transition-all duration-500"
+                        style={{
+                          width: `${item.persentase}%`,
+                          backgroundColor: item.color,
+                        }}
+                      />
+                    </div>
+                    <span className="text-[11px] text-[#64748B]">{item.detail}</span>
+                  </div>
+                ))}
 
-            <div className="flex items-center gap-5 pt-3 border-t border-[#E4E9F0] text-xs font-medium text-[#52647A]">
-              <div className="flex items-center gap-2">
-                <span className="w-3 h-3 rounded-full bg-[#026BB0]" />
-                <span>S1 Teknik Informatika</span>
-              </div>
-              <div className="flex items-center gap-2">
-                <span className="w-3 h-3 rounded-full bg-[#176443]" />
-                <span>D3 Manajemen Informatika</span>
-              </div>
-            </div>
+                <div className="flex items-center flex-wrap gap-5 pt-3 border-t border-[#E4E9F0] text-xs font-medium text-[#52647A]">
+                  {prodiStats.map((item, idx) => (
+                    <div key={idx} className="flex items-center gap-2">
+                      <span
+                        className="w-3 h-3 rounded-full shrink-0"
+                        style={{ backgroundColor: item.color }}
+                      />
+                      <span>{item.prodi}</span>
+                    </div>
+                  ))}
+                </div>
+              </>
+            )}
           </div>
         </div>
 
@@ -460,38 +518,48 @@ const [data, setData] = React.useState(KETUA_NETRAL);
               </tr>
             </thead>
             <tbody className="divide-y divide-[#E4E9F0] text-[#172B43]">
-              {priorityProposals.map((prop) => (
-                <tr key={prop.id} className="hover:bg-[#F8FAFD] transition-colors">
-                  <td className="py-3 px-4 whitespace-nowrap">
-                    <strong className="text-[#043975] font-mono text-xs block">
-                      {prop.id}
-                    </strong>
-                    <span className="text-[11px] text-[#52647A]">{prop.skema}</span>
-                  </td>
-                  <td className="py-3 px-4">
-                    <div className="font-bold text-[#172B43] leading-snug">
-                      {prop.judul}
-                    </div>
-                    <div className="text-[11px] text-[#52647A] mt-0.5">
-                      Ketua: {prop.ketua}
-                      {prop.target && prop.target !== "—" ? ` · ${prop.target}` : ""}
-                    </div>
-                  </td>
-                  <td className="py-3 px-4 text-[#52647A]">{prop.prodi}</td>
-                  <td className="py-3 px-4 whitespace-nowrap">
-                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-bold bg-[#EAF5EF] text-[#176443] border border-[#9AD4BA]">
-                      <CheckCircle2 className="w-3 h-3" />
-                      {prop.status}
-                    </span>
-                    <span className="block text-[10px] text-[#64748B] mt-0.5">
-                      {prop.statusNote}
-                    </span>
-                  </td>
-                  <td className="py-3 px-4 text-right whitespace-nowrap font-bold text-[#043975] text-xs">
-                    {prop.pagu}
+              {priorityProposals.length === 0 ? (
+                <tr>
+                  <td colSpan={5} className="py-10 text-center text-[#52647A]">
+                    {loading
+                      ? "Memuat daftar usulan siap penerbitan ST..."
+                      : "Belum ada usulan yang lolos / siap penerbitan Surat Tugas."}
                   </td>
                 </tr>
-              ))}
+              ) : (
+                priorityProposals.map((prop) => (
+                  <tr key={prop.id} className="hover:bg-[#F8FAFD] transition-colors">
+                    <td className="py-3 px-4 whitespace-nowrap">
+                      <strong className="text-[#043975] font-mono text-xs block">
+                        {prop.id}
+                      </strong>
+                      <span className="text-[11px] text-[#52647A]">{prop.skema}</span>
+                    </td>
+                    <td className="py-3 px-4">
+                      <div className="font-bold text-[#172B43] leading-snug">
+                        {prop.judul}
+                      </div>
+                      <div className="text-[11px] text-[#52647A] mt-0.5">
+                        Ketua: {prop.ketua}
+                        {prop.target && prop.target !== "—" ? ` · ${prop.target}` : ""}
+                      </div>
+                    </td>
+                    <td className="py-3 px-4 text-[#52647A]">{prop.prodi}</td>
+                    <td className="py-3 px-4 whitespace-nowrap">
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-bold bg-[#EAF5EF] text-[#176443] border border-[#9AD4BA]">
+                        <CheckCircle2 className="w-3 h-3" />
+                        {prop.status}
+                      </span>
+                      <span className="block text-[10px] text-[#64748B] mt-0.5">
+                        {prop.statusNote}
+                      </span>
+                    </td>
+                    <td className="py-3 px-4 text-right whitespace-nowrap font-bold text-[#043975] text-xs">
+                      {prop.pagu}
+                    </td>
+                  </tr>
+                ))
+              )}
             </tbody>
           </table>
         </div>

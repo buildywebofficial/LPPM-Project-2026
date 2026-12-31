@@ -49,47 +49,78 @@ export function KaprodiDashboardView({
   initialData = KAPRODI_DASHBOARD_DATA,
 }: KaprodiDashboardViewProps) {
   const [data, setData] = React.useState<KaprodiDashboardData>(initialData);
+  const [prodiNama, setProdiNama] = React.useState<string>("");
+  const [loading, setLoading] = React.useState(true);
+  const [errorMsg, setErrorMsg] = React.useState<string | null>(null);
+  const [reloadTick, setReloadTick] = React.useState(0);
 
-  // Data asli dari backend (rekap KAPRODI + antrean terbaru)
+  // Data asli dari backend (dibatasi ke prodi Kaprodi sendiri, tanpa DRAFT)
   React.useEffect(() => {
     let batal = false;
+    setLoading(true);
+    setErrorMsg(null);
     (async () => {
       try {
-        const [r1, r2] = await Promise.all([
-          fetch("/api/kaprodi/rekap"),
-          fetch("/api/proposal?per=100"),
+        const [rMe, r1, r2] = await Promise.all([
+          fetch("/api/auth/me", { credentials: "include" }),
+          fetch("/api/kaprodi/rekap", { credentials: "include" }),
+          fetch("/api/proposal?per=100", { credentials: "include" }),
         ]);
-        const [b1, b2] = await Promise.all([r1.json(), r2.json()]);
+        const [bMe, b1, b2] = await Promise.all([
+          rMe.json().catch(() => null),
+          r1.json().catch(() => null),
+          r2.json().catch(() => null),
+        ]);
         if (batal) return;
-        if (b1?.status !== "success" || !b1.data) return;
-
-        const stats = { antrean: 0, disetujui: 0, revisi: 0, ditolak: 0 };
-        for (const s of (b1.data.perStatus ?? []) as Array<{ tahap: string; jumlah: number }>) {
-          const kunci = PETA_TAHAP[s.tahap];
-          if (kunci) stats[kunci] = s.jumlah;
+        if (!r2.ok || b2?.status !== "success") {
+          setErrorMsg(b2?.detail ?? `Gagal memuat data dashboard (HTTP ${r2.status}).`);
+          return;
         }
-        const periodeNama = b1.data.periode?.nama ?? "—";
 
-        let queue = data.queueProposals;
-        if (b2?.status === "success" && Array.isArray(b2.data?.proposals)) {
-          const allProps = b2.data.proposals as Array<{
-            id: string; judul?: string; jenis?: string; status?: string; createdAt?: string;
-            dosen?: { nama?: string };
-          }>;
-          const menunggu = allProps.filter((p) => p.status === "MENUNGGU_VERIFIKASI_KAPRODI");
-          queue = menunggu.map((p) => ({
-            id: p.id,
-            code: p.id.slice(0, 8).toUpperCase(),
-            title: p.judul ?? "",
-            author: p.dosen?.nama ?? "—",
-            scheme: LABEL_JENIS_KAPRODI[p.jenis ?? ""] ?? p.jenis ?? "Penelitian",
-            members: "",
-            statusText: LABEL_STATUS_KAPRODI[p.status ?? ""] ?? p.status ?? "Menunggu Verifikasi",
-            statusVariant: "warning" as "warning" | "success" | "danger" | "info",
-            submittedDate: tgl(p.createdAt),
-            timeAgo: tgl(p.createdAt),
-          }));
-        }
+        const myProdiId: string | null = bMe?.data?.user?.programStudi?.id ?? null;
+        const myProdiNama: string = bMe?.data?.user?.programStudi?.nama ?? b1?.data?.programStudi ?? "";
+        if (myProdiNama) setProdiNama(myProdiNama);
+
+        const allProps = (Array.isArray(b2.data?.proposals) ? b2.data.proposals : []) as Array<{
+          id: string; judul?: string; jenis?: string; status?: string; createdAt?: string;
+          programStudiId?: string; programStudi?: { id?: string; nama?: string };
+          dosen?: { nama?: string };
+        }>;
+        const scopedProps = allProps.filter((p) => {
+          if (p.status === "DRAFT") return false;
+          if (!myProdiId) return true;
+          return p.programStudiId === myProdiId || p.programStudi?.id === myProdiId;
+        });
+
+        const menunggu = scopedProps.filter((p) => p.status === "MENUNGGU_VERIFIKASI_KAPRODI");
+        const disetujui = scopedProps.filter((p) =>
+          ["MENUNGGU_REVIEW", "PERLU_KEPUTUSAN", "MENUNGGU_SK_ST", "LOLOS", "SELESAI"].includes(p.status ?? "")
+        ).length;
+        const revisi = scopedProps.filter((p) => p.status === "PERLU_REVISI").length;
+        const dalamReview = scopedProps.filter((p) =>
+          ["MENUNGGU_REVIEW", "PERLU_KEPUTUSAN"].includes(p.status ?? "")
+        ).length;
+
+        const stats = {
+          antrean: menunggu.length,
+          disetujui,
+          revisi,
+          ditolak: dalamReview,
+        };
+        const periodeNama = b1?.data?.periode?.nama ?? "Periode Aktif";
+
+        const queue = menunggu.map((p) => ({
+          id: p.id,
+          code: p.id.slice(0, 8).toUpperCase(),
+          title: p.judul ?? "",
+          author: p.dosen?.nama ?? "—",
+          scheme: LABEL_JENIS_KAPRODI[p.jenis ?? ""] ?? p.jenis ?? "Penelitian",
+          members: "",
+          statusText: LABEL_STATUS_KAPRODI[p.status ?? ""] ?? p.status ?? "Menunggu Verifikasi",
+          statusVariant: "warning" as "warning" | "success" | "danger" | "info",
+          submittedDate: tgl(p.createdAt),
+          timeAgo: tgl(p.createdAt),
+        }));
 
         setData({
           stats,
@@ -100,40 +131,68 @@ export function KaprodiDashboardView({
           },
           periodBanner: {
             title: `Periode ${periodeNama}`,
-            description: `${b1.data.totalProposal ?? 0} proposal · ${b1.data.programStudi ?? "—"}`,
-            deadline: b1.data.periode?.isActive ? "Aktif" : "Nonaktif",
+            description: `${scopedProps.length} usulan diajukan${myProdiNama ? ` · ${myProdiNama}` : ""}`,
+            deadline: b1?.data?.periode?.isActive ? "Aktif" : "Nonaktif",
           },
           roadmap: data.roadmap,
           queueProposals: queue,
         });
-      } catch { /* tetap data awal */ }
+      } catch {
+        if (!batal) setErrorMsg("Tidak dapat terhubung ke server LPPM.");
+      } finally {
+        if (!batal) setLoading(false);
+      }
     })();
     return () => { batal = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [reloadTick]);
 
   const { stats, urgentAlert, periodBanner, roadmap, queueProposals } = data;
 
   return (
     <div className="flex flex-col gap-6 pb-16 font-montserrat max-w-[1360px] mx-auto w-full">
-      {/* Notifikasi Alert Mendesak */}
-      <div className="bg-[#FFF5D6] border border-[#F5D075] rounded-2xl p-4 sm:px-5 sm:py-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 shadow-xs">
-        <div className="text-[13px] text-[#172B43] leading-relaxed">
-          <span className="text-[11px] font-bold text-[#704B00] uppercase tracking-wide block mb-0.5">
-            {urgentAlert.title}
-          </span>
-          Ada <strong>{stats.antrean} usulan proposal dosen Teknik Informatika</strong>{" "}
-          yang menunggu verifikasi kesesuaian keilmuan sebelum{" "}
-          <strong>{urgentAlert.deadline}</strong>.
-        </div>
-
-        <Link
-          href="/kaprodi/antrean"
-          className="inline-flex items-center justify-center px-3.5 py-1.5 bg-[#043975] hover:bg-[#032B59] text-white text-xs font-semibold rounded-lg transition-colors shadow-xs shrink-0 whitespace-nowrap self-end sm:self-auto"
-        >
-          Buka Antrean
-        </Link>
+      <div className="flex flex-col gap-0.5">
+        <h1 className="text-[22px] sm:text-[24px] font-bold text-[#043975] leading-snug">
+          Dashboard Kaprodi{prodiNama ? ` · ${prodiNama}` : ""}
+        </h1>
+        <p className="text-xs sm:text-[13px] text-[#52647A]">
+          Ringkasan antrean verifikasi kesesuaian keilmuan dan status usulan dosen program studi Anda.
+        </p>
       </div>
+
+      {errorMsg && (
+        <div className="bg-[#FDEDEA] border border-[#F7B5A9] rounded-xl p-4 flex items-center justify-between gap-3 text-xs text-[#B42318]">
+          <span className="font-semibold">{errorMsg}</span>
+          <button
+            type="button"
+            onClick={() => setReloadTick((t) => t + 1)}
+            className="px-3 py-1 bg-white border border-[#F7B5A9] rounded-md font-semibold hover:bg-[#FEF2F2] cursor-pointer"
+          >
+            Coba Lagi
+          </button>
+        </div>
+      )}
+
+      {/* Notifikasi Alert Mendesak — hanya tampil bila ada antrean Kaprodi */}
+      {stats.antrean > 0 && (
+        <div className="bg-[#FFF5D6] border border-[#F5D075] rounded-2xl p-4 sm:px-5 sm:py-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 shadow-xs">
+          <div className="text-[13px] text-[#172B43] leading-relaxed">
+            <span className="text-[11px] font-bold text-[#704B00] uppercase tracking-wide block mb-0.5">
+              {urgentAlert.title}
+            </span>
+            Ada <strong>{stats.antrean} usulan proposal dosen{prodiNama ? ` ${prodiNama}` : ""}</strong>{" "}
+            yang menunggu verifikasi kesesuaian keilmuan sebelum{" "}
+            <strong>{urgentAlert.deadline}</strong>.
+          </div>
+
+          <Link
+            href="/kaprodi/antrean"
+            className="inline-flex items-center justify-center px-3.5 py-1.5 bg-[#043975] hover:bg-[#032B59] text-white text-xs font-semibold rounded-lg transition-colors shadow-xs shrink-0 whitespace-nowrap self-end sm:self-auto"
+          >
+            Buka Antrean
+          </Link>
+        </div>
+      )}
 
       {/* Ringkasan Metrik Usulan Prodi (4 Stat Cards) */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
@@ -175,13 +234,13 @@ export function KaprodiDashboardView({
 
         <div className="bg-white border border-[#C9D3DF] rounded-2xl p-5 shadow-xs flex flex-col gap-2">
           <span className="text-[11px] font-bold uppercase tracking-wide text-[#52647A]">
-            Ditolak
+            Dalam Review
           </span>
           <div className="text-[28px] font-bold text-[#043975] leading-none">
             {stats.ditolak}
           </div>
           <span className="text-[11px] text-[#64748B]">
-            Tidak Sesuai Roadmap Prodi
+            Sedang Dinilai Reviewer
           </span>
         </div>
       </div>
@@ -217,7 +276,7 @@ export function KaprodiDashboardView({
       <div className="bg-white border border-[#C9D3DF] rounded-2xl shadow-xs overflow-hidden">
         <div className="px-6 py-[18px] border-b border-[#C9D3DF] bg-white flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <h3 className="text-[16px] font-bold text-[#043975]">
-            Roadmap Penelitian Program Studi Teknik Informatika
+            Roadmap Penelitian Program Studi{prodiNama ? ` ${prodiNama}` : ""}
           </h3>
           <span className="text-[11px] font-medium text-[#52647A]">
             Acuan Kesesuaian Tema Usulan
@@ -273,7 +332,19 @@ export function KaprodiDashboardView({
               </tr>
             </thead>
             <tbody className="divide-y divide-[#E4E9F0]">
-              {queueProposals.map((item) => (
+              {loading ? (
+                <tr>
+                  <td colSpan={5} className="py-10 text-center text-xs text-[#52647A]">
+                    Memuat antrean verifikasi...
+                  </td>
+                </tr>
+              ) : queueProposals.length === 0 ? (
+                <tr>
+                  <td colSpan={5} className="py-10 text-center text-xs text-[#52647A]">
+                    Tidak ada usulan yang menunggu verifikasi Kaprodi saat ini.
+                  </td>
+                </tr>
+              ) : queueProposals.map((item) => (
                 <tr
                   key={item.id}
                   className="hover:bg-[#F8FAFD] transition-colors"
@@ -292,7 +363,7 @@ export function KaprodiDashboardView({
                       {item.title}
                     </span>
                     <span className="text-[11px] text-[#52647A] block mt-1">
-                      {item.author} · {item.members}
+                      {item.author}{item.members ? ` · ${item.members}` : ""}
                     </span>
                   </td>
 

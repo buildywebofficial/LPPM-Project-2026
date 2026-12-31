@@ -6,8 +6,6 @@ export interface KetuaProdiMatrixRow {
   tidakLolos: number;
   kelulusan: string;
   totalDana: string;
-  targetSinta: string;
-  targetHki: string;
   isTotal?: boolean;
 }
 

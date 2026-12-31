@@ -13,9 +13,20 @@ export async function GET(req, { params }) {
   });
   if (!p) return apiError('Proposal tidak ditemukan.', 'NOT_FOUND', 404);
 
-  // Pengusul sendiri, ADMIN, atau KAPRODI studi terkait.
-  const boleh = c.hasRole('ADMIN') || p.dosenId === c.userId;
+  // Pengusul sendiri atau ADMIN.
+  const isAdmin = c.hasRole('ADMIN');
+  const boleh = isAdmin || p.dosenId === c.userId;
   if (!boleh) return apiError('Catatan ini bukan untuk Anda.', 'FORBIDDEN', 403);
+
+  // Tahan catatan review untuk pengusul hingga kedua reviewer selesai menilai.
+  if (!isAdmin && p.status === 'MENUNGGU_REVIEW') {
+    return apiSuccess({
+      judul: p.judul,
+      status: p.status,
+      menungguSelesai: true,
+      catatan: [],
+    });
+  }
 
   const daftar = await prisma.reviews.findMany({
     where: { proposalId: p.id },

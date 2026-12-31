@@ -75,7 +75,7 @@ export function evaluateCombinedReviews(daftar) {
       keputusanAkhir: S.PERLU_REVISI,
       perluRapat: false,
       statusTujuan: S.PERLU_REVISI,
-      alasan: 'Ada reviewer yang meminta revisi — proposal dikembalikan ke pengusul.',
+      alasan: 'Ada reviewer yang meminta revisi. Proposal dikembalikan ke pengusul.',
     };
   }
 
@@ -86,7 +86,7 @@ export function evaluateCombinedReviews(daftar) {
       keputusanAkhir: S.LOLOS,
       perluRapat: false,
       statusTujuan: S.LOLOS,
-      alasan: 'Kedua reviewer menerima — proposal lolos.',
+      alasan: 'Kedua reviewer menerima. Proposal lolos.',
     };
   }
 
@@ -97,7 +97,7 @@ export function evaluateCombinedReviews(daftar) {
       keputusanAkhir: S.DITOLAK,
       perluRapat: false,
       statusTujuan: S.DITOLAK,
-      alasan: 'Kedua reviewer menolak — proposal ditolak.',
+      alasan: 'Kedua reviewer menolak. Proposal ditolak.',
     };
   }
 
@@ -108,7 +108,7 @@ export function evaluateCombinedReviews(daftar) {
     keputusanAkhir: null,
     perluRapat: true,
     statusTujuan: S.PERLU_KEPUTUSAN,
-    alasan: 'Reviewer berselisih (TERIMA vs TOLAK) — menunggu keputusan rapat offline.',
+    alasan: 'Reviewer berselisih (TERIMA vs TOLAK). Menunggu keputusan rapat offline.',
   };
 }
 

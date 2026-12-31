@@ -10,7 +10,7 @@ function RedirectHandler() {
   useEffect(() => {
     const kode = searchParams.get("kode");
     // Tanpa kode -> kembali ke antrean tugas (bukan contoh hardcode).
-    router.replace(kode ? `/reviewer/penilaian/${kode}` : "/reviewer/tugas");
+    router.replace(kode ? `/reviewer/penilaian/${encodeURIComponent(kode)}` : "/reviewer/tugas");
   }, [router, searchParams]);
 
   return null;

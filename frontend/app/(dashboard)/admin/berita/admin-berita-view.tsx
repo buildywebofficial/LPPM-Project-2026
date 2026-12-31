@@ -47,18 +47,38 @@ export function AdminBeritaView() {
   const [docList, setDocList] = React.useState<AdminDocumentItem[]>(
     []
   );
+  const [loading, setLoading] = React.useState(true);
+  const [errorMsg, setErrorMsg] = React.useState<string | null>(null);
+  const [reloadTick, setReloadTick] = React.useState(0);
+  const [activePeriode, setActivePeriode] = React.useState<string>("");
+  const [confirmAction, setConfirmAction] = React.useState<
+    | { type: "delete-news"; item: AdminNewsItem }
+    | { type: "tarik-news"; item: AdminNewsItem }
+    | { type: "delete-doc"; item: AdminDocumentItem }
+    | null
+  >(null);
 
-  // Data asli dari backend (tab Berita + Dokumen; tab Publikasi belum ada endpoint)
+  // Data asli dari backend (tab Berita + Dokumen; tab Publikasi disembunyikan sementara)
   React.useEffect(() => {
     let batal = false;
+    setLoading(true);
+    setErrorMsg(null);
     (async () => {
       try {
-        const [r1, r2] = await Promise.all([
-          fetch("/api/admin/berita"),
-          fetch("/api/admin/dokumen-publik"),
+        const [r1, r2, r3] = await Promise.all([
+          fetch("/api/admin/berita", { credentials: "include" }),
+          fetch("/api/admin/dokumen-publik", { credentials: "include" }),
+          fetch("/api/admin/periode", { credentials: "include" }),
         ]);
-        const [b1, b2] = await Promise.all([r1.json(), r2.json()]);
+        const [b1, b2, b3] = await Promise.all([
+          r1.json().catch(() => null),
+          r2.json().catch(() => null),
+          r3.json().catch(() => null),
+        ]);
         if (batal) return;
+        if (!r1.ok || b1?.status !== "success") {
+          setErrorMsg(b1?.detail ?? `Gagal memuat data berita (HTTP ${r1.status}).`);
+        }
         if (b1?.status === "success" && Array.isArray(b1.data?.berita)) {
           setNewsList(b1.data.berita.map((n: { id: string; judul: string; konten?: string; kategori: string; status: string; publishedAt?: string; createdAt?: string; penulis?: { nama?: string } }) => ({
             id: n.id,
@@ -80,15 +100,23 @@ export function AdminBeritaView() {
             deskripsi: "",
             kategori: (["Panduan", "Templat", "Pelaporan", "Formulir", "Regulasi"].includes(d.kategori) ? d.kategori : "Panduan") as AdminDocumentItem["kategori"],
             tahun: (d.createdAt ?? "").slice(0, 4),
-            format: (d.filePath?.split(".").pop() ?? "PDF").toUpperCase() as AdminDocumentItem["format"],
+            format: (d.filePath?.split(".").pop()?.split("?")[0] ?? "PDF").toUpperCase() as AdminDocumentItem["format"],
             isHome: false,
             file: d.filePath,
           })));
         }
-      } catch { /* tetap data awal */ }
+        const aktif = Array.isArray(b3?.data?.periode)
+          ? b3.data.periode.find((p: { aktif?: boolean; nama?: string }) => p.aktif)
+          : null;
+        if (aktif?.nama) setActivePeriode(String(aktif.nama));
+      } catch {
+        if (!batal) setErrorMsg("Tidak dapat terhubung ke server LPPM.");
+      } finally {
+        if (!batal) setLoading(false);
+      }
     })();
     return () => { batal = true; };
-  }, []);
+  }, [reloadTick]);
 
   // Search & Filter State
   const [searchNews, setSearchNews] = React.useState("");
@@ -139,11 +167,12 @@ export function AdminBeritaView() {
     React.useState<AdminDocumentItem | null>(null);
   const [docForm, setDocForm] = React.useState({
     nama: "",
+    filePath: "",
     deskripsi: "",
     kategori: "Panduan" as AdminDocumentItem["kategori"],
     format: "PDF" as AdminDocumentItem["format"],
     tahun: "2026",
-    isHome: true,
+    isHome: false,
   });
 
   // Toast
@@ -160,29 +189,73 @@ export function AdminBeritaView() {
         setIsNewsModalOpen(false);
         setIsPubModalOpen(false);
         setIsDocModalOpen(false);
+        setConfirmAction(null);
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, []);
 
-  const handleDeleteNews = async (item: AdminNewsItem) => {
-    if (!window.confirm(`Hapus berita "${item.judul}" secara permanen?`)) return;
-    try {
-      const res = await fetch(`/api/admin/berita/${item.id}`, {
-        method: "DELETE",
-        credentials: "include",
-      });
-      const body = await res.json().catch(() => ({}));
-      if (!res.ok || body?.status !== "success") {
-        showToast(`Gagal menghapus berita: ${body?.detail ?? `Status ${res.status}`}`);
-        return;
+  const executeConfirmAction = async () => {
+    if (!confirmAction) return;
+    const action = confirmAction;
+    setConfirmAction(null);
+
+    if (action.type === "delete-news") {
+      try {
+        const res = await fetch(`/api/admin/berita/${action.item.id}`, {
+          method: "DELETE",
+          credentials: "include",
+        });
+        const body = await res.json().catch(() => ({}));
+        if (!res.ok || body?.status !== "success") {
+          showToast(`Gagal menghapus berita: ${body?.detail ?? `Status ${res.status}`}`);
+          return;
+        }
+        setNewsList((prev) => prev.filter((n) => n.id !== action.item.id));
+        showToast(`Berita "${action.item.judul}" berhasil dihapus.`);
+      } catch {
+        showToast("Gagal terhubung ke server saat menghapus berita.");
       }
-      setNewsList((prev) => prev.filter((n) => n.id !== item.id));
-      showToast(`Berita "${item.judul}" berhasil dihapus.`);
-    } catch {
-      showToast("Gagal terhubung ke server saat menghapus berita.");
+    } else if (action.type === "tarik-news") {
+      try {
+        const res = await fetch(`/api/admin/berita/${action.item.id}/tarik`, {
+          method: "POST",
+          credentials: "include",
+        });
+        const body = await res.json().catch(() => null);
+        if (body?.status !== "success") {
+          showToast(`Gagal menarik berita: ${body?.detail ?? `Status ${res.status}`}`);
+          return;
+        }
+        setNewsList((prev) =>
+          prev.map((n) => (n.id === action.item.id ? { ...n, status: "Draft" } : n))
+        );
+        showToast(`Berita "${action.item.judul}" berhasil ditarik ke Draft.`);
+      } catch {
+        showToast("Gagal terhubung ke server saat menarik berita.");
+      }
+    } else if (action.type === "delete-doc") {
+      try {
+        const res = await fetch(`/api/admin/dokumen-publik/${action.item.id}`, {
+          method: "DELETE",
+          credentials: "include",
+        });
+        const body = await res.json().catch(() => null);
+        if (body?.status !== "success") {
+          showToast(`Gagal menghapus dokumen: ${body?.detail ?? `Status ${res.status}`}`);
+          return;
+        }
+        setDocList((prev) => prev.filter((d) => d.id !== action.item.id));
+        showToast(`Dokumen "${action.item.nama}" berhasil dihapus.`);
+      } catch {
+        showToast("Gagal terhubung ke server saat menghapus dokumen.");
+      }
     }
+  };
+
+  const handleDeleteNews = (item: AdminNewsItem) => {
+    setConfirmAction({ type: "delete-news", item });
   };
 
   // Metrik Berita
@@ -251,48 +324,12 @@ export function AdminBeritaView() {
   }, [docList, filterDocCat, filterDocStatus, searchDoc]);
 
   // Handlers: Berita
-  const handleUnpublishNews = async (item: AdminNewsItem) => {
-    if (!window.confirm(`Tarik berita "${item.judul}" dari portal publik (kembali ke Draft)?`)) {
-      return;
-    }
-    try {
-      const res = await fetch(`/api/admin/berita/${item.id}/tarik`, {
-        method: "POST",
-        credentials: "include",
-      });
-      const body = await res.json().catch(() => null);
-      if (body?.status !== "success") {
-        showToast(`Gagal menarik berita: ${body?.detail ?? `Status ${res.status}`}`);
-        return;
-      }
-      setNewsList((prev) =>
-        prev.map((n) => (n.id === item.id ? { ...n, status: "Draft" } : n))
-      );
-      showToast(`Berita "${item.judul}" berhasil ditarik ke Draft.`);
-    } catch {
-      showToast("Gagal terhubung ke server saat menarik berita.");
-    }
+  const handleUnpublishNews = (item: AdminNewsItem) => {
+    setConfirmAction({ type: "tarik-news", item });
   };
 
-  const handleDeleteDoc = async (item: AdminDocumentItem) => {
-    if (!window.confirm(`Hapus dokumen publik "${item.nama}" dari katalog?`)) {
-      return;
-    }
-    try {
-      const res = await fetch(`/api/admin/dokumen-publik/${item.id}`, {
-        method: "DELETE",
-        credentials: "include",
-      });
-      const body = await res.json().catch(() => null);
-      if (body?.status !== "success") {
-        showToast(`Gagal menghapus dokumen: ${body?.detail ?? `Status ${res.status}`}`);
-        return;
-      }
-      setDocList((prev) => prev.filter((d) => d.id !== item.id));
-      showToast(`Dokumen "${item.nama}" berhasil dihapus.`);
-    } catch {
-      showToast("Gagal terhubung ke server saat menghapus dokumen.");
-    }
+  const handleDeleteDoc = (item: AdminDocumentItem) => {
+    setConfirmAction({ type: "delete-doc", item });
   };
 
   const handleOpenCreateNews = () => {
@@ -326,11 +363,15 @@ export function AdminBeritaView() {
   const handleSaveNews = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newsForm.judul.trim()) {
-      alert("Judul artikel berita wajib diisi.");
+      showToast("Judul artikel berita wajib diisi.");
       return;
     }
 
-    const konten = (newsForm.isi || newsForm.ringkasan || newsForm.judul).trim();
+    const konten = newsForm.isi.trim();
+    if (!konten) {
+      showToast("Isi konten berita wajib diisi.");
+      return;
+    }
 
     try {
       if (editingNews) {
@@ -472,7 +513,7 @@ export function AdminBeritaView() {
   const handleSavePub = (e: React.FormEvent) => {
     e.preventDefault();
     if (!pubForm.judul.trim() || !pubForm.penulis.trim()) {
-      alert("Judul naskah dan nama penulis wajib diisi.");
+      showToast("Judul naskah dan nama penulis wajib diisi.");
       return;
     }
 
@@ -520,11 +561,12 @@ export function AdminBeritaView() {
     setEditingDoc(null);
     setDocForm({
       nama: "",
+      filePath: "",
       deskripsi: "",
       kategori: "Panduan",
       format: "PDF",
       tahun: "2026",
-      isHome: true,
+      isHome: false,
     });
     setIsDocModalOpen(true);
   };
@@ -533,6 +575,7 @@ export function AdminBeritaView() {
     setEditingDoc(item);
     setDocForm({
       nama: item.nama,
+      filePath: item.file || "",
       deskripsi: item.deskripsi,
       kategori: item.kategori,
       format: item.format,
@@ -562,60 +605,44 @@ export function AdminBeritaView() {
   const handleSaveDoc = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!docForm.nama.trim()) {
-      alert("Nama dokumen resmi wajib diisi.");
+      showToast("Nama dokumen resmi wajib diisi.");
+      return;
+    }
+    const filePath = docForm.filePath.trim();
+    if (!filePath) {
+      showToast("URL atau path berkas dokumen wajib diisi.");
       return;
     }
 
-    const filePath = `/dokumen/${docForm.nama.trim().replace(/\s+/g, "_")}.${docForm.format.toLowerCase()}`;
-
     try {
-      if (editingDoc) {
-        setDocList((prev) =>
-          prev.map((d) =>
-            d.id === editingDoc.id
-              ? {
-                  ...d,
-                  nama: docForm.nama,
-                  deskripsi: docForm.deskripsi,
-                  kategori: docForm.kategori,
-                  format: docForm.format,
-                  tahun: docForm.tahun,
-                  isHome: docForm.isHome,
-                }
-              : d
-          )
-        );
-        showToast("Data dokumen panduan berhasil diperbarui.");
-      } else {
-        const res = await fetch("/api/admin/dokumen-publik", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          credentials: "include",
-          body: JSON.stringify({
-            nama: docForm.nama.trim(),
-            filePath,
-            kategori: docForm.kategori,
-          }),
-        });
-        const body = await res.json();
-        if (body?.status !== "success") {
-          showToast(`Gagal menambah dokumen: ${body?.detail ?? `Status ${res.status}`}`);
-          return;
-        }
-        const saved = body.data?.dokumen;
-        const newDoc: AdminDocumentItem = {
-          id: saved?.id ?? `DOC-${Date.now()}`,
-          nama: saved?.nama ?? docForm.nama,
-          deskripsi: docForm.deskripsi,
+      const res = await fetch("/api/admin/dokumen-publik", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({
+          nama: docForm.nama.trim(),
+          filePath,
           kategori: docForm.kategori,
-          format: docForm.format,
-          tahun: docForm.tahun,
-          isHome: docForm.isHome,
-          file: saved?.filePath ?? filePath,
-        };
-        setDocList((prev) => [newDoc, ...prev]);
-        showToast("Dokumen panduan baru berhasil disimpan ke database.");
+        }),
+      });
+      const body = await res.json();
+      if (body?.status !== "success") {
+        showToast(`Gagal menambah dokumen: ${body?.detail ?? `Status ${res.status}`}`);
+        return;
       }
+      const saved = body.data?.dokumen;
+      const newDoc: AdminDocumentItem = {
+        id: saved?.id ?? `DOC-${Date.now()}`,
+        nama: saved?.nama ?? docForm.nama,
+        deskripsi: "",
+        kategori: docForm.kategori,
+        format: (filePath.split(".").pop()?.split("?")[0] ?? "PDF").toUpperCase() as AdminDocumentItem["format"],
+        tahun: String((saved?.createdAt ?? new Date().toISOString()).slice(0, 4)),
+        isHome: false,
+        file: saved?.filePath ?? filePath,
+      };
+      setDocList((prev) => [newDoc, ...prev]);
+      showToast("Dokumen panduan baru berhasil disimpan ke database.");
       setIsDocModalOpen(false);
     } catch {
       showToast("Tidak dapat terhubung ke server LPPM.");
@@ -657,9 +684,11 @@ export function AdminBeritaView() {
         </div>
 
         <div className="flex items-center gap-3 self-stretch sm:self-auto justify-between sm:justify-end">
-          <span className="text-[12px] font-semibold text-[#52647A] bg-white border border-[#C9D3DF] px-3 py-1.5 rounded-lg shadow-2xs">
-            T.A. 2025/2026 Genap · Siklus Hibah
-          </span>
+          {activePeriode && (
+            <span className="text-[12px] font-semibold text-[#52647A] bg-white border border-[#C9D3DF] px-3 py-1.5 rounded-lg shadow-2xs">
+              {activePeriode}
+            </span>
+          )}
           <button
             type="button"
             onClick={handleTopAction}
@@ -692,28 +721,6 @@ export function AdminBeritaView() {
             }`}
           >
             {newsList.length}
-          </span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setActiveTab("publikasi")}
-          className={`flex items-center gap-2 px-4 py-3 text-xs font-bold transition-all border-b-2 cursor-pointer whitespace-nowrap ${
-            activeTab === "publikasi"
-              ? "border-[#043975] text-[#043975] bg-white"
-              : "border-transparent text-[#52647A] hover:text-[#043975]"
-          }`}
-        >
-          <BookOpen className="w-4 h-4" />
-          <span>Publikasi Ilmiah Unggulan</span>
-          <span
-            className={`px-1.5 py-0.5 rounded-full text-[10px] ${
-              activeTab === "publikasi"
-                ? "bg-[#043975] text-white"
-                : "bg-slate-200 text-[#52647A]"
-            }`}
-          >
-            {pubList.filter((p) => p.isFeatured).length}
           </span>
         </button>
 
@@ -840,7 +847,7 @@ export function AdminBeritaView() {
                   value={searchNews}
                   onChange={(e) => setSearchNews(e.target.value)}
                   placeholder="Cari judul berita atau penulis..."
-                  className="w-full pl-9 pr-3 py-1.5 text-xs bg-white border border-[#C9D3DF] rounded-lg text-[#172B43] placeholder-[#94A3B8] outline-none focus:border-[#0384D6]"
+                  className="w-full pl-9 pr-3 py-1.5 text-xs bg-white border border-[#C9D3DF] rounded-lg text-[#172B43] placeholder-[#64748B] outline-none focus:border-[#026AA7]"
                 />
               </div>
             </div>
@@ -860,10 +867,46 @@ export function AdminBeritaView() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#E4E9F0] text-[#172B43]">
-                  {filteredNews.length === 0 ? (
+                  {loading ? (
                     <tr>
                       <td colSpan={7} className="py-12 text-center text-[#52647A]">
-                        Tidak ada artikel berita yang sesuai dengan filter pencarian.
+                        Memuat daftar berita...
+                      </td>
+                    </tr>
+                  ) : errorMsg ? (
+                    <tr>
+                      <td colSpan={7} className="py-12 text-center">
+                        <div className="text-[#B42318] font-semibold mb-2">{errorMsg}</div>
+                        <button
+                          type="button"
+                          onClick={() => setReloadTick((t) => t + 1)}
+                          className="px-3 py-1.5 text-xs font-semibold text-[#043975] bg-white border border-[#C9D3DF] rounded-md hover:bg-[#EAF3FA] cursor-pointer"
+                        >
+                          Coba Lagi
+                        </button>
+                      </td>
+                    </tr>
+                  ) : filteredNews.length === 0 ? (
+                    <tr>
+                      <td colSpan={7} className="py-12 text-center text-[#52647A]">
+                        {newsList.length === 0 ? (
+                          "Belum ada artikel berita atau pengumuman yang ditambahkan."
+                        ) : (
+                          <div className="flex flex-col items-center gap-2">
+                            <span>Tidak ada artikel berita yang sesuai dengan filter pencarian.</span>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setSearchNews("");
+                                setFilterNewsCat("all");
+                                setFilterNewsStatus("all");
+                              }}
+                              className="px-3 py-1 text-xs font-semibold text-[#043975] bg-white border border-[#C9D3DF] rounded-md hover:bg-[#EAF3FA] cursor-pointer"
+                            >
+                              Reset Filter
+                            </button>
+                          </div>
+                        )}
                       </td>
                     </tr>
                   ) : (
@@ -1016,7 +1059,7 @@ export function AdminBeritaView() {
                 value={searchPub}
                 onChange={(e) => setSearchPub(e.target.value)}
                 placeholder="Cari judul artikel atau dosen..."
-                className="w-full pl-9 pr-3 py-1.5 text-xs bg-white border border-[#C9D3DF] rounded-lg text-[#172B43] placeholder-[#94A3B8] outline-none focus:border-[#0384D6]"
+                className="w-full pl-9 pr-3 py-1.5 text-xs bg-white border border-[#C9D3DF] rounded-lg text-[#172B43] placeholder-[#64748B] outline-none focus:border-[#026AA7]"
               />
             </div>
           </div>
@@ -1129,21 +1172,6 @@ export function AdminBeritaView() {
                   <option value="Regulasi">Regulasi & Kebijakan</option>
                 </select>
               </div>
-
-              <div className="flex items-center gap-2">
-                <label className="text-xs font-bold text-[#52647A]">
-                  Status Beranda:
-                </label>
-                <select
-                  value={filterDocStatus}
-                  onChange={(e) => setFilterDocStatus(e.target.value)}
-                  className="text-xs bg-white border border-[#C9D3DF] rounded-lg px-2.5 py-1.5 text-[#172B43] outline-none focus:border-[#0384D6]"
-                >
-                  <option value="all">Semua Status</option>
-                  <option value="home">Tayang di Beranda</option>
-                  <option value="catalog">Katalog Saja</option>
-                </select>
-              </div>
             </div>
 
             <div className="relative w-full md:w-72">
@@ -1153,7 +1181,7 @@ export function AdminBeritaView() {
                 value={searchDoc}
                 onChange={(e) => setSearchDoc(e.target.value)}
                 placeholder="Cari nama dokumen atau berkas..."
-                className="w-full pl-9 pr-3 py-1.5 text-xs bg-white border border-[#C9D3DF] rounded-lg text-[#172B43] placeholder-[#94A3B8] outline-none focus:border-[#0384D6]"
+                className="w-full pl-9 pr-3 py-1.5 text-xs bg-white border border-[#C9D3DF] rounded-lg text-[#172B43] placeholder-[#64748B] outline-none focus:border-[#026AA7]"
               />
             </div>
           </div>
@@ -1163,19 +1191,20 @@ export function AdminBeritaView() {
             <table className="w-full text-left text-xs border-collapse">
               <thead>
                 <tr className="border-b border-[#E4E9F0] bg-[#F8FAFC] text-[#52647A] font-bold uppercase tracking-wider text-[11px]">
-                  <th className="py-3 px-4">Nama Dokumen & Deskripsi Berkas</th>
+                  <th className="py-3 px-4">Nama Dokumen & Tautan Berkas</th>
                   <th className="py-3 px-4 w-[140px]">Kategori</th>
                   <th className="py-3 px-4 w-[70px]">Tahun</th>
                   <th className="py-3 px-4 w-[80px]">Format</th>
-                  <th className="py-3 px-4 w-[160px]">Status Tampilan</th>
-                  <th className="py-3 px-4 w-[180px] text-right">Aksi</th>
+                  <th className="py-3 px-4 w-[120px] text-right">Aksi</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#E4E9F0] text-[#172B43]">
                 {filteredDocs.length === 0 ? (
                   <tr>
-                    <td colSpan={6} className="py-12 text-center text-[#52647A]">
-                      Tidak ada dokumen yang sesuai dengan kriteria filter.
+                    <td colSpan={5} className="py-12 text-center text-[#52647A]">
+                      {docList.length === 0
+                        ? "Belum ada dokumen publik yang ditambahkan."
+                        : "Tidak ada dokumen yang sesuai dengan kriteria filter."}
                     </td>
                   </tr>
                 ) : (
@@ -1185,8 +1214,8 @@ export function AdminBeritaView() {
                         <div className="font-bold text-[#172B43] leading-snug">
                           {item.nama}
                         </div>
-                        <div className="text-[11px] text-[#52647A] mt-0.5 line-clamp-1">
-                          {item.deskripsi}
+                        <div className="text-[11px] text-[#52647A] mt-0.5 line-clamp-1 font-mono">
+                          {item.file}
                         </div>
                       </td>
                       <td className="py-3 px-4">
@@ -1208,39 +1237,8 @@ export function AdminBeritaView() {
                           {item.format}
                         </span>
                       </td>
-                      <td className="py-3 px-4 whitespace-nowrap">
-                        {item.isHome ? (
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-bold bg-[#EAF5EF] text-[#176443] border border-[#9AD4BA]">
-                            <CheckCircle2 className="w-3 h-3" />
-                            Tayang di Beranda
-                          </span>
-                        ) : (
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-medium bg-slate-100 text-slate-600 border border-slate-200">
-                            Katalog Saja
-                          </span>
-                        )}
-                      </td>
                       <td className="py-3 px-4 text-right whitespace-nowrap">
                         <div className="inline-flex items-center gap-1.5 justify-end">
-                          <button
-                            type="button"
-                            onClick={() => handleToggleHomeDoc(item.id)}
-                            className={`inline-flex items-center gap-1 px-2 py-1 text-xs font-semibold rounded-md transition-colors cursor-pointer border ${
-                              item.isHome
-                                ? "bg-white text-slate-600 border-[#C9D3DF] hover:bg-slate-50"
-                                : "bg-[#043975] text-white border-[#043975] hover:bg-[#032B59]"
-                            }`}
-                          >
-                            <span>{item.isHome ? "Katalog Saja" : "Ke Beranda"}</span>
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleOpenEditDoc(item)}
-                            className="inline-flex items-center gap-1 px-2 py-1 text-xs font-semibold text-[#043975] bg-white hover:bg-[#EAF3FA] border border-[#C9D3DF] rounded-md transition-colors cursor-pointer"
-                          >
-                            <Edit2 className="w-3 h-3" />
-                            <span>Edit</span>
-                          </button>
                           <button
                             type="button"
                             onClick={() => handleDeleteDoc(item)}
@@ -1347,25 +1345,10 @@ export function AdminBeritaView() {
 
               <div className="flex flex-col gap-1">
                 <label className="text-xs font-bold text-[#172B43]">
-                  Ringkasan Cuplikan (Excerpt)
-                </label>
-                <textarea
-                  rows={2}
-                  value={newsForm.ringkasan}
-                  onChange={(e) =>
-                    setNewsForm({ ...newsForm, ringkasan: e.target.value })
-                  }
-                  placeholder="Ringkasan 1-2 kalimat yang tampil pada daftar artikel portal"
-                  className="w-full px-3 py-2 text-xs rounded-lg border border-[#C9D3DF] text-[#172B43] outline-none focus:border-[#0384D6]"
-                />
-              </div>
-
-              <div className="flex flex-col gap-1">
-                <label className="text-xs font-bold text-[#172B43]">
                   Isi Konten Berita Lengkap <span className="text-red-500">*</span>
                 </label>
                 <textarea
-                  rows={4}
+                  rows={5}
                   required
                   value={newsForm.isi}
                   onChange={(e) =>
@@ -1374,38 +1357,6 @@ export function AdminBeritaView() {
                   placeholder="Tuliskan isi naskah berita atau pengumuman di sini..."
                   className="w-full px-3 py-2 text-xs rounded-lg border border-[#C9D3DF] text-[#172B43] outline-none focus:border-[#0384D6]"
                 />
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div className="flex flex-col gap-1">
-                  <label className="text-xs font-bold text-[#52647A]">
-                    Tautan Google Scholar (Opsional)
-                  </label>
-                  <input
-                    type="url"
-                    value={newsForm.linkScholar}
-                    onChange={(e) =>
-                      setNewsForm({ ...newsForm, linkScholar: e.target.value })
-                    }
-                    placeholder="https://scholar.google.com/..."
-                    className="w-full px-3 py-2 text-xs rounded-lg border border-[#C9D3DF] text-[#172B43] outline-none focus:border-[#0384D6]"
-                  />
-                </div>
-
-                <div className="flex flex-col gap-1">
-                  <label className="text-xs font-bold text-[#52647A]">
-                    Tautan PDF / Google Drive (Opsional)
-                  </label>
-                  <input
-                    type="url"
-                    value={newsForm.linkPdf}
-                    onChange={(e) =>
-                      setNewsForm({ ...newsForm, linkPdf: e.target.value })
-                    }
-                    placeholder="https://drive.google.com/..."
-                    className="w-full px-3 py-2 text-xs rounded-lg border border-[#C9D3DF] text-[#172B43] outline-none focus:border-[#0384D6]"
-                  />
-                </div>
               </div>
 
               <div className="flex justify-end gap-2 pt-3 border-t border-[#E4E9F0]">
@@ -1421,7 +1372,13 @@ export function AdminBeritaView() {
                   className="inline-flex items-center gap-1.5 px-5 py-2 bg-[#043975] hover:bg-[#032B59] text-white text-xs font-bold rounded-lg transition-colors cursor-pointer shadow-xs"
                 >
                   <Send className="w-3.5 h-3.5" />
-                  <span>Simpan & Rilis Publikasi</span>
+                  <span>
+                    {editingNews
+                      ? "Simpan Perubahan"
+                      : newsForm.status === "Draft"
+                        ? "Simpan Draf"
+                        : "Simpan & Terbitkan"}
+                  </span>
                 </button>
               </div>
             </form>
@@ -1676,94 +1633,40 @@ export function AdminBeritaView() {
 
               <div className="flex flex-col gap-1">
                 <label className="text-xs font-bold text-[#172B43]">
-                  Deskripsi Singkat Dokumen
+                  URL / Tautan Berkas <span className="text-red-500">*</span>
                 </label>
-                <textarea
-                  rows={2}
-                  value={docForm.deskripsi}
+                <input
+                  type="text"
+                  required
+                  value={docForm.filePath}
                   onChange={(e) =>
-                    setDocForm({ ...docForm, deskripsi: e.target.value })
+                    setDocForm({ ...docForm, filePath: e.target.value })
                   }
-                  placeholder="Keterangan peruntukan, isi dokumen, atau target civitas akademika"
+                  placeholder="Contoh: https://drive.google.com/file/d/... atau /dokumen/panduan.pdf"
                   className="w-full px-3 py-2 text-xs rounded-lg border border-[#C9D3DF] text-[#172B43] outline-none focus:border-[#0384D6]"
                 />
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <div className="flex flex-col gap-1">
-                  <label className="text-xs font-bold text-[#172B43]">
-                    Kategori Dokumen
-                  </label>
-                  <select
-                    value={docForm.kategori}
-                    onChange={(e) =>
-                      setDocForm({
-                        ...docForm,
-                        kategori: e.target.value as AdminDocumentItem["kategori"],
-                      })
-                    }
-                    className="w-full px-2.5 py-2 text-xs rounded-lg border border-[#C9D3DF] text-[#172B43] outline-none focus:border-[#0384D6]"
-                  >
-                    <option value="Panduan">Panduan & Pedoman</option>
-                    <option value="Templat">Templat Proposal</option>
-                    <option value="Pelaporan">Pelaporan & Monev</option>
-                    <option value="Formulir">Formulir</option>
-                    <option value="Regulasi">Regulasi & Kebijakan</option>
-                  </select>
-                </div>
-
-                <div className="flex flex-col gap-1">
-                  <label className="text-xs font-bold text-[#172B43]">
-                    Format Berkas
-                  </label>
-                  <select
-                    value={docForm.format}
-                    onChange={(e) =>
-                      setDocForm({
-                        ...docForm,
-                        format: e.target.value as AdminDocumentItem["format"],
-                      })
-                    }
-                    className="w-full px-2.5 py-2 text-xs rounded-lg border border-[#C9D3DF] text-[#172B43] outline-none focus:border-[#0384D6]"
-                  >
-                    <option value="PDF">PDF</option>
-                    <option value="DOCX">DOCX</option>
-                    <option value="XLSX">XLSX</option>
-                    <option value="ZIP">ZIP</option>
-                  </select>
-                </div>
-
-                <div className="flex flex-col gap-1">
-                  <label className="text-xs font-bold text-[#172B43]">
-                    Tahun Terbit
-                  </label>
-                  <input
-                    type="number"
-                    value={docForm.tahun}
-                    onChange={(e) =>
-                      setDocForm({ ...docForm, tahun: e.target.value })
-                    }
-                    className="w-full px-3 py-2 text-xs rounded-lg border border-[#C9D3DF] text-[#172B43] outline-none focus:border-[#0384D6]"
-                  />
-                </div>
-              </div>
-
-              <div className="flex items-center gap-2 pt-1">
-                <input
-                  type="checkbox"
-                  id="chkDocHome"
-                  checked={docForm.isHome}
-                  onChange={(e) =>
-                    setDocForm({ ...docForm, isHome: e.target.checked })
-                  }
-                  className="w-4 h-4 text-[#043975] rounded border-[#C9D3DF] cursor-pointer"
-                />
-                <label
-                  htmlFor="chkDocHome"
-                  className="text-xs font-medium text-[#172B43] cursor-pointer"
-                >
-                  Tayangkan di Beranda Portal Publik (Pusat Unduhan Utama)
+              <div className="flex flex-col gap-1">
+                <label className="text-xs font-bold text-[#172B43]">
+                  Kategori Dokumen
                 </label>
+                <select
+                  value={docForm.kategori}
+                  onChange={(e) =>
+                    setDocForm({
+                      ...docForm,
+                      kategori: e.target.value as AdminDocumentItem["kategori"],
+                    })
+                  }
+                  className="w-full px-2.5 py-2 text-xs rounded-lg border border-[#C9D3DF] text-[#172B43] outline-none focus:border-[#0384D6]"
+                >
+                  <option value="Panduan">Panduan & Pedoman</option>
+                  <option value="Templat">Templat Proposal</option>
+                  <option value="Pelaporan">Pelaporan & Monev</option>
+                  <option value="Formulir">Formulir</option>
+                  <option value="Regulasi">Regulasi & Kebijakan</option>
+                </select>
               </div>
 
               <div className="flex justify-end gap-2 pt-3 border-t border-[#E4E9F0]">
@@ -1782,6 +1685,54 @@ export function AdminBeritaView() {
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Modal Konfirmasi (Hapus / Tarik Berita / Hapus Dokumen) */}
+      {confirmAction && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs"
+          role="dialog"
+          aria-modal="true"
+        >
+          <div className="bg-white rounded-2xl border border-[#C9D3DF] max-w-md w-full p-6 shadow-xl space-y-4">
+            <h3 className="text-sm font-bold text-[#043975]">
+              {confirmAction.type === "tarik-news"
+                ? "Konfirmasi Tarik Berita"
+                : "Konfirmasi Hapus Data"}
+            </h3>
+            <p className="text-xs text-[#172B43] leading-relaxed">
+              {confirmAction.type === "delete-news" && (
+                <>Hapus berita <strong>{confirmAction.item.judul}</strong> secara permanen?</>
+              )}
+              {confirmAction.type === "tarik-news" && (
+                <>Tarik berita <strong>{confirmAction.item.judul}</strong> dari portal publik (kembali ke Draft)?</>
+              )}
+              {confirmAction.type === "delete-doc" && (
+                <>Hapus dokumen publik <strong>{confirmAction.item.nama}</strong> dari katalog?</>
+              )}
+            </p>
+            <div className="flex justify-end gap-2 pt-2 border-t border-[#E4E9F0]">
+              <button
+                type="button"
+                onClick={() => setConfirmAction(null)}
+                className="px-4 py-1.5 bg-white hover:bg-slate-50 border border-[#C9D3DF] text-xs font-semibold text-[#52647A] rounded-lg cursor-pointer"
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                onClick={executeConfirmAction}
+                className={`px-4 py-1.5 text-white text-xs font-bold rounded-lg cursor-pointer ${
+                  confirmAction.type === "tarik-news"
+                    ? "bg-[#854D0E] hover:bg-[#704B00]"
+                    : "bg-[#B42318] hover:bg-[#912018]"
+                }`}
+              >
+                {confirmAction.type === "tarik-news" ? "Ya, Tarik" : "Ya, Hapus"}
+              </button>
+            </div>
           </div>
         </div>
       )}

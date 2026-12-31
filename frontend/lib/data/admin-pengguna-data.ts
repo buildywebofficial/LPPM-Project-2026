@@ -19,11 +19,13 @@ export interface CivitasUser {
   nama: string;
   nidn: string;
   email: string;
-  unit: UnitType;
+  unit: string;
+  prodiKode?: string | null;
   roles: RoleType[];
   status: UserStatus;
   sesiTerakhir: string;
   initials: string;
+  foto?: string | null;
 }
 
 export const INITIAL_CIVITAS_USERS: CivitasUser[] = [];

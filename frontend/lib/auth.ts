@@ -8,6 +8,7 @@ export interface UserAccount {
   email: string;
   jabatan: string;
   prodi: string;
+  foto?: string | null;
   roles: RoleKey[];
 }
 

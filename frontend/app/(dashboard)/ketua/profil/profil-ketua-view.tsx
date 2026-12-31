@@ -1,7 +1,6 @@
 "use client";
 
 import * as React from "react";
-import Link from "next/link";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import {
@@ -15,7 +14,6 @@ import {
   X,
   Upload,
   CheckCircle2,
-  FileCheck2,
 } from "lucide-react";
 import {
   DEFAULT_KETUA_PROFIL,
@@ -34,15 +32,22 @@ import {
 export function ProfilKetuaView() {
   const [metrics, setMetrics] = React.useState(KETUA_INSTITUTION_METRICS);
   const [keputusan, setKeputusan] = React.useState<typeof KETUA_DECISION_HISTORY>([]);
+  const [activePeriode, setActivePeriode] = React.useState<string>("");
+  const [errorMsg, setErrorMsg] = React.useState<string | null>(null);
+  const [reloadTick, setReloadTick] = React.useState(0);
 
   // Riwayat keputusan = surat tugas/keputusan asli dari database.
   React.useEffect(() => {
     let batal = false;
     (async () => {
       try {
-        const r = await fetch("/api/surat-tugas");
-        const b = await r.json();
-        if (batal || b?.status !== "success") return;
+        const r = await fetch("/api/surat-tugas", { credentials: "include" });
+        const b = await r.json().catch(() => null);
+        if (batal) return;
+        if (!r.ok || b?.status !== "success") {
+          setErrorMsg((prev) => prev || (b?.detail ?? "Gagal memuat riwayat surat tugas."));
+          return;
+        }
         setKeputusan((b.data?.suratTugas ?? []).slice(0, 8).map((s: any) => ({
           nomor: s.nomorSt || s.nomorSk || "—",
           perihal: s.judul,
@@ -57,43 +62,61 @@ export function ProfilKetuaView() {
                   ? "Siap SK/ST"
                   : s.status || "—",
         })));
-      } catch { /* tetap kosong */ }
+      } catch {
+        if (!batal) setErrorMsg((prev) => prev || "Tidak dapat terhubung ke server saat memuat surat tugas.");
+      }
     })();
     return () => { batal = true; };
-  }, []);
+  }, [reloadTick]);
 
-  // Metrik institusi dihitung dari API, bukan angka mati.
+  // Metrik institusi & periode aktif dihitung dari API, bukan angka mati.
   React.useEffect(() => {
     let batal = false;
+    setErrorMsg(null);
     (async () => {
       try {
-        const [rPr, rSt] = await Promise.all([
-          fetch("/api/proposal?per=100"),
-          fetch("/api/surat-tugas"),
+        const [rPr, rSt, rPer] = await Promise.all([
+          fetch("/api/proposal?per=100", { credentials: "include" }),
+          fetch("/api/surat-tugas", { credentials: "include" }),
+          fetch("/api/rekap/periode", { credentials: "include" }).catch(() => null),
         ]);
-        const bPr = await rPr.json();
-        const bSt = await rSt.json();
-        if (batal || bPr?.status !== "success") return;
-        const props = (bPr.data?.proposals ?? []) as Array<Record<string, any>>;
-        const lolos = props.filter((p) => ["LOLOS", "SELESAI"].includes(p.status)).length;
+        const bPr = await rPr.json().catch(() => null);
+        const bSt = await rSt.json().catch(() => null);
+        if (batal) return;
+        if (!rPr.ok || bPr?.status !== "success") {
+          setErrorMsg(bPr?.detail ?? "Gagal memuat metrik institusi.");
+          return;
+        }
+        const props = ((bPr.data?.proposals ?? []) as Array<Record<string, any>>)
+          .filter((p) => p.status !== "DRAFT");
+        const lolos = props.filter((p) => ["LOLOS", "SELESAI", "MENUNGGU_SK_ST"].includes(p.status)).length;
         const pagu = props.reduce((a, p) => a + (Number(p.anggaran) || 0), 0);
         const st = ((bSt?.data?.suratTugas ?? []) as Array<Record<string, any>>)
           .filter((s) => s.nomorSt || s.nomorSk).length;
         setMetrics([
           { title: "Total Usulan Masuk", value: `${props.length} Usulan`,
-            desc: "Seluruh periode berjalan", highlightColor: "#0384D6" },
+            desc: "Seluruh periode berjalan (non-draf)", highlightColor: "#026AA7" },
           { title: "Surat Tugas (ST) Diterbitkan", value: `${st} ST`,
             desc: "Riset, Abdimas & HKI" },
           { title: "Proposal Lolos", value: `${lolos} Lolos`,
             desc: "Selesai seleksi & dilaksanakan" },
           { title: "Total Pagu Diusulkan",
             value: `Rp${(pagu / 1_000_000).toLocaleString("id-ID")} jt`,
-            desc: "Akumulasi seluruh usulan" },
+            desc: "Akumulasi usulan non-draf" },
         ]);
-      } catch { /* tetap data awal */ }
+        if (rPer && rPer.ok) {
+          const bPer = await rPer.json().catch(() => null);
+          const aktif = Array.isArray(bPer?.data?.periode)
+            ? bPer.data.periode.find((p: { isActive?: boolean; nama?: string }) => p.isActive)
+            : null;
+          if (!batal && aktif?.nama) setActivePeriode(String(aktif.nama));
+        }
+      } catch {
+        if (!batal) setErrorMsg("Tidak dapat terhubung ke server saat memuat metrik.");
+      }
     })();
     return () => { batal = true; };
-  }, []);
+  }, [reloadTick]);
 
   const [profileData, setProfileData] = React.useState<KetuaProfilData>(
     DEFAULT_KETUA_PROFIL
@@ -104,34 +127,59 @@ export function ProfilKetuaView() {
     let batal = false;
     (async () => {
       try {
-        const r = await fetch("/api/auth/me");
-        const b = await r.json();
+        const r = await fetch("/api/auth/me", { credentials: "include" });
+        const b = await r.json().catch(() => null);
         const u = b?.data?.user;
-        if (batal || b?.status !== "success" || !u) return;
+        if (batal) return;
+        if (!r.ok || b?.status !== "success" || !u) {
+          setErrorMsg((prev) => prev || (b?.detail ?? "Gagal memuat data profil."));
+          return;
+        }
         setProfileData(prev => ({
           ...prev,
           nama: u.nama ?? "",
           nidn: u.nidn ?? "",
           jabatan: "—",
           prodi: u.programStudi?.nama ?? "—",
-          email: "",
-          noHp: "",
-          homebase: "",
-          avatar: null,
+          email: u.email ?? "",
+          noHp: u.noHp ?? "",
+          homebase: u.programStudi?.nama ?? "",
+          avatar: u.foto ?? null,
           statusDosen: u.status ?? "—",
           roles: Array.isArray(u.roles) ? u.roles : [],
         }));
-        setAvatarPreview(null);
-      } catch { /* tetap data awal */ }
+        setAvatarPreview(u.foto ?? null);
+      } catch {
+        if (!batal) setErrorMsg((prev) => prev || "Tidak dapat terhubung ke server saat memuat profil.");
+      }
     })();
     return () => { batal = true; };
-  }, []);
+  }, [reloadTick]);
   const [avatarPreview, setAvatarPreview] = React.useState<string | null>(
     profileData.avatar
   );
 
   // State Modal
   const [isEditModalOpen, setIsEditModalOpen] = React.useState(false);
+
+  const roleLabel = React.useMemo(() => {
+    if (profileData.roles.includes("KETUA_STIKOM") && !profileData.roles.includes("KETUA_LPPM")) {
+      return "Ketua STIKOM";
+    }
+    if (profileData.roles.includes("KETUA_LPPM")) {
+      return "Ketua LPPM";
+    }
+    return "Pimpinan";
+  }, [profileData.roles]);
+
+  React.useEffect(() => {
+    if (!isEditModalOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setIsEditModalOpen(false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [isEditModalOpen]);
 
   // State Password Form Toggle
   const [showOldPass, setShowOldPass] = React.useState(false);
@@ -187,12 +235,12 @@ export function ProfilKetuaView() {
     if (!file) return;
 
     if (file.size > 2 * 1024 * 1024) {
-      alert("Ukuran file foto maksimal 2 MB.");
+      showToast("Ukuran file foto maksimal 2 MB.");
       return;
     }
 
     if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
-      alert("Format file harus berupa JPG, PNG, atau WEBP.");
+      showToast("Format file harus berupa JPG, PNG, atau WEBP.");
       return;
     }
 
@@ -231,15 +279,38 @@ export function ProfilKetuaView() {
     setIsEditModalOpen(false);
   };
 
-  const onSubmitProfil = (data: KetuaProfilFormValues) => {
-    setProfileData((prev) => ({
-      ...prev,
-      email: data.email,
-      noHp: data.noHp,
-      avatar: avatarPreview,
-    }));
-    setIsEditModalOpen(false);
-    showToast("Profil Pimpinan LPPM berhasil diperbarui.");
+  const onSubmitProfil = async (data: KetuaProfilFormValues) => {
+    try {
+      const res = await fetch("/api/auth/me", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({
+          email: data.email.trim(),
+          noHp: data.noHp.trim(),
+          foto: avatarPreview,
+        }),
+      });
+      const body = await res.json().catch(() => null);
+      if (!res.ok || body?.status !== "success") {
+        showToast(body?.detail ?? `Gagal memperbarui profil (status ${res.status}).`);
+        return;
+      }
+      const u = body?.data?.user;
+      const savedFoto = u?.foto ?? avatarPreview ?? null;
+      setProfileData((prev) => ({
+        ...prev,
+        email: u?.email ?? data.email.trim(),
+        noHp: u?.noHp ?? data.noHp.trim(),
+        avatar: savedFoto,
+      }));
+      setAvatarPreview(savedFoto);
+      window.dispatchEvent(new Event("lppm:profile-updated"));
+      setIsEditModalOpen(false);
+      showToast("Profil Pimpinan LPPM berhasil disimpan ke database.");
+    } catch {
+      showToast("Gagal terhubung ke server saat menyimpan profil.");
+    }
   };
 
   const onSubmitPass = async (data: GantiPasswordFormValues) => {
@@ -270,25 +341,20 @@ export function ProfilKetuaView() {
       {/* Top Bar Header */}
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
         <div>
-          <div className="flex items-center gap-2 text-xs font-semibold text-[#52647A] mb-1">
-            <Link href="/ketua" className="hover:text-[#043975] transition-colors">
-              Ruang Pimpinan
-            </Link>
-            <span>/</span>
-            <span className="text-[#043975]">Profil Saya</span>
-          </div>
           <h1 className="text-[22px] sm:text-[24px] font-bold text-[#043975] leading-snug">
             Profil Saya
           </h1>
           <p className="text-[13px] text-[#52647A] mt-0.5">
-            Informasi identitas Ketua LPPM STIKOM PGRI Banyuwangi dan pengaturan keamanan akun SSO.
+            Informasi identitas {roleLabel} STIKOM PGRI Banyuwangi dan pengaturan keamanan akun SSO.
           </p>
         </div>
 
         <div className="flex items-center gap-3 self-stretch sm:self-auto justify-between sm:justify-end">
-          <span className="text-[12px] font-semibold text-[#52647A] bg-white border border-[#C9D3DF] px-3 py-1.5 rounded-lg shadow-2xs">
-            T.A. 2025/2026 Genap
-          </span>
+          {activePeriode && (
+            <span className="text-[12px] font-semibold text-[#52647A] bg-white border border-[#C9D3DF] px-3 py-1.5 rounded-lg shadow-2xs">
+              {activePeriode}
+            </span>
+          )}
           <button
             type="button"
             onClick={openEditModal}
@@ -299,6 +365,19 @@ export function ProfilKetuaView() {
           </button>
         </div>
       </div>
+
+      {errorMsg && (
+        <div className="bg-[#FDEDEA] border border-[#F7B5A9] rounded-xl p-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+          <span className="text-xs font-semibold text-[#B42318]">{errorMsg}</span>
+          <button
+            type="button"
+            onClick={() => setReloadTick((t) => t + 1)}
+            className="px-3 py-1.5 text-xs font-semibold text-[#043975] bg-white border border-[#C9D3DF] rounded-md hover:bg-[#EAF3FA] cursor-pointer shrink-0"
+          >
+            Coba Lagi
+          </button>
+        </div>
+      )}
 
       {/* Hero Card Profil Ketua (All-in-One SSO Card) */}
       <div className="bg-white border border-[#C9D3DF] rounded-2xl p-6 sm:p-7 shadow-xs flex flex-col md:flex-row items-center md:items-start gap-6">
@@ -418,8 +497,8 @@ export function ProfilKetuaView() {
         ))}
       </div>
 
-      {/* 2 Columns Layout: Wewenang & Riwayat ST Pimpinan */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+      {/* Wewenang & Riwayat ST Pimpinan (stacked agar tabel tidak terpotong) */}
+      <div className="flex flex-col gap-6">
         {/* Panel 1: Wewenang Eksekutif Pimpinan */}
         <div className="bg-white border border-[#C9D3DF] rounded-2xl shadow-xs overflow-hidden flex flex-col">
           <div className="p-4 sm:px-6 border-b border-[#E4E9F0] flex items-center justify-between bg-[#F8FAFC]">
@@ -430,7 +509,7 @@ export function ProfilKetuaView() {
               Statuta LPPM
             </span>
           </div>
-          <div className="p-5 sm:p-6 flex flex-col gap-4">
+          <div className="p-5 sm:p-6 grid grid-cols-1 md:grid-cols-2 gap-4">
             {KETUA_DUTIES.map((duty) => (
               <div key={duty.id} className="flex items-start gap-3.5">
                 <span className="w-6 h-6 rounded-full bg-[#EAF3FA] text-[#043975] text-xs font-bold flex items-center justify-center shrink-0 mt-0.5">
@@ -455,9 +534,11 @@ export function ProfilKetuaView() {
             <h2 className="text-[15px] font-bold text-[#043975]">
               Riwayat Surat Tugas & Keputusan Terkini
             </h2>
-            <span className="text-[11px] font-bold text-[#52647A]">
-              T.A. 2026
-            </span>
+            {activePeriode && (
+              <span className="text-[11px] font-bold text-[#52647A]">
+                {activePeriode}
+              </span>
+            )}
           </div>
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs border-collapse">
@@ -470,22 +551,30 @@ export function ProfilKetuaView() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#E4E9F0] text-[#172B43]">
-                {keputusan.map((item, idx) => (
-                  <tr key={idx} className="hover:bg-[#F8FAFD] transition-colors">
-                    <td className="py-3 px-4 font-mono font-bold text-[#043975] whitespace-nowrap">
-                      {item.nomor}
-                    </td>
-                    <td className="py-3 px-4 text-[#172B43]">{item.perihal}</td>
-                    <td className="py-3 px-4 text-[#64748B] whitespace-nowrap">
-                      {item.tanggal}
-                    </td>
-                    <td className="py-3 px-4 text-right whitespace-nowrap">
-                      <span className="font-bold text-[#176443] text-xs">
-                        {item.status}
-                      </span>
+                {keputusan.length === 0 ? (
+                  <tr>
+                    <td colSpan={4} className="py-8 text-center text-[#52647A]">
+                      Belum ada surat tugas atau keputusan yang tercatat.
                     </td>
                   </tr>
-                ))}
+                ) : (
+                  keputusan.map((item, idx) => (
+                    <tr key={idx} className="hover:bg-[#F8FAFD] transition-colors">
+                      <td className="py-3 px-4 font-mono font-bold text-[#043975] whitespace-nowrap">
+                        {item.nomor}
+                      </td>
+                      <td className="py-3 px-4 text-[#172B43]">{item.perihal}</td>
+                      <td className="py-3 px-4 text-[#64748B] whitespace-nowrap">
+                        {item.tanggal}
+                      </td>
+                      <td className="py-3 px-4 text-right whitespace-nowrap">
+                        <span className="font-bold text-[#176443] text-xs">
+                          {item.status}
+                        </span>
+                      </td>
+                    </tr>
+                  ))
+                )}
               </tbody>
             </table>
           </div>
@@ -687,7 +776,7 @@ export function ProfilKetuaView() {
 
           <div className="pt-4 mt-4 border-t border-[#E4E9F0] flex items-center justify-between text-[11px] text-[#52647A]">
             <span>Hak Akses Terverifikasi</span>
-            <span className="font-bold text-[#166534]">Ketua LPPM SSO</span>
+            <span className="font-bold text-[#166534]">{roleLabel} SSO</span>
           </div>
         </div>
       </div>
@@ -698,19 +787,21 @@ export function ProfilKetuaView() {
           className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs"
           role="dialog"
           aria-modal="true"
+          aria-labelledby="modal-edit-profil-ketua-title"
         >
           <div className="bg-white rounded-2xl border border-[#C9D3DF] max-w-xl w-full p-6 sm:p-7 shadow-xl space-y-5 animate-in fade-in zoom-in-95 duration-150 max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between border-b border-[#E4E9F0] pb-3">
               <div>
-                <h3 className="text-base font-bold text-[#043975]">
+                <h3 id="modal-edit-profil-ketua-title" className="text-base font-bold text-[#043975]">
                   Edit Profil Pimpinan
                 </h3>
                 <p className="text-xs text-[#52647A]">
-                  Perbarui foto profil dan kontak dinas Ketua LPPM
+                  Perbarui foto profil dan kontak dinas {roleLabel}
                 </p>
               </div>
               <button
                 type="button"
+                aria-label="Tutup"
                 onClick={closeEditModal}
                 className="text-[#52647A] hover:text-[#172B43] p-1 rounded-md transition-colors cursor-pointer"
               >
@@ -835,7 +926,7 @@ export function ProfilKetuaView() {
                     htmlFor="emailKetua"
                     className="text-[11px] font-bold text-[#172B43] uppercase tracking-wide"
                   >
-                    Email Institusi Resmi <span className="text-red-500">*</span>
+                    Email Institusi Resmi
                   </label>
                   <input
                     id="emailKetua"
@@ -859,7 +950,7 @@ export function ProfilKetuaView() {
                     htmlFor="noHpKetua"
                     className="text-[11px] font-bold text-[#172B43] uppercase tracking-wide"
                   >
-                    No. WhatsApp / HP Dinas <span className="text-red-500">*</span>
+                    No. WhatsApp / HP Dinas
                   </label>
                   <input
                     id="noHpKetua"

@@ -5,12 +5,6 @@ import Link from "next/link";
 import {
   AlertTriangle,
   ArrowRight,
-  FileText,
-  Clock,
-  CheckCircle2,
-  AlertCircle,
-  XCircle,
-  HelpCircle,
   Search,
 } from "lucide-react";
 import {
@@ -19,22 +13,10 @@ import {
   ReviewerTaskItem,
 } from "@/lib/data/reviewer-dashboard-data";
 
-function tgl(iso?: string | null): string {
-  if (!iso) return "—";
-  try {
-    return new Date(iso).toLocaleDateString("id-ID",
-      { day: "numeric", month: "short", year: "numeric" });
-  } catch { return "—"; }
-}
-
-const PETA_TUGAS: Record<string, ReviewerTaskItem["status"]> = {
-  MENUNGGU_REVIEW: "menunggu",
-  PERLU_KEPUTUSAN: "proses",
-  PERLU_REVISI: "revisi",
-  LOLOS: "selesai",
-  DITERIMA_KAPRODI: "selesai",
-  SELESAI: "selesai",
-  DITOLAK: "ditolak",
+const LABEL_JENIS: Record<string, string> = {
+  PENELITIAN: "Penelitian",
+  PENGABDIAN: "Pengabdian",
+  KKN: "KKN",
 };
 
 const LABEL_TUGAS: Record<string, string> = {
@@ -42,22 +24,30 @@ const LABEL_TUGAS: Record<string, string> = {
   proses: "Menunggu Keputusan",
   selesai: "Selesai Dinilai",
   revisi: "Perlu Revisi",
-  ditolak: "Ditolak",
 };
 
 export function ReviewerDashboardView() {
   const [activeTab, setActiveTab] = useState<"all" | "Penelitian" | "Pengabdian" | "KKN">("all");
   const [tasks, setTasks] = useState<ReviewerTaskItem[]>(REVIEWER_DASHBOARD_TASKS);
   const [metrics, setMetrics] = useState(REVIEWER_METRICS);
+  const [loading, setLoading] = useState(true);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [reloadKey, setReloadKey] = useState(0);
 
   // Data asli dari backend (tugas reviewer = proposal pada tahap review/keputusan/revisi)
   useEffect(() => {
     let batal = false;
+    setLoading(true);
+    setErrorMsg(null);
     (async () => {
       try {
         const r = await fetch("/api/proposal?per=100");
-        const b = await r.json();
-        if (batal || b?.status !== "success" || !Array.isArray(b.data?.proposals)) return;
+        const b = await r.json().catch(() => null);
+        if (batal) return;
+        if (!r.ok || b?.status !== "success" || !Array.isArray(b?.data?.proposals)) {
+          setErrorMsg(b?.detail || `Gagal memuat ringkasan tugas review (status ${r.status}).`);
+          return;
+        }
         const semuaTugas: ReviewerTaskItem[] = [];
         for (const p of b.data.proposals as Array<Record<string, any>>) {
           const myRev = Array.isArray(p.reviews) ? p.reviews[0] : null;
@@ -67,9 +57,7 @@ export function ReviewerDashboardView() {
             ? "menunggu"
             : rek === "TERIMA"
               ? "selesai"
-              : rek === "TOLAK"
-                ? "ditolak"
-                : "revisi";
+              : "revisi";
           const kategori = p.jenis === "PENGABDIAN" ? "Pengabdian" as const
             : p.jenis === "KKN" ? "KKN" as const : "Penelitian" as const;
           const ang = p.anggaran ? Number(p.anggaran) : 0;
@@ -77,7 +65,7 @@ export function ReviewerDashboardView() {
           semuaTugas.push({
             id: p.id,
             code: String(p.id).slice(0, 8).toUpperCase(),
-            scheme: p.jenis ?? "PENELITIAN",
+            scheme: LABEL_JENIS[p.jenis ?? "PENELITIAN"] ?? "Penelitian",
             title: p.judul ?? "",
             author: p.dosen?.nama ?? "—",
             prodi: p.programStudi?.nama ?? "—",
@@ -98,12 +86,16 @@ export function ReviewerDashboardView() {
           inReview: String(pendingOnly.length),
           completed: String(semuaTugas.filter((t) => t.status === "selesai").length),
           needRevision: String(semuaTugas.filter((t) => t.status === "revisi").length),
-          rejected: String(semuaTugas.filter((t) => t.status === "ditolak").length),
+          rejected: "0",
         });
-      } catch { /* tetap data awal */ }
+      } catch {
+        if (!batal) setErrorMsg("Tidak dapat terhubung ke server saat memuat dashboard.");
+      } finally {
+        if (!batal) setLoading(false);
+      }
     })();
     return () => { batal = true; };
-  }, []);
+  }, [reloadKey]);
 
   const filteredTasks = useMemo(() => {
     if (activeTab === "all") return tasks;
@@ -155,8 +147,8 @@ export function ReviewerDashboardView() {
         </div>
       )}
 
-      {/* 2. Ringkasan 5 Metrik Reviewer */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3.5">
+      {/* 2. Ringkasan 4 Metrik Reviewer */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
         <div className="bg-white border border-[#C9D3DF] rounded-xl p-4 shadow-xs flex flex-col gap-1">
           <span className="text-[11px] font-bold text-[#52647A] uppercase tracking-wider">
             Total Ditugaskan
@@ -164,12 +156,12 @@ export function ReviewerDashboardView() {
           <span className="text-2xl sm:text-3xl font-bold text-[#043975]">
             {metrics.totalAssigned}
           </span>
-          <span className="text-[11px] text-[#64748B]">Periode Hibah 2026</span>
+          <span className="text-[11px] text-[#64748B]">Penugasan aktif</span>
         </div>
 
         <div className="bg-white border border-[#C9D3DF] rounded-xl p-4 shadow-xs flex flex-col gap-1">
           <span className="text-[11px] font-bold text-[#52647A] uppercase tracking-wider">
-            Sedang Direview
+            Menunggu Penilaian
           </span>
           <span className="text-2xl sm:text-3xl font-bold text-[#854D0E]">
             {metrics.inReview}
@@ -179,7 +171,7 @@ export function ReviewerDashboardView() {
 
         <div className="bg-white border border-[#C9D3DF] rounded-xl p-4 shadow-xs flex flex-col gap-1">
           <span className="text-[11px] font-bold text-[#52647A] uppercase tracking-wider">
-            Selesai Direview
+            Rekomendasi Terima
           </span>
           <span className="text-2xl sm:text-3xl font-bold text-[#166534]">
             {metrics.completed}
@@ -189,22 +181,12 @@ export function ReviewerDashboardView() {
 
         <div className="bg-white border border-[#C9D3DF] rounded-xl p-4 shadow-xs flex flex-col gap-1">
           <span className="text-[11px] font-bold text-[#52647A] uppercase tracking-wider">
-            Butuh Revisi
+            Rekomendasi Revisi
           </span>
           <span className="text-2xl sm:text-3xl font-bold text-[#B42318]">
             {metrics.needRevision}
           </span>
           <span className="text-[11px] text-[#64748B]">Perlu revisi dosen</span>
-        </div>
-
-        <div className="bg-white border border-[#C9D3DF] rounded-xl p-4 shadow-xs flex flex-col gap-1 col-span-2 sm:col-span-1">
-          <span className="text-[11px] font-bold text-[#52647A] uppercase tracking-wider">
-            Ditolak
-          </span>
-          <span className="text-2xl sm:text-3xl font-bold text-[#52647A]">
-            {metrics.rejected}
-          </span>
-          <span className="text-[11px] text-[#64748B]">Tidak lolos standar</span>
         </div>
       </div>
 
@@ -215,7 +197,7 @@ export function ReviewerDashboardView() {
             Alur Keputusan Evaluasi Proposal Hibah LPPM
           </h2>
           <p className="text-xs sm:text-sm text-[#EAF3FA] leading-relaxed">
-            Tentukan keputusan telaah untuk setiap usulan: <strong>Terima</strong> (lolos pendanaan), <strong>Revisi</strong> (perbaikan naskah sebelum penetapan), atau <strong>Tolak</strong> (tidak memenuhi kriteria kelayakan) disertai catatan evaluasi untuk dosen pengusul.
+            Tentukan keputusan telaah untuk setiap usulan: <strong>Terima</strong> (direkomendasikan lolos pendanaan) atau <strong>Revisi</strong> (perbaikan naskah sebelum penetapan) disertai catatan evaluasi untuk dosen pengusul.
           </p>
         </div>
 
@@ -372,7 +354,7 @@ export function ReviewerDashboardView() {
                       </span>
                     )}
                     {task.status === "proses" && (
-                      <span className="text-xs font-bold text-[#0384D6] tracking-[0.3px] inline-block">
+                      <span className="text-xs font-bold text-[#026AA7] tracking-[0.3px] inline-block">
                         {task.statusLabel}
                       </span>
                     )}
@@ -392,17 +374,39 @@ export function ReviewerDashboardView() {
           </table>
         </div>
 
-        {/* Empty State */}
-        {filteredTasks.length === 0 && (
+        {/* Loading / Error / Empty State */}
+        {loading && (
+          <div className="py-12 px-4 text-center text-sm text-[#52647A]">
+            Memuat daftar usulan...
+          </div>
+        )}
+        {!loading && errorMsg && (
+          <div className="py-12 px-4 text-center">
+            <h3 className="text-sm font-bold text-[#B42318] mb-1">Gagal Memuat Data</h3>
+            <p className="text-xs text-[#52647A] mb-3">{errorMsg}</p>
+            <button
+              type="button"
+              onClick={() => setReloadKey((k) => k + 1)}
+              className="px-3.5 py-1.5 text-xs font-semibold rounded-md bg-[#043975] text-white hover:bg-[#032B59] cursor-pointer"
+            >
+              Coba Lagi
+            </button>
+          </div>
+        )}
+        {!loading && !errorMsg && filteredTasks.length === 0 && (
           <div className="py-12 px-4 text-center">
             <div className="w-10 h-10 mx-auto mb-3 rounded-full bg-[#EAF3FA] text-[#043975] flex items-center justify-center">
               <Search className="w-5 h-5" />
             </div>
             <h3 className="text-sm font-bold text-[#043975] mb-1">
-              Tidak Ada Usulan pada Kategori Ini
+              {tasks.length === 0
+                ? "Belum Ada Usulan Menunggu Penilaian"
+                : "Tidak Ada Usulan pada Kategori Ini"}
             </h3>
             <p className="text-xs text-[#52647A]">
-              Pilih tab &ldquo;Semua&rdquo; atau periksa penugasan pada kategori lainnya.
+              {tasks.length === 0
+                ? "Seluruh usulan yang ditugaskan telah dinilai atau belum ada penugasan baru."
+                : "Pilih tab \"Semua\" atau periksa penugasan pada kategori lainnya."}
             </p>
           </div>
         )}

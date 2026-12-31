@@ -36,6 +36,9 @@ export async function GET(req) {
 export async function POST(req) {
   const c = ctx(req);
   if (!c.userId) return apiError('Sesi tidak ditemukan.', 'UNAUTHENTICATED', 401);
+  if (!c.hasRole('DOSEN') && !c.hasRole('ADMIN')) {
+    return apiError('Luaran hanya bisa ditambah oleh pengusul (DOSEN) atau ADMIN.', 'FORBIDDEN', 403);
+  }
 
   const body = await req.json().catch(() => null);
   const proposalId = String(body?.proposalId || '').trim();
@@ -57,20 +60,33 @@ export async function POST(req) {
     return apiError('Luaran hanya bisa ditambah pengusul proposal.', 'FORBIDDEN', 403);
   }
 
+  const extraFields = {
+    judul,
+    kategori,
+    kategoriLabel: body?.kategoriLabel || null,
+    penerbit: body?.penerbit || null,
+    buktiUrl: body?.buktiUrl || null,
+    penulis: body?.penulis || null,
+    peran: body?.peran || null,
+    akreditasiSinta: body?.akreditasiSinta || null,
+    jenisHki: body?.jenisHki || null,
+    noPencatatan: body?.noPencatatan || null,
+    namaKonferensi: body?.namaKonferensi || null,
+    isbnProsiding: body?.isbnProsiding || null,
+    penerbitBuku: body?.penerbitBuku || null,
+    isbnBuku: body?.isbnBuku || null,
+    catatanRevisi: null,
+    status: c.hasRole('ADMIN') && ['menunggu', 'valid', 'revision'].includes(body?.status)
+      ? body.status
+      : 'menunggu',
+  };
+
   const luaran = await prisma.luaran.create({
     data: {
       proposalId,
       namaJurnal,
       tahun,
-      fieldTambahan: {
-        judul,
-        kategori,
-        kategoriLabel: body?.kategoriLabel || null,
-        penerbit: body?.penerbit || null,
-        buktiUrl: body?.buktiUrl || null,
-        penulis: body?.penulis || null,
-        status: body?.status || 'menunggu',
-      },
+      fieldTambahan: extraFields,
     },
   });
 

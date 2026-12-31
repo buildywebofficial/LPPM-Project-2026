@@ -27,6 +27,8 @@ const TRANSISI = {
   },
   [S.PERLU_REVISI]: {
     [S.MENUNGGU_ADMIN]: ['DOSEN', 'KAPRODI', 'ADMIN'],
+    [S.MENUNGGU_KAPRODI]: ['DOSEN', 'KAPRODI', 'ADMIN'],
+    [S.MENUNGGU_REVIEW]: ['DOSEN', 'KAPRODI', 'ADMIN'],
   },
   // Tahap 2: Admin LPPM memverifikasi kelengkapan berkas/administrasi -> teruskan ke Kaprodi atau Revisi.
   [S.MENUNGGU_ADMIN]: {

@@ -82,10 +82,16 @@ export async function GET(req, { params }) {
         .filter((m) => m && m.nama && !dbNidns.has(m.nidn))
         .map((m) => ({ nama: m.nama, nim: m.nidn || '-', prodi: p.programStudi?.nama || '-' }))
     : [];
+  const mhsMeta = Array.isArray(meta.anggotaMahasiswa) && meta.anggotaMahasiswa.length > 0
+    ? meta.anggotaMahasiswa
+    : (Array.isArray(ft.anggotaMahasiswa) ? ft.anggotaMahasiswa : []);
   const anggotaMahasiswa = [
-    ...(Array.isArray(meta.anggotaMahasiswa) ? meta.anggotaMahasiswa : []),
+    ...mhsMeta,
     ...extraTim,
   ];
+  const tglMulai = typeof ft['Tanggal Mulai'] === 'string' ? ft['Tanggal Mulai'].trim() : '';
+  const tglSelesai = typeof ft['Tanggal Selesai'] === 'string' ? ft['Tanggal Selesai'].trim() : '';
+  const waktuDefault = (tglMulai && tglSelesai ? `${tglMulai} s/d ${tglSelesai}` : '') || ft.Durasi;
 
   const html = templateSt({
     jenis: p.jenis,
@@ -102,7 +108,7 @@ export async function GET(req, { params }) {
     sumberDanaLabel: p.sumberDana ?? 'MANDIRI',
     anggaran: p.anggaran,
     anggota: dbAnggota,
-    waktuPelaksanaan: meta.waktuPelaksanaan || ft.Durasi,
+    waktuPelaksanaan: meta.waktuPelaksanaan || waktuDefault,
     tempat: meta.tempat,
     alamatTujuan: meta.alamatTujuan,
     transportasi: meta.transportasi,

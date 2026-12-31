@@ -56,21 +56,40 @@ export function ProfilDosenView() {
           nidn: u.nidn ?? "",
           jabatan: "—",
           prodi: u.programStudi?.nama ?? "—",
-          email: "",
-          noHp: "",
-          homebase: "",
-          avatar: null,
+          email: u.email ?? "",
+          noHp: u.noHp ?? "",
+          homebase: u.programStudi?.nama ?? "",
+          avatar: u.foto ?? null,
           statusDosen: u.status ?? "—",
           roles: Array.isArray(u.roles) ? u.roles : [],
         }));
-        setAvatarPreview(null);
+        setAvatarPreview(u.foto ?? null);
       } catch { /* tetap data awal */ }
     })();
     return () => { batal = true; };
   }, []);
 
-  // State Modal
+const LABEL_ROLE_DOSEN: Record<string, string> = {
+  DOSEN: "Dosen Pengusul",
+  KAPRODI: "Ketua Program Studi",
+  PRODI: "Staf Program Studi",
+  REVIEWER: "Reviewer Independen",
+  ADMIN: "Administrator LPPM",
+  KETUA_LPPM: "Ketua LPPM",
+  KETUA_STIKOM: "Ketua STIKOM",
+};
+
+const LAPORAN_ERROR_NETRAL = "Tidak dapat terhubung ke server LPPM.";
   const [isEditModalOpen, setIsEditModalOpen] = React.useState(false);
+
+  React.useEffect(() => {
+    if (!isEditModalOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setIsEditModalOpen(false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [isEditModalOpen]);
 
   // State Password Form Toggle
   const [showOldPass, setShowOldPass] = React.useState(false);
@@ -130,7 +149,7 @@ export function ProfilDosenView() {
     if (!file) return;
 
     if (file.size > 2 * 1024 * 1024) {
-      alert("Ukuran file foto maksimal 2 MB.");
+      showToast("Ukuran file foto maksimal 2 MB.", "error");
       return;
     }
 
@@ -165,15 +184,38 @@ export function ProfilDosenView() {
     setIsEditModalOpen(true);
   };
 
-  const onSubmitProfil = (data: DosenProfilFormValues) => {
-    setProfileData((prev) => ({
-      ...prev,
-      email: data.email,
-      noHp: data.noHp,
-      avatar: avatarPreview,
-    }));
-    setIsEditModalOpen(false);
-    showToast("Profil dosen berhasil diperbarui.");
+  const onSubmitProfil = async (data: DosenProfilFormValues) => {
+    try {
+      const res = await fetch("/api/auth/me", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({
+          email: data.email.trim(),
+          noHp: data.noHp.trim(),
+          foto: avatarPreview,
+        }),
+      });
+      const body = await res.json().catch(() => null);
+      if (!res.ok || body?.status !== "success") {
+        showToast(body?.detail ?? `Gagal memperbarui profil (status ${res.status}).`, "error");
+        return;
+      }
+      const u = body?.data?.user;
+      const savedFoto = u?.foto ?? avatarPreview ?? null;
+      setProfileData((prev) => ({
+        ...prev,
+        email: u?.email ?? data.email.trim(),
+        noHp: u?.noHp ?? data.noHp.trim(),
+        avatar: savedFoto,
+      }));
+      setAvatarPreview(savedFoto);
+      window.dispatchEvent(new Event("lppm:profile-updated"));
+      setIsEditModalOpen(false);
+      showToast("Profil dosen berhasil disimpan ke database.", "success");
+    } catch {
+      showToast("Gagal terhubung ke server saat menyimpan profil.", "error");
+    }
   };
 
   const onSubmitPass = async (data: GantiPasswordFormValues) => {
@@ -225,9 +267,6 @@ export function ProfilDosenView() {
         </div>
 
         <div className="flex items-center gap-3 self-stretch sm:self-auto justify-between sm:justify-end">
-          <span className="text-[12px] font-semibold text-[#52647A] bg-white border border-[#C9D3DF] px-3 py-1.5 rounded-lg shadow-2xs">
-            T.A. 2025/2026 Genap
-          </span>
           <button
             type="button"
             onClick={openEditModal}
@@ -248,6 +287,8 @@ export function ProfilDosenView() {
               <img
                 src={profileData.avatar}
                 alt={profileData.nama}
+                width={112}
+                height={112}
                 className="w-full h-full object-cover"
               />
             ) : (
@@ -282,21 +323,30 @@ export function ProfilDosenView() {
           </div>
 
           <div className="text-[13px] text-[#172B43]">
-            <strong className="text-[#043975] font-bold">
-              {profileData.jabatan}
-            </strong>{" "}
-            · <span className="text-[#52647A]">NIDN {profileData.nidn}</span>
+            {profileData.jabatan && profileData.jabatan !== "—" && (
+              <>
+                <strong className="text-[#043975] font-bold">
+                  {profileData.jabatan}
+                </strong>{" "}
+                ·{" "}
+              </>
+            )}
+            <span className="text-[#52647A]">NIDN {profileData.nidn || "—"}</span>
           </div>
 
           {/* Status & Peran SSO */}
           <div className="text-[12px] text-[#52647A]">
             Status:{" "}
             <span className="text-[#176443] font-semibold">
-              {profileData.statusDosen}
+              {profileData.statusDosen === "AKTIF"
+                ? "Aktif"
+                : profileData.statusDosen === "NONAKTIF"
+                  ? "Nonaktif"
+                  : profileData.statusDosen || "—"}
             </span>{" "}
             · Peran:{" "}
             <span className="text-[#043975] font-semibold">
-              {(profileData.roles || ["Dosen Pengusul", "Kaprodi TI"]).join(", ")}
+              {(profileData.roles || []).map((r) => LABEL_ROLE_DOSEN[r] ?? r).join(", ") || "—"}
             </span>
           </div>
 
@@ -306,7 +356,7 @@ export function ProfilDosenView() {
                 Email Institusi
               </span>
               <span className="text-[13px] font-medium text-[#172B43] break-all">
-                {profileData.email}
+                {profileData.email || "—"}
               </span>
             </div>
             <div>
@@ -314,7 +364,7 @@ export function ProfilDosenView() {
                 No. WhatsApp / Telepon
               </span>
               <span className="text-[13px] font-medium text-[#172B43]">
-                {profileData.noHp}
+                {profileData.noHp || "—"}
               </span>
             </div>
           </div>
@@ -495,12 +545,7 @@ export function ProfilDosenView() {
           </div>
 
           <div className="pt-4 border-t border-[#E4E9F0] text-[11px] text-[#52647A]">
-            Terakhir disinkronkan:{" "}
-            <strong>
-              {new Date().toLocaleDateString("id-ID", {
-                day: "numeric", month: "long", year: "numeric",
-              })}
-            </strong>
+            Data master bersumber dari sistem kepegawaian STIKOM.
           </div>
         </div>
       </div>
@@ -519,8 +564,9 @@ export function ProfilDosenView() {
               </h3>
               <button
                 type="button"
+                aria-label="Tutup"
                 onClick={() => setIsEditModalOpen(false)}
-                className="text-[#52647A] hover:text-[#043975] cursor-pointer"
+                className="text-[#52647A] hover:text-[#043975] p-1 rounded-md cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -541,6 +587,8 @@ export function ProfilDosenView() {
                       <img
                         src={avatarPreview}
                         alt="Preview"
+                        width={64}
+                        height={64}
                         className="w-full h-full object-cover"
                       />
                     ) : (

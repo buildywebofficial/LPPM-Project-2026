@@ -9,8 +9,8 @@ export interface AdminLogItem {
   aksi: "APPROVE" | "ASSIGN" | "GENERATE" | "LOGIN" | "REJECT" | "UPDATE";
   detail: string;
   target: string;
-  ip: string;
-  userAgent: string;
+  ip?: string;
+  userAgent?: string;
 }
 
 export interface AdminLogMetric {
@@ -22,14 +22,14 @@ export interface AdminLogMetric {
 
 export const ADMIN_LOG_METRICS: AdminLogMetric[] = [
   {
-    label: "Total Log Hari Ini",
+    label: "Total Log Tercatat",
     value: "0",
-    subtext: "Tercatat di basis data audit",
+    subtext: "Maks. 200 log terbaru dari basis data",
   },
   {
     label: "Aksi Verifikasi Berkas",
     value: "0",
-    subtext: "Pemeriksaan format proposal",
+    subtext: "Pemeriksaan kelengkapan proposal",
   },
   {
     label: "Penugasan Reviewer",
@@ -37,10 +37,9 @@ export const ADMIN_LOG_METRICS: AdminLogMetric[] = [
     subtext: "Alokasi R1 & R2 independen",
   },
   {
-    label: "Insiden Keamanan",
+    label: "Tindakan Penolakan",
     value: "0",
-    subtext: "Semua akses terautentikasi",
-    highlight: true,
+    subtext: "Catatan hasil penolakan usulan",
   },
 ];
 

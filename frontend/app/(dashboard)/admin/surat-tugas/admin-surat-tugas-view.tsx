@@ -7,76 +7,53 @@ import {
   STStatus,
 } from "@/lib/data/admin-surat-tugas-data";
 
-const PETA_SKEMA: Record<string, { skema: "PDP" | "PKM"; full: string }> = {
+const PETA_SKEMA: Record<string, { skema: "PDP" | "PKM" | "KKN"; full: string }> = {
   PENELITIAN: { skema: "PDP", full: "Penelitian Dosen Pemula" },
   PENGABDIAN: { skema: "PKM", full: "Pengabdian kepada Masyarakat" },
-  KKN: { skema: "PDP", full: "Kuliah Kerja Nyata" },
+  KKN: { skema: "KKN", full: "Kuliah Kerja Nyata" },
 };
-
-const BULAN_ID = [
-  "Januari", "Februari", "Maret", "April", "Mei", "Juni",
-  "Juli", "Agustus", "September", "Oktober", "November", "Desember",
-];
-
-function formatTanggalIndo(iso?: string | null): string {
-  if (!iso) return "";
-  const m = String(iso).match(/^(\d{4})-(\d{2})-(\d{2})/);
-  if (!m) return String(iso);
-  const d = parseInt(m[3], 10);
-  const mo = parseInt(m[2], 10) - 1;
-  const y = m[1];
-  return `${d} ${BULAN_ID[mo] ?? m[2]} ${y}`;
-}
 
 export function AdminSuratTugasView() {
   const [items, setItems] = useState<SuratTugasItem[]>(
     []
   );
+  const [prodiList, setProdiList] = useState<Array<{ kode: string; nama: string }>>([]);
+  const [loading, setLoading] = useState(true);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [reloadTick, setReloadTick] = useState(0);
 
-  // Data asli: proposal tahap SK/ST + dokumen terbitnya (/api/surat-tugas).
   React.useEffect(() => {
     let batal = false;
     (async () => {
       try {
-        const r = await fetch("/api/surat-tugas");
+        const r = await fetch("/api/admin/prodi", { credentials: "include" });
         const b = await r.json();
-        if (batal || b?.status !== "success" || !Array.isArray(b.data?.suratTugas)) return;
+        if (!batal && b?.status === "success" && Array.isArray(b.data?.prodi)) {
+          setProdiList(b.data.prodi);
+        }
+      } catch { /* tetap kosong */ }
+    })();
+    return () => { batal = true; };
+  }, []);
+
+  // Data asli: proposal tahap SK/ST + dokumen terbitnya (/api/surat-tugas).
+  React.useEffect(() => {
+    let batal = false;
+    setLoading(true);
+    setErrorMsg(null);
+    (async () => {
+      try {
+        const r = await fetch("/api/surat-tugas", { credentials: "include" });
+        const b = await r.json().catch(() => null);
+        if (batal) return;
+        if (!r.ok || b?.status !== "success" || !Array.isArray(b.data?.suratTugas)) {
+          setErrorMsg(b?.detail ?? `Gagal memuat data surat tugas (HTTP ${r.status}).`);
+          return;
+        }
         setItems((b.data.suratTugas as Array<Record<string, any>>).map((p) => {
           const sk = PETA_SKEMA[p.jenis] ?? { skema: "PDP" as const, full: p.jenis ?? "—" };
           const terbit = !!p.nomorSt || !!p.nomorSk;
           const ang = p.anggaran ? Number(p.anggaran) : 0;
-          const metaSt = (p.metaSuratTugas && typeof p.metaSuratTugas === "object") ? p.metaSuratTugas : {};
-
-          // Otomatis bangun Waktu Pelaksanaan dari tanggal proposal pengajuan
-          let defaultWaktu = metaSt.waktuPelaksanaan ? String(metaSt.waktuPelaksanaan) : "";
-          if (!defaultWaktu && p.tanggalMulai && p.tanggalSelesai) {
-            defaultWaktu = `${formatTanggalIndo(p.tanggalMulai)} – ${formatTanggalIndo(p.tanggalSelesai)}`;
-          } else if (!defaultWaktu && p.durasi) {
-            defaultWaktu = String(p.durasi);
-          }
-
-          // Otomatis bangun daftar Anggota Mahasiswa / Tim dari data pengajuan proposal
-          const anggotaDb: Array<{ nama: string; nidn: string; prodi?: string }> = Array.isArray(p.anggotaDb) ? p.anggotaDb : [];
-          const nidnTerdaftar = new Set(anggotaDb.map((a) => String(a.nidn).trim()).filter(Boolean));
-          const savedMhs: Array<{ nama?: string; nim?: string; prodi?: string }> = Array.isArray(metaSt.anggotaMahasiswa)
-            ? metaSt.anggotaMahasiswa
-            : [];
-          const timDariPengajuan: Array<{ nama?: string; nidn?: string; nim?: string; prodi?: string }> = Array.isArray(p.anggotaTim)
-            ? p.anggotaTim
-            : [];
-
-          let defaultAnggotaLines: string[] = [];
-          if (savedMhs.length > 0) {
-            defaultAnggotaLines = savedMhs
-              .filter((m) => m?.nama)
-              .map((m) => [m.nama, m.nim || "", m.prodi || p.prodi || ""].filter(Boolean).join(" | "));
-          } else if (timDariPengajuan.length > 0) {
-            // Masukkan anggota dari form pengajuan yang belum masuk daftar dosen terdaftar (biasanya mahasiswa)
-            defaultAnggotaLines = timDariPengajuan
-              .filter((m) => m?.nama && !nidnTerdaftar.has(String(m.nidn || m.nim || "").trim()))
-              .map((m) => [m.nama, m.nim || m.nidn || "", m.prodi || p.prodi || ""].filter(Boolean).join(" | "));
-          }
-
           return {
             id: p.id,
             judul: p.judul ?? "",
@@ -88,6 +65,7 @@ export function AdminSuratTugasView() {
             pengusulNama: p.pengusulNama ?? "—",
             nidn: p.nidn ?? "—",
             prodi: p.prodi ?? "—",
+            prodiKode: p.prodiKode ?? "",
             statusST: (terbit ? "Sudah Terbit" : "Belum Terbit") as SuratTugasItem["statusST"],
             subStatus: (p.status ?? "").replaceAll("_", " "),
             nomorST: p.nomorSt ?? undefined,
@@ -96,33 +74,44 @@ export function AdminSuratTugasView() {
                   { day: "numeric", month: "long", year: "numeric" })
               : undefined,
             driveUrl: p.fileStPath || p.fileSkPath || undefined,
-            defaultWaktuPelaksanaan: defaultWaktu,
-            defaultTempat: metaSt.tempat ? String(metaSt.tempat) : "Banyuwangi",
-            defaultAnggotaText: defaultAnggotaLines.join("\n"),
-            anggotaDosen: anggotaDb,
+            sumberDanaDefault:
+              p.sumberDana === "INTERNAL" || p.sumberDana === "EKSTERNAL" || p.sumberDana === "MANDIRI"
+                ? p.sumberDana
+                : undefined,
+            sumberDanaTersimpan:
+              p.sumberDanaTersimpan === "INTERNAL" || p.sumberDanaTersimpan === "EKSTERNAL" || p.sumberDanaTersimpan === "MANDIRI"
+                ? p.sumberDanaTersimpan
+                : null,
+            jenisPendanaanLabel: p.jenisPendanaanLabel || undefined,
+            waktuPelaksanaanDefault: p.waktuPelaksanaanDefault || undefined,
+            anggotaDosenDefault: Array.isArray(p.anggotaDosenDefault)
+              ? p.anggotaDosenDefault
+              : [],
+            anggotaMahasiswaDefault: Array.isArray(p.anggotaMahasiswaDefault)
+              ? p.anggotaMahasiswaDefault
+              : [],
           };
         }));
-      } catch { /* tetap data awal */ }
+      } catch {
+        if (!batal) setErrorMsg("Tidak dapat terhubung ke server LPPM.");
+      } finally {
+        if (!batal) setLoading(false);
+      }
     })();
     return () => { batal = true; };
-  }, []);
+  }, [reloadTick]);
   const [searchQuery, setSearchQuery] = useState('');
-  const [filterSkema, setFilterSkema] = useState<'all' | 'PDP' | 'PKM'>('all');
-  const [filterProdi, setFilterProdi] = useState<
-    'all' | 'Teknik Informatika' | 'Sistem Informasi'
-  >('all');
+  const [filterSkema, setFilterSkema] = useState<'all' | 'PDP' | 'PKM' | 'KKN'>('all');
+  const [filterProdi, setFilterProdi] = useState<string>('all');
   const [filterStatus, setFilterStatus] = useState<'all' | STStatus>('all');
 
   // Modal State
   const [selectedItem, setSelectedItem] = useState<SuratTugasItem | null>(null);
   const [nomorStManual, setNomorStManual] = useState('');
-  const [tglST, setTglST] = useState(new Date().toISOString().slice(0, 10));
-  const [sumberDana, setSumberDana] = useState<'INTERNAL' | 'EKSTERNAL' | 'MANDIRI'>('INTERNAL');
-  const [waktuPelaksanaan, setWaktuPelaksanaan] = useState('');
+  const [tglST, setTglST] = useState('');
   const [tempat, setTempat] = useState('Banyuwangi');
   const [alamatTujuan, setAlamatTujuan] = useState('');
   const [transportasi, setTransportasi] = useState('Umum / pribadi');
-  const [anggotaMhsText, setAnggotaMhsText] = useState('');
   const [keteranganLain, setKeteranganLain] = useState('-');
   const [issuing, setIssuing] = useState(false);
 
@@ -152,7 +141,7 @@ export function AdminSuratTugasView() {
   const filteredItems = useMemo(() => {
     return items.filter((item) => {
       if (filterSkema !== 'all' && item.skema !== filterSkema) return false;
-      if (filterProdi !== 'all' && item.prodi !== filterProdi) return false;
+      if (filterProdi !== 'all' && item.prodiKode !== filterProdi) return false;
       if (filterStatus !== 'all' && item.statusST !== filterStatus) return false;
 
       if (searchQuery.trim() !== '') {
@@ -168,31 +157,16 @@ export function AdminSuratTugasView() {
     });
   }, [items, filterSkema, filterProdi, filterStatus, searchQuery]);
 
-  // Handle open issuance modal (otomatis pre-fill dari data pengajuan proposal)
+  // Handle open issuance modal (data proposal dibaca otomatis, admin hanya isi detail ST)
   const handleOpenIssueModal = (item: SuratTugasItem) => {
     setSelectedItem(item);
-    setNomorStManual(item.nomorST || '');
+    setNomorStManual('');
     setTglST(new Date().toISOString().slice(0, 10));
-    setSumberDana(item.skema === 'PKM' ? 'MANDIRI' : 'INTERNAL');
-    setWaktuPelaksanaan(item.defaultWaktuPelaksanaan || '');
-    setTempat(item.defaultTempat || 'Banyuwangi');
+    setTempat('Banyuwangi');
     setAlamatTujuan('');
     setTransportasi('Umum / pribadi');
-    setAnggotaMhsText(item.defaultAnggotaText || '');
     setKeteranganLain('-');
   };
-
-  // Parse input "Nama | NIM" atau "Nama | NIM | Prodi" per baris
-  const parseAnggotaMahasiswa = (raw: string) =>
-    raw
-      .split('\n')
-      .map((line) => line.trim())
-      .filter(Boolean)
-      .map((line) => {
-        const [nama, nim, prodi] = line.split('|').map((s) => s.trim());
-        return nama && nim ? { nama, nim, ...(prodi ? { prodi } : {}) } : null;
-      })
-      .filter((x): x is { nama: string; nim: string; prodi?: string } => x !== null);
 
   // Handle confirm issuance
   const handleConfirmIssue = async () => {
@@ -203,25 +177,45 @@ export function AdminSuratTugasView() {
       const tahunTerbit = tglST
         ? Number(tglST.slice(0, 4)) || new Date().getFullYear()
         : new Date().getFullYear();
+      // 1. Hanya simpan sumber dana jika belum tersimpan di database (mengikuti data proposal)
+      if (!selectedItem.sumberDanaTersimpan) {
+        if (!selectedItem.sumberDanaDefault) {
+          showToast(
+            'Sumber dana pada proposal belum tersedia. Lengkapi sumber dana terlebih dahulu sebelum menerbitkan ST.'
+          );
+          return;
+        }
+        const resSd = await fetch(`/api/proposal/${selectedItem.id}/sumber-dana`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          credentials: 'include',
+          body: JSON.stringify({ sumberDana: selectedItem.sumberDanaDefault }),
+        });
+        const bodySd = await resSd.json().catch(() => null);
+        if (!resSd.ok || bodySd?.status !== 'success') {
+          showToast(`Gagal menyimpan sumber dana: ${bodySd?.detail ?? `Status ${resSd.status}`}`);
+          return;
+        }
+      }
 
-      // 1. Pastikan sumber dana terisi (syarat backend)
-      await fetch(`/api/proposal/${selectedItem.id}/sumber-dana`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
-        body: JSON.stringify({ sumberDana }),
-      }).catch(() => {});
-
-      // 2. Pastikan SK sudah terbit sebelum menerbitkan ST (abaikan jika SK sudah ada)
-      await fetch(`/api/proposal/${selectedItem.id}/dokumen`, {
+      // 2. Pastikan SK sudah terbit sebelum menerbitkan ST (hanya abaikan jika SK sudah ada)
+      const resSk = await fetch(`/api/proposal/${selectedItem.id}/dokumen`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include',
         body: JSON.stringify({ jenis: 'SK', tahun: tahunTerbit, tanggalTerbit: tglST }),
-      }).catch(() => {});
+      });
+      const bodySk = await resSk.json().catch(() => null);
+      if (bodySk?.status !== 'success' && bodySk?.code !== 'SK_SUDAH_TERBIT') {
+        showToast(`Penerbitan SK gagal: ${bodySk?.detail ?? `Status ${resSk.status}`}`);
+        return;
+      }
 
       // 3. Terbitkan ST beserta metadata resmi (Penelitian PH-I / PKM-I + SPPD)
-      const anggotaMahasiswa = parseAnggotaMahasiswa(anggotaMhsText);
+      const waktuProposal = selectedItem.waktuPelaksanaanDefault?.trim() || '';
+      const anggotaMahasiswa = (selectedItem.anggotaMahasiswaDefault ?? []).filter(
+        (m) => m && m.nama && m.nim
+      );
       const res = await fetch(`/api/proposal/${selectedItem.id}/dokumen`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -231,7 +225,7 @@ export function AdminSuratTugasView() {
           tahun: tahunTerbit,
           tanggalTerbit: tglST,
           ...(nomorStManual.trim() ? { nomorSurat: nomorStManual.trim() } : {}),
-          ...(waktuPelaksanaan.trim() ? { waktuPelaksanaan: waktuPelaksanaan.trim() } : {}),
+          ...(waktuProposal ? { waktuPelaksanaan: waktuProposal } : {}),
           ...(tempat.trim() ? { tempat: tempat.trim() } : {}),
           ...(alamatTujuan.trim() ? { alamatTujuan: alamatTujuan.trim() } : {}),
           ...(transportasi.trim() ? { transportasi: transportasi.trim() } : {}),
@@ -272,7 +266,7 @@ export function AdminSuratTugasView() {
       );
 
       showToast(
-        `Surat Tugas ${nomorResmi} berhasil diterbitkan — PDF siap diunduh.`
+        `Surat Tugas ${nomorResmi} berhasil diterbitkan. PDF siap diunduh.`
       );
       setSelectedItem(null);
     } catch {
@@ -368,7 +362,7 @@ export function AdminSuratTugasView() {
       {/* Notice Banner */}
       <div className="bg-[#EAF3FA] border border-[#A4C8EB] rounded-xl p-4 flex items-start gap-3.5 text-xs text-[#172B43] leading-relaxed shadow-xs">
         <svg
-          className="w-5 h-5 shrink-0 text-[#0384D6] mt-0.5"
+          className="w-5 h-5 shrink-0 text-[#026AA7] mt-0.5"
           viewBox="0 0 24 24"
           fill="none"
           stroke="currentColor"
@@ -416,7 +410,7 @@ export function AdminSuratTugasView() {
         {/* Dropdowns */}
         <div className="flex flex-wrap items-center gap-3">
           <select
-            aria-label="Filter skema proposal"
+            aria-label="Filter Skema Surat Tugas"
             className="text-xs bg-white text-[#172B43] border border-[#C9D3DF] rounded-md px-3 py-2 outline-none focus:border-[#0384D6]"
             value={filterSkema}
             onChange={(e) => setFilterSkema(e.target.value as any)}
@@ -424,21 +418,25 @@ export function AdminSuratTugasView() {
             <option value="all">Semua Skema</option>
             <option value="PDP">Penelitian Dosen Pemula (PDP)</option>
             <option value="PKM">Pengabdian Kepada Masyarakat (PKM)</option>
+            <option value="KKN">Kuliah Kerja Nyata (KKN)</option>
           </select>
 
           <select
-            aria-label="Filter program studi"
+            aria-label="Filter Program Studi Surat Tugas"
             className="text-xs bg-white text-[#172B43] border border-[#C9D3DF] rounded-md px-3 py-2 outline-none focus:border-[#0384D6]"
             value={filterProdi}
             onChange={(e) => setFilterProdi(e.target.value as any)}
           >
             <option value="all">Semua Program Studi</option>
-            <option value="Teknik Informatika">Teknik Informatika</option>
-            <option value="Sistem Informasi">Sistem Informasi</option>
+            {prodiList.map((p) => (
+              <option key={p.kode} value={p.kode}>
+                {p.nama}
+              </option>
+            ))}
           </select>
 
           <select
-            aria-label="Filter status surat tugas"
+            aria-label="Filter Status Surat Tugas"
             className="text-xs bg-white text-[#172B43] border border-[#C9D3DF] rounded-md px-3 py-2 outline-none focus:border-[#0384D6]"
             value={filterStatus}
             onChange={(e) => setFilterStatus(e.target.value as any)}
@@ -464,10 +462,47 @@ export function AdminSuratTugasView() {
               </tr>
             </thead>
             <tbody className="divide-y divide-[#E4E9F0]">
-              {filteredItems.length === 0 ? (
+              {loading ? (
+                <tr>
+                  <td colSpan={5} className="py-10 text-center text-[#52647A]">
+                    Memuat daftar surat tugas...
+                  </td>
+                </tr>
+              ) : errorMsg ? (
+                <tr>
+                  <td colSpan={5} className="py-10 text-center">
+                    <div className="text-[#B42318] font-semibold mb-2">{errorMsg}</div>
+                    <button
+                      type="button"
+                      onClick={() => setReloadTick((t) => t + 1)}
+                      className="px-3 py-1.5 text-xs font-semibold text-[#043975] bg-white border border-[#C9D3DF] rounded-md hover:bg-[#EAF3FA] cursor-pointer"
+                    >
+                      Coba Lagi
+                    </button>
+                  </td>
+                </tr>
+              ) : filteredItems.length === 0 ? (
                 <tr>
                   <td colSpan={5} className="py-8 text-center text-[#52647A]">
-                    Tidak ditemukan usulan dengan kriteria pencarian yang dipilih.
+                    {items.length === 0 ? (
+                      'Belum ada usulan yang lolos dan siap diterbitkan Surat Tugas.'
+                    ) : (
+                      <div className="flex flex-col items-center gap-2">
+                        <span>Tidak ditemukan usulan dengan kriteria pencarian yang dipilih.</span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSearchQuery('');
+                            setFilterSkema('all');
+                            setFilterProdi('all');
+                            setFilterStatus('all');
+                          }}
+                          className="px-3 py-1 text-xs font-semibold text-[#043975] bg-white border border-[#C9D3DF] rounded-md hover:bg-[#EAF3FA] cursor-pointer"
+                        >
+                          Reset Filter
+                        </button>
+                      </div>
+                    )}
                   </td>
                 </tr>
               ) : (
@@ -481,7 +516,7 @@ export function AdminSuratTugasView() {
                     >
                       {/* Kode & Pagu */}
                       <td className="py-4 px-5 align-top">
-                        <div className="font-bold text-[#043975] text-xs font-mono">
+                        <div className="font-bold font-mono text-[#043975] text-xs" title={item.id}>
                           {item.id.slice(0, 8).toUpperCase()}
                         </div>
                         <div className="text-[11px] text-[#52647A] mt-0.5">
@@ -576,7 +611,7 @@ export function AdminSuratTugasView() {
                           <button
                             type="button"
                             onClick={() => handleOpenIssueModal(item)}
-                            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-[#043975] hover:bg-[#032B59] rounded-md shadow-xs transition-colors"
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-[#043975] hover:bg-[#032B59] rounded-md shadow-xs transition-colors cursor-pointer"
                           >
                             <svg
                               className="w-3.5 h-3.5 shrink-0"
@@ -621,8 +656,9 @@ export function AdminSuratTugasView() {
               </div>
               <button
                 type="button"
+                aria-label="Tutup modal penerbitan surat tugas"
                 onClick={() => setSelectedItem(null)}
-                className="text-[#64748B] hover:text-[#172B43] p-1 rounded-md"
+                className="text-[#64748B] hover:text-[#172B43] p-1 rounded-md cursor-pointer"
               >
                 <svg
                   className="w-5 h-5"
@@ -639,12 +675,12 @@ export function AdminSuratTugasView() {
 
             {/* Modal Body */}
             <div className="p-4 sm:p-6 overflow-y-auto space-y-4 text-xs">
-              {/* Target Summary Card */}
-              <div className="bg-[#EAF3FA] border border-[#C9D3DF] rounded-lg p-3.5 space-y-2">
+              {/* Target Summary Card (otomatis dari proposal — read-only) */}
+              <div className="bg-[#EAF3FA] border border-[#C9D3DF] rounded-lg p-3.5 space-y-2.5">
                 <div className="font-bold text-[#043975] text-xs leading-snug">
                   {selectedItem.judul}
                 </div>
-                <div className="grid grid-cols-2 gap-2 text-[11px] text-[#52647A]">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px] text-[#52647A]">
                   <div>
                     Ketua:{' '}
                     <strong className="text-[#172B43]">
@@ -669,21 +705,52 @@ export function AdminSuratTugasView() {
                       {selectedItem.danaDisetujui !== '—' ? selectedItem.danaDisetujui : selectedItem.pagu}
                     </strong>
                   </div>
-                  {selectedItem.anggotaDosen && selectedItem.anggotaDosen.length > 0 && (
-                    <div className="col-span-2 pt-1 border-t border-[#C9D3DF]/60">
-                      Anggota Dosen (dari pengajuan):{' '}
-                      <strong className="text-[#172B43]">
-                        {selectedItem.anggotaDosen.map((a) => `${a.nama} (${a.nidn})`).join(', ')}
-                      </strong>
-                    </div>
-                  )}
+                  <div>
+                    Pembebanan Anggaran:{' '}
+                    <strong className="text-[#172B43]">
+                      {selectedItem.jenisPendanaanLabel ||
+                        (selectedItem.sumberDanaDefault === 'EKSTERNAL'
+                          ? 'Eksternal / Hibah'
+                          : selectedItem.sumberDanaDefault === 'MANDIRI'
+                            ? 'Mandiri'
+                            : 'Internal (STIKOM PGRI Banyuwangi)')}
+                    </strong>
+                  </div>
+                  <div>
+                    Waktu Pelaksanaan:{' '}
+                    <strong className="text-[#172B43]">
+                      {selectedItem.waktuPelaksanaanDefault || '—'}
+                    </strong>
+                  </div>
+                </div>
+                <div className="border-t border-[#C9D3DF]/70 pt-2 space-y-1 text-[11px] text-[#52647A]">
+                  <div>
+                    Anggota Dosen:{' '}
+                    <strong className="text-[#172B43]">
+                      {selectedItem.anggotaDosenDefault && selectedItem.anggotaDosenDefault.length > 0
+                        ? selectedItem.anggotaDosenDefault
+                            .map((d) => (d.nidn ? `${d.nama} (${d.nidn})` : d.nama))
+                            .join(', ')
+                        : 'Tidak ada'}
+                    </strong>
+                  </div>
+                  <div>
+                    Anggota Mahasiswa:{' '}
+                    <strong className="text-[#172B43]">
+                      {selectedItem.anggotaMahasiswaDefault && selectedItem.anggotaMahasiswaDefault.length > 0
+                        ? selectedItem.anggotaMahasiswaDefault
+                            .map((m) => `${m.nama} (${m.nim}${m.prodi ? ` · ${m.prodi}` : ''})`)
+                            .join(', ')
+                        : 'Tidak ada'}
+                    </strong>
+                  </div>
                 </div>
               </div>
 
-              {/* Nomor Surat Tugas (Manual / Opsional Auto-Generate) */}
+              {/* Input Nomor Surat Tugas Manual (Opsional) */}
               <div>
                 <label className="block text-[11px] font-semibold text-[#172B43] mb-1">
-                  Nomor Surat Tugas (Manual)
+                  Nomor Surat Tugas (Opsional — kosongkan untuk otomatis)
                 </label>
                 <input
                   type="text"
@@ -697,11 +764,11 @@ export function AdminSuratTugasView() {
                   onChange={(e) => setNomorStManual(e.target.value)}
                 />
                 <p className="text-[10px] text-[#52647A] mt-1">
-                  Isi manual sesuai buku agenda surat LPPM. Jika dikosongkan, sistem akan generate otomatis.
+                  Jika dikosongkan, sistem akan menomori otomatis sesuai format resmi LPPM.
                 </p>
               </div>
 
-              {/* Tanggal Terbit & Sumber Dana */}
+              {/* Tanggal Terbit & Tempat Pelaksanaan */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-[11px] font-semibold text-[#172B43] mb-1">
@@ -711,42 +778,6 @@ export function AdminSuratTugasView() {
                     value={tglST}
                     onChange={setTglST}
                     placeholder="Pilih tanggal terbit ST..."
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] font-semibold text-[#172B43] mb-1">
-                    Pembebanan Anggaran <span className="text-red-500">*</span>
-                  </label>
-                  <select
-                    className="w-full text-xs bg-white text-[#172B43] border border-[#C9D3DF] rounded-md px-3 py-2 outline-none focus:border-[#0384D6]"
-                    value={sumberDana}
-                    onChange={(e) =>
-                      setSumberDana(e.target.value as 'INTERNAL' | 'EKSTERNAL' | 'MANDIRI')
-                    }
-                  >
-                    <option value="INTERNAL">Internal (STIKOM PGRI Banyuwangi)</option>
-                    <option value="EKSTERNAL">Eksternal / Hibah</option>
-                    <option value="MANDIRI">Mandiri</option>
-                  </select>
-                </div>
-              </div>
-
-              {/* Waktu & Tempat Pelaksanaan */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-[11px] font-semibold text-[#172B43] mb-1">
-                    Waktu Pelaksanaan
-                  </label>
-                  <input
-                    type="text"
-                    className="w-full text-xs bg-white text-[#172B43] border border-[#C9D3DF] rounded-md px-3 py-2 outline-none focus:border-[#0384D6]"
-                    placeholder={
-                      selectedItem.skema === 'PKM'
-                        ? 'Contoh: 4 s/d 29 Agustus 2026'
-                        : 'Contoh: Februari 2026 – Desember 2026'
-                    }
-                    value={waktuPelaksanaan}
-                    onChange={(e) => setWaktuPelaksanaan(e.target.value)}
                   />
                 </div>
                 <div>
@@ -761,20 +792,6 @@ export function AdminSuratTugasView() {
                     onChange={(e) => setTempat(e.target.value)}
                   />
                 </div>
-              </div>
-
-              {/* Anggota Mahasiswa (opsional untuk ST Penelitian maupun PKM) */}
-              <div>
-                <label className="block text-[11px] font-semibold text-[#172B43] mb-1">
-                  Anggota Mahasiswa (opsional — 1 baris per mahasiswa)
-                </label>
-                <textarea
-                  rows={2}
-                  className="w-full text-xs bg-white text-[#172B43] border border-[#C9D3DF] rounded-md px-3 py-2 outline-none focus:border-[#0384D6]"
-                  placeholder={'Format: Nama | NIM | Prodi\nContoh: Sholeh Aathif | 1123102135 | Teknik Informatika'}
-                  value={anggotaMhsText}
-                  onChange={(e) => setAnggotaMhsText(e.target.value)}
-                />
               </div>
 
               {/* Field khusus SPPD (hanya untuk PKM) */}
@@ -828,7 +845,7 @@ export function AdminSuratTugasView() {
               <button
                 type="button"
                 onClick={() => setSelectedItem(null)}
-                className="px-4 py-2 text-xs font-semibold text-[#52647A] hover:bg-slate-200/60 rounded-md transition-colors"
+                className="px-4 py-2 text-xs font-semibold text-[#52647A] hover:bg-slate-200/60 rounded-md transition-colors cursor-pointer"
               >
                 Batal
               </button>
@@ -836,7 +853,7 @@ export function AdminSuratTugasView() {
                 type="button"
                 disabled={issuing}
                 onClick={handleConfirmIssue}
-                className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-[#043975] hover:bg-[#032B59] disabled:opacity-50 rounded-md shadow-xs transition-colors"
+                className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-[#043975] hover:bg-[#032B59] disabled:opacity-50 rounded-md shadow-xs transition-colors cursor-pointer"
               >
                 <svg
                   className="w-4 h-4"

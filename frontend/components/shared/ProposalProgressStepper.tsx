@@ -25,7 +25,8 @@ export function ProposalProgressStepper({
   // Maksimal rentang interval yang dilewati garis adalah total - 1
   const intervals = Math.min(completedCount, total - 1);
   const progressPercent = total > 1 ? (intervals / total) * 100 : 0;
-  const edgeOffsetPercent = total > 0 ? 100 / (total * 2) : 0; // 8.333% untuk 6 step
+  const edgeOffsetPercent = total > 0 ? 100 / (total * 2) : 0; // 10% untuk 5 step, 8.333% untuk 6 step
+  const lgGridCols = total === 5 ? "lg:grid-cols-5" : total === 4 ? "lg:grid-cols-4" : "lg:grid-cols-6";
 
   return (
     <section
@@ -78,7 +79,8 @@ export function ProposalProgressStepper({
         {/* Grid Langkah-Langkah */}
         <div
           className={cn(
-            "grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-y-6 gap-x-3 relative z-[2]"
+            "grid grid-cols-2 sm:grid-cols-3 gap-y-6 gap-x-3 relative z-[2]",
+            lgGridCols
           )}
         >
           {steps.map((step, idx) => {

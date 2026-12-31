@@ -2,7 +2,7 @@ import { Metadata } from "next";
 import { VerifikasiProposalView } from "./verifikasi-proposal-view";
 
 export const metadata: Metadata = {
-  title: "Lembar Keputusan Verifikasi Usulan · Ruang Kaprodi LPPM",
+  title: "Lembar Keputusan Verifikasi",
   description:
     "Telaah kesesuaian roadmap riset dan keilmuan usulan proposal oleh Kaprodi LPPM STIKOM PGRI Banyuwangi.",
 };

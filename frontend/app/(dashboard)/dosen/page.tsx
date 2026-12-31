@@ -2,8 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { Download, AlertCircle, ArrowRight } from "lucide-react";
-import { toast } from "sonner";
+import { AlertCircle } from "lucide-react";
 import { StatCard } from "@/components/shared/StatCard";
 import { StatusBadge } from "@/components/shared/StatusBadge";
 import {
@@ -33,25 +32,40 @@ const PETA: Record<string, { teks: string; sub: string; varian: "warning" | "inf
   DITOLAK: { teks: "DITOLAK", sub: "Tidak lolos seleksi", varian: "danger" },
 };
 
+const LABEL_JENIS: Record<string, string> = {
+  PENELITIAN: "Penelitian",
+  PENGABDIAN: "Pengabdian",
+  KKN: "KKN",
+};
+
 export default function DosenDashboardPage() {
-  // Default netral: angka nol sampai data asli dimuat (tanpa angka dummy).
   const [stats, setStats] = React.useState({
-    totalUsulan: 0, totalUsulanSub: "Memuat…",
-    perluRevisi: 0, perluRevisiSub: "Memuat…",
-    dalamPenilaian: 0, dalamPenilaianSub: "Memuat…",
-    didanaiSelesai: 0, didanaiSelesaiSub: "Memuat…",
+    totalUsulan: 0, totalUsulanSub: "0 Penelitian · 0 Pengabdian · 0 KKN",
+    perluRevisi: 0, perluRevisiSub: "Catatan Reviewer Masuk",
+    dalamPenilaian: 0, dalamPenilaianSub: "Tahap verifikasi & review",
+    didanaiSelesai: 0, didanaiSelesaiSub: "Didanai & selesai",
   });
   const [aktif, setAktif] = React.useState(ACTIVE_PROPOSALS_DATA.slice(0, 0));
+  const [perluRevisiItem, setPerluRevisiItem] = React.useState<{ id: string; code: string; title: string } | null>(null);
   const [tahap, setTahap] = React.useState<typeof HIBAH_STAGES_DATA>([]);
+  const [loading, setLoading] = React.useState(true);
+  const [errorMsg, setErrorMsg] = React.useState<string | null>(null);
+  const [reloadTick, setReloadTick] = React.useState(0);
 
   // Data asli dari backend (usulan milik dosen yang login)
   React.useEffect(() => {
     let batal = false;
+    setLoading(true);
+    setErrorMsg(null);
     (async () => {
       try {
-        const r = await fetch("/api/proposal?per=100");
-        const b = await r.json();
-        if (batal || b?.status !== "success" || !Array.isArray(b.data?.proposals)) return;
+        const r = await fetch("/api/proposal?per=100", { credentials: "include" });
+        const b = await r.json().catch(() => null);
+        if (batal) return;
+        if (!r.ok || b?.status !== "success" || !Array.isArray(b.data?.proposals)) {
+          setErrorMsg(b?.detail ?? `Gagal memuat data dashboard (HTTP ${r.status}).`);
+          return;
+        }
         const props = b.data.proposals as Array<{
           id: string; jenis?: string; judul?: string; status?: string; createdAt?: string; updatedAt?: string;
           _count?: { anggota?: number };
@@ -70,6 +84,13 @@ export default function DosenDashboardPage() {
           didanaiSelesaiSub: "Didanai & selesai",
         });
 
+        const revPertama = props.find(p => p.status === "PERLU_REVISI");
+        setPerluRevisiItem(
+          revPertama
+            ? { id: revPertama.id, code: revPertama.id.slice(0, 8).toUpperCase(), title: revPertama.judul ?? "" }
+            : null
+        );
+
         // Tahap hibah DINAMIS dari status proposal terbaru dosen.
         const PETA_TAHAP: Array<{ dari: string[]; judul: string }> = [
           { dari: ["DRAFT", "PERLU_REVISI"], judul: "Pengajuan & Revisi Draf" },
@@ -79,32 +100,43 @@ export default function DosenDashboardPage() {
           { dari: ["SELESAI"], judul: "Laporan & Penutupan" },
         ];
         const terbaru = props[0];
-        const statusTerkini = terbaru?.status ?? "";
-        let idxAktif = PETA_TAHAP.findIndex(t => t.dari.includes(statusTerkini));
-        if (idxAktif < 0) idxAktif = 0;
-        const tgl = (iso?: string) => iso
-          ? new Date(iso).toLocaleDateString("id-ID", { day: "numeric", month: "short", year: "numeric" })
-          : "—";
-        setTahap(PETA_TAHAP.map((t, i) => ({
-          id: "stage-" + (i + 1),
-          stepNum: "TAHAP " + String(i + 1).padStart(2, "0"),
-          title: t.judul,
-          state: statusTerkini === "SELESAI" || i < idxAktif
-            ? ("completed" as const)
-            : i === idxAktif ? ("active" as const) : ("upcoming" as const),
-          statusLabel: statusTerkini === "SELESAI" || i < idxAktif
-            ? "SELESAI" : i === idxAktif ? "BERJALAN" : "MENUNGGU",
-          dateRange: i === idxAktif
-            ? (statusTerkini === "SELESAI" ? `Selesai ${tgl(terbaru?.updatedAt)}` : `Mulai ${tgl(terbaru?.createdAt)}`)
-            : i < idxAktif ? `Dijalankan` : "Belum dimulai",
-        })));
+        if (!terbaru) {
+          setTahap(PETA_TAHAP.map((t, i) => ({
+            id: "stage-" + (i + 1),
+            stepNum: "TAHAP " + String(i + 1).padStart(2, "0"),
+            title: t.judul,
+            state: "upcoming" as const,
+            statusLabel: "MENUNGGU",
+            dateRange: "Belum ada usulan",
+          })));
+        } else {
+          const statusTerkini = terbaru.status ?? "";
+          let idxAktif = PETA_TAHAP.findIndex(t => t.dari.includes(statusTerkini));
+          if (idxAktif < 0) idxAktif = 0;
+          const tgl = (iso?: string) => iso
+            ? new Date(iso).toLocaleDateString("id-ID", { day: "numeric", month: "short", year: "numeric" })
+            : "—";
+          setTahap(PETA_TAHAP.map((t, i) => ({
+            id: "stage-" + (i + 1),
+            stepNum: "TAHAP " + String(i + 1).padStart(2, "0"),
+            title: t.judul,
+            state: statusTerkini === "SELESAI" || i < idxAktif
+              ? ("completed" as const)
+              : i === idxAktif ? ("active" as const) : ("upcoming" as const),
+            statusLabel: statusTerkini === "SELESAI" || i < idxAktif
+              ? "SELESAI" : i === idxAktif ? "BERJALAN" : "MENUNGGU",
+            dateRange: i === idxAktif
+              ? (statusTerkini === "SELESAI" ? `Selesai ${tgl(terbaru.updatedAt)}` : `Mulai ${tgl(terbaru.createdAt)}`)
+              : i < idxAktif ? "Dijalankan" : "Belum dimulai",
+          })));
+        }
 
         setAktif(props.slice(0, 5).map(p => {
           const st = PETA[p.status ?? ""] ?? { teks: (p.status ?? "").replaceAll("_", " "), sub: "", varian: "info" as const };
           return {
             id: p.id,
             code: p.id.slice(0, 8).toUpperCase(),
-            scheme: p.jenis ?? "PENELITIAN",
+            scheme: LABEL_JENIS[p.jenis ?? ""] ?? p.jenis ?? "Penelitian",
             title: p.judul ?? "",
             members: p._count?.anggota ? `${p._count.anggota} anggota tim` : "",
             statusText: st.teks,
@@ -115,21 +147,41 @@ export default function DosenDashboardPage() {
             statusAsli: p.status ?? "",
           };
         }));
-      } catch { /* tetap data awal */ }
+      } catch {
+        if (!batal) setErrorMsg("Tidak dapat terhubung ke server LPPM.");
+      } finally {
+        if (!batal) setLoading(false);
+      }
     })();
     return () => { batal = true; };
-  }, []);
+  }, [reloadTick]);
 
-  const handleDownloadTemplate = (docName: string) => {
-    toast.success("Pengunduhan Berkas Dimulai", {
-      description: `Format dokumen "${docName}" sedang diunduh ke perangkat Anda.`,
-    });
-  };
-
-  const perluRevisi = aktif.find((p) => p.statusAsli === "PERLU_REVISI");
+  const perluRevisi = perluRevisiItem;
 
   return (
     <div className="flex flex-col gap-8 pb-10">
+      <div className="flex flex-col gap-0.5">
+        <h1 className="text-[22px] sm:text-[24px] font-bold text-[#043975] leading-snug">
+          Dashboard Dosen
+        </h1>
+        <p className="text-xs sm:text-[13px] text-[#52647A]">
+          Ringkasan usulan penelitian, pengabdian, dan KKN Anda di LPPM STIKOM PGRI Banyuwangi.
+        </p>
+      </div>
+
+      {errorMsg && (
+        <div className="bg-[#FDEDEA] border border-[#F7B5A9] rounded-xl p-4 flex items-center justify-between gap-3 text-xs text-[#B42318]">
+          <span className="font-semibold">{errorMsg}</span>
+          <button
+            type="button"
+            onClick={() => setReloadTick((t) => t + 1)}
+            className="px-3 py-1 bg-white border border-[#F7B5A9] rounded-md font-semibold hover:bg-[#FEF2F2] cursor-pointer"
+          >
+            Coba Lagi
+          </button>
+        </div>
+      )}
+
       {/* Notifikasi Alert Mendesak — hanya tampil bila ada usulan benar-benar perlu revisi */}
       {perluRevisi && (
       <section
@@ -193,7 +245,7 @@ export default function DosenDashboardPage() {
       >
         <div className="max-w-2xl">
           <h2 className="text-[18px] font-bold text-white mb-1.5 leading-snug">
-            Penerimaan Proposal Hibah Internal 2026 Telah Dibuka
+            Penerimaan Proposal Hibah Internal Telah Dibuka
           </h2>
           <p className="text-[13px] text-[#EAF3FA] leading-relaxed">
             Pengunggahan proposal riset (PDP, PTU) dan pengabdian (PKM) dibuka
@@ -210,16 +262,6 @@ export default function DosenDashboardPage() {
           >
             + Ajukan Usulan Baru
           </Link>
-          <button
-            type="button"
-            onClick={() =>
-              handleDownloadTemplate("Template_Proposal_2026.docx")
-            }
-            className="inline-flex items-center gap-2 px-4 py-2.5 bg-transparent hover:bg-white/12 text-white border border-white/40 hover:border-white text-xs font-semibold rounded-lg transition-all cursor-pointer"
-          >
-            <Download className="w-3.5 h-3.5" />
-            <span>Unduh Format (DOCX)</span>
-          </button>
         </div>
       </section>
 
@@ -230,14 +272,14 @@ export default function DosenDashboardPage() {
       >
         <div className="p-4 sm:px-6 py-4.5 border-b border-[#C9D3DF] flex flex-col sm:flex-row sm:items-center justify-between gap-1 bg-white">
           <h3 className="text-[15px] font-bold text-[#043975]">
-            Siklus Tahapan Hibah Internal Semester Genap 2025/2026
+            Siklus Tahapan Hibah Internal
           </h3>
           <span className="text-[11px] font-semibold text-[#52647A]">
             Tahap Aktif: {tahap.find((s) => s.state === "active")?.title ?? "—"}
           </span>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 p-6 bg-white">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-6 p-6 bg-white">
           {tahap.map((stage) => {
             const isCompleted = stage.state === "completed";
             const isActive = stage.state === "active";
@@ -327,7 +369,19 @@ export default function DosenDashboardPage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-[#E4E9F0]">
-              {aktif.map((prop) => (
+              {loading ? (
+                <tr>
+                  <td colSpan={4} className="py-10 text-center text-xs text-[#52647A]">
+                    Memuat daftar usulan...
+                  </td>
+                </tr>
+              ) : aktif.length === 0 ? (
+                <tr>
+                  <td colSpan={4} className="py-10 text-center text-xs text-[#52647A]">
+                    Belum ada usulan proposal yang diajukan.
+                  </td>
+                </tr>
+              ) : aktif.map((prop) => (
                 <tr
                   key={prop.id}
                   className="hover:bg-[#F8FAFD] transition-colors"

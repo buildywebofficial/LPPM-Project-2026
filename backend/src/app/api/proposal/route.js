@@ -23,6 +23,9 @@ export async function GET(req) {
 
 export async function POST(req) {
   const c = ctx(req);
+  if (!c.hasRole('DOSEN') && !c.hasRole('ADMIN')) {
+    return apiError('Pengajuan proposal hanya dapat dilakukan oleh DOSEN.', 'FORBIDDEN', 403);
+  }
   const v = parseBody(proposalCreateSchema, await req.json().catch(() => null));
   if (!v.ok) return v.res;
   const d = v.data;

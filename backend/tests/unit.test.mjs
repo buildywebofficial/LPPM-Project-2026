@@ -46,6 +46,12 @@ describe('State Machine Proposal (Verifikasi Formal)', () => {
     );
   });
 
+  it('mengizinkan DOSEN mengirim revisi kembali ke tahap asal (ADMIN / KAPRODI / REVIEW)', () => {
+    assert.equal(cekTransisi({ dari: S.PERLU_REVISI, ke: S.MENUNGGU_ADMIN, roles: ['DOSEN'] }).boleh, true);
+    assert.equal(cekTransisi({ dari: S.PERLU_REVISI, ke: S.MENUNGGU_KAPRODI, roles: ['DOSEN'] }).boleh, true);
+    assert.equal(cekTransisi({ dari: S.PERLU_REVISI, ke: S.MENUNGGU_REVIEW, roles: ['DOSEN'] }).boleh, true);
+  });
+
   it('mengunci status akhir (LOLOS, DITOLAK, SELESAI) agar tidak dapat diubah', () => {
     for (const statusAkhir of [S.LOLOS, S.DITOLAK, S.SELESAI]) {
       const r = cekTransisi({ dari: statusAkhir, ke: S.DRAFT, roles: ['ADMIN'] });

@@ -65,8 +65,10 @@ export async function rincian({ periodeId, dimensi, nilai, programStudiId = null
 
   if (dimensi === 'prodi') {
     const baris = await prisma.proposals.findMany({
-      where: { periodeId: periodeId ?? undefined,
-               programStudi: { nama: nilai } },
+      where: {
+        ...batas,
+        programStudi: { nama: nilai },
+      },
       orderBy: { updatedAt: 'desc' },
       select: {
         id: true, judul: true, jenis: true, status: true, updatedAt: true,
@@ -85,7 +87,7 @@ export async function rincian({ periodeId, dimensi, nilai, programStudiId = null
         ...batas,
         OR: [
           { dosen: { nidn: nilai } },
-          { members: { some: { user: { nidn: nilai } } } },
+          { anggota: { some: { user: { nidn: nilai } } } },
         ],
       },
       orderBy: { updatedAt: 'desc' },
@@ -93,14 +95,13 @@ export async function rincian({ periodeId, dimensi, nilai, programStudiId = null
         id: true, judul: true, jenis: true, status: true, updatedAt: true,
         dosen: { select: { nidn: true, nama: true } },
         programStudi: { select: { nama: true } },
-        members: { select: { urutan: true, user: { select: { nidn: true, nama: true } } } },
+        anggota: { select: { user: { select: { nidn: true, nama: true } } } },
       },
     });
     return { dimensi, nilai, jumlah: baris.length,
              rincian: baris.map((r) => ({
                ...tampilProposal(r),
-               anggota: r.members
-                 .sort((a, b) => a.urutan - b.urutan)
+               anggota: r.anggota
                  .map((m) => `${m.user.nidn} ${m.user.nama}`),
              })) };
   }
@@ -109,7 +110,7 @@ export async function rincian({ periodeId, dimensi, nilai, programStudiId = null
     const baris = await prisma.reviews.findMany({
       where: {
         reviewer: { nidn: nilai },
-        ...(periodeId ? { proposal: { periodeId } } : {}),
+        ...(periodeId || programStudiId ? { proposal: batas } : {}),
       },
       orderBy: { createdAt: 'desc' },
       select: {

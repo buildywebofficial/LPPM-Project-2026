@@ -17,6 +17,7 @@ export interface ProposalPenugasan {
   pengusulNama: string;
   pengusulNidn: string;
   prodi: string;
+  prodiKode?: string;
   bidangFokus: string;
   statusAlokasi: "Belum Ditugaskan" | "Sudah Ditugaskan";
   statusNote: string;

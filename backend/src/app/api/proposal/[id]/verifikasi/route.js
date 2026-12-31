@@ -12,6 +12,9 @@ import { proposalVerifikasiSchema } from '@/lib/schemas';
 export async function POST(req, { params }) {
   const c = ctx(req);
   if (!c.userId) return apiError('Sesi tidak ditemukan.', 'UNAUTHENTICATED', 401);
+  if (!c.hasRole('ADMIN') && !c.hasRole('KAPRODI') && !c.hasRole('PRODI')) {
+    return apiError('Verifikasi proposal khusus role ADMIN atau KAPRODI.', 'FORBIDDEN', 403);
+  }
 
   const v = parseBody(proposalVerifikasiSchema, await req.json().catch(() => null));
   if (!v.ok) return v.res;
@@ -22,6 +25,17 @@ export async function POST(req, { params }) {
     select: { id: true, judul: true, status: true, jenis: true, programStudiId: true },
   });
   if (!p) return apiError('Proposal tidak ditemukan.', 'NOT_FOUND', 404);
+
+  // Isolasi lintas prodi: Kaprodi/Prodi hanya boleh memverifikasi proposal prodinya sendiri.
+  if (!c.hasRole('ADMIN') && (c.hasRole('KAPRODI') || c.hasRole('PRODI'))) {
+    const saya = await prisma.users.findUnique({
+      where: { id: c.userId },
+      select: { programStudiId: true },
+    });
+    if (!saya?.programStudiId || p.programStudiId !== saya.programStudiId) {
+      return apiError('Tidak berwenang memverifikasi proposal dari program studi lain.', 'FORBIDDEN', 403);
+    }
+  }
 
   const hasil = await validasiVerifikasi({
     proposal: p,
@@ -81,6 +95,22 @@ export async function GET(req, { params }) {
   if (!c.userId) return apiError('Sesi tidak ditemukan.', 'UNAUTHENTICATED', 401);
   if (!c.hasRole('ADMIN') && !c.hasRole('KAPRODI')) {
     return apiError('Riwayat verifikasi hanya untuk ADMIN dan KAPRODI.', 'FORBIDDEN', 403);
+  }
+
+  const p = await prisma.proposals.findUnique({
+    where: { id: params.id },
+    select: { id: true, programStudiId: true },
+  });
+  if (!p) return apiError('Proposal tidak ditemukan.', 'NOT_FOUND', 404);
+
+  if (!c.hasRole('ADMIN')) {
+    const saya = await prisma.users.findUnique({
+      where: { id: c.userId },
+      select: { programStudiId: true },
+    });
+    if (!saya?.programStudiId || p.programStudiId !== saya.programStudiId) {
+      return apiError('Tidak berwenang melihat riwayat verifikasi program studi lain.', 'FORBIDDEN', 403);
+    }
   }
 
   const daftar = await prisma.verifications.findMany({

@@ -21,18 +21,8 @@ export async function GET(req) {
       fieldTambahan: true,
       updatedAt: true,
       dosen: { select: { nidn: true, nama: true } },
-      programStudi: { select: { nama: true } },
-      anggota: {
-        select: {
-          user: {
-            select: {
-              nidn: true,
-              nama: true,
-              programStudi: { select: { nama: true } },
-            },
-          },
-        },
-      },
+      programStudi: { select: { kode: true, nama: true } },
+      anggota: { include: { user: { select: { nidn: true, nama: true } } } },
       dokumen: {
         select: {
           nomorSk: true, nomorSt: true, tanggalTerbit: true,
@@ -48,30 +38,49 @@ export async function GET(req) {
         ? p.fieldTambahan
         : {};
       const metaSt = ft.suratTugas || null;
-      const anggotaDb = Array.isArray(p.anggota)
-        ? p.anggota.map((a) => ({
-            nidn: a.user?.nidn || '',
-            nama: a.user?.nama || '',
-            prodi: a.user?.programStudi?.nama || p.programStudi?.nama || '',
-          })).filter((a) => a.nama)
+      const tglMulai = typeof ft['Tanggal Mulai'] === 'string' ? ft['Tanggal Mulai'].trim() : '';
+      const tglSelesai = typeof ft['Tanggal Selesai'] === 'string' ? ft['Tanggal Selesai'].trim() : '';
+      const waktuDariProposal =
+        (tglMulai && tglSelesai ? `${tglMulai} s/d ${tglSelesai}` : '') ||
+        (typeof ft.Durasi === 'string' ? ft.Durasi.trim() : '');
+      const anggotaMahasiswaProposal = Array.isArray(ft.anggotaMahasiswa) ? ft.anggotaMahasiswa : [];
+      const dbAnggotaDosen = (p.anggota ?? [])
+        .map((a) => ({ nama: a.user?.nama || '', nidn: a.user?.nidn || '' }))
+        .filter((a) => a.nama);
+      const dbNidns = new Set(dbAnggotaDosen.map((a) => a.nidn).filter(Boolean));
+      const extraAnggotaDosen = Array.isArray(ft.anggotaTim)
+        ? ft.anggotaTim
+            .filter((m) => m && m.nama && !dbNidns.has(m.nidn))
+            .map((m) => ({ nama: m.nama, nidn: m.nidn || '' }))
         : [];
-      const anggotaTim = Array.isArray(ft.anggotaTim) ? ft.anggotaTim : [];
+      const anggotaDosenDefault = [...dbAnggotaDosen, ...extraAnggotaDosen];
+      const jenisPendanaan = typeof ft['Jenis Pendanaan'] === 'string' ? ft['Jenis Pendanaan'] : '';
+      const sumberDanaProposal = p.sumberDana || (
+        /eksternal|dikti/i.test(jenisPendanaan) ? 'EKSTERNAL'
+          : /mandiri/i.test(jenisPendanaan) ? 'MANDIRI'
+            : /internal/i.test(jenisPendanaan) ? 'INTERNAL'
+              : null
+      );
       return {
         id: p.id,
         judul: p.judul,
         jenis: p.jenis,
         status: p.status,
         anggaran: p.anggaran,
-        sumberDana: p.sumberDana || null,
+        sumberDana: sumberDanaProposal,
+        sumberDanaTersimpan: p.sumberDana || null,
+        jenisPendanaanLabel: jenisPendanaan || null,
         metaSuratTugas: metaSt,
-        tanggalMulai: ft['Tanggal Mulai'] || null,
-        tanggalSelesai: ft['Tanggal Selesai'] || null,
-        durasi: ft.Durasi || null,
-        anggotaDb,
-        anggotaTim,
+        waktuPelaksanaanDefault: metaSt?.waktuPelaksanaan || waktuDariProposal || null,
+        anggotaDosenDefault,
+        anggotaMahasiswaDefault:
+          Array.isArray(metaSt?.anggotaMahasiswa) && metaSt.anggotaMahasiswa.length > 0
+            ? metaSt.anggotaMahasiswa
+            : anggotaMahasiswaProposal,
         pengusulNama: p.dosen?.nama || null,
         nidn: p.dosen?.nidn || null,
         prodi: p.programStudi?.nama || null,
+        prodiKode: p.programStudi?.kode || null,
         nomorSk: p.dokumen?.nomorSk || null,
         nomorSt: p.dokumen?.nomorSt || null,
         tanggalTerbit: p.dokumen?.tanggalTerbit || null,

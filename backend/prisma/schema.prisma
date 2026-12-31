@@ -153,6 +153,7 @@ model Users {
   nidn           String       @unique @db.VarChar(20) // login
   nama           String       @db.VarChar(150)
   email          String?      @db.VarChar(150)
+  noHp           String?      @map("no_hp") @db.VarChar(30)
   passwordHash   String       @map("password_hash") @db.VarChar(255) // bcrypt
   foto           String?      @db.VarChar(255)
   programStudiId String?      @map("program_studi_id") @db.VarChar(36)

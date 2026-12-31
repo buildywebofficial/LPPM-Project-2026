@@ -15,6 +15,17 @@ export async function GET(req, { params }) {
   // ADMIN selalu boleh.
   if (c.hasRole('ADMIN')) return lanjut();
 
+  // Cek penugasan reviewer lebih dulu agar akun multi-role (mis. KAPRODI+REVIEWER,
+  // DOSEN+REVIEWER, KETUA+REVIEWER) selalu tetap blind terhadap reviewer lain
+  // dan DOSEN+REVIEWER tidak terkena 403 saat membuka tugas reviewnya.
+  if (c.hasRole('REVIEWER')) {
+    const tugasan = await prisma.reviews.findFirst({
+      where: { proposalId: params.id, reviewerId: c.userId },
+      select: { id: true },
+    });
+    if (tugasan) return lanjut(true);
+  }
+
   // KAPRODI hanya boleh membaca proposal milik studinya sendiri.
   if (c.hasRole('KAPRODI')) {
     const saya = await prisma.users.findUnique({
@@ -48,54 +59,47 @@ export async function GET(req, { params }) {
     return lanjut();
   }
 
-  // REVIEWER hanya boleh membaca proposal yang ditugaskan kepadanya (DOUBLE-BLIND:
-  // identitas pengusul & anggota tim disamarkan).
-  if (c.hasRole('REVIEWER')) {
-    const tugasan = await prisma.reviews.findFirst({
-      where: { proposalId: params.id, reviewerId: c.userId },
-      select: { id: true },
-    });
-    if (!tugasan) {
-      return apiError('Proposal ini tidak ditugaskan kepada Anda untuk dinilai.', 'FORBIDDEN', 403);
-    }
-    return lanjut(true);
-  }
-
   // KETUA_STIKOM dan KETUA_LPPM memegang pengawasan institusional, sehingga
   // boleh membaca seluruh proposal walau tidak terlibat dalam verifikasinya.
   if (c.hasRole('KETUA_STIKOM') || c.hasRole('KETUA_LPPM')) {
     return lanjut();
   }
 
+  // Reviewer yang tidak ditugaskan pada proposal ini ditolak.
+  if (c.hasRole('REVIEWER')) {
+    return apiError('Proposal ini tidak ditugaskan kepada Anda untuk dinilai.', 'FORBIDDEN', 403);
+  }
+
   // Role lain (PRODI) tidak berada dalam alur verifikasi proposal,
   // sehingga tidak berhak membaca isinya.
   return apiError('Role Anda tidak memiliki akses membaca proposal.', 'FORBIDDEN', 403);
 
-  async function lanjut(blind = false) {
-    const riwayat = await prisma.verifications.findMany({
-      where: { proposalId: params.id },
-      orderBy: { createdAt: 'asc' },
-      select: {
-        tahap: true, keputusan: true, catatan: true, createdAt: true,
-        verifikator: { select: { nidn: true, nama: true } },
-      },
-    });
-    if (blind) {
-      const ft = p.fieldTambahan && typeof p.fieldTambahan === 'object' && !Array.isArray(p.fieldTambahan)
-        ? Object.fromEntries(Object.entries(p.fieldTambahan).filter(([k]) => k !== 'anggotaTim'))
-        : p.fieldTambahan;
-      return apiSuccess({
-        proposal: {
-          ...p,
-          dosen: { nama: 'Pengusul Anonim (Double-Blind)', nidn: '—' },
-          anggota: [],
-          fieldTambahan: ft,
+  async function lanjut(blindReviewer = false) {
+    const [riwayat, reviews] = await Promise.all([
+      prisma.verifications.findMany({
+        where: { proposalId: params.id },
+        orderBy: { createdAt: 'asc' },
+        select: {
+          tahap: true, keputusan: true, catatan: true, createdAt: true,
+          verifikator: { select: { nidn: true, nama: true } },
         },
-        riwayat: [],
-        blind: true,
-      });
-    }
-    return apiSuccess({ proposal: p, riwayat });
+      }),
+      prisma.reviews.findMany({
+        where: blindReviewer
+          ? { proposalId: params.id, reviewerId: c.userId }
+          : { proposalId: params.id },
+        orderBy: { urutanReviewer: 'asc' },
+        select: {
+          id: true,
+          urutanReviewer: true,
+          rekomendasi: true,
+          catatan: true,
+          createdAt: true,
+        },
+      }),
+    ]);
+    const sanitizedReviews = reviews.filter((r) => r.rekomendasi !== null || (r.catatan && r.catatan.trim() !== ''));
+    return apiSuccess({ proposal: p, riwayat, reviews: sanitizedReviews });
   }
 }
 

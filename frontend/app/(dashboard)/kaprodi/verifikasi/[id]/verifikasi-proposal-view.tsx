@@ -53,70 +53,89 @@ export function VerifikasiProposalView({
         const anggotaDb = Array.isArray(p.anggota) ? p.anggota : [];
         const ft = p.fieldTambahan || {};
         const extraTim = Array.isArray(ft.anggotaTim) ? ft.anggotaTim : [];
-        const semuaAnggota = [
-          ...anggotaDb.map((a: any) => a.user?.nama ?? a.dosen?.nama ?? a.nama ?? "").filter(Boolean),
-          ...extraTim.map((m: any) => m?.nama ? `${m.nama}${m.nidn ? ` (${m.nidn})` : ""}` : "").filter(Boolean),
-        ];
+        const mhsTim = Array.isArray(ft.anggotaMahasiswa) ? ft.anggotaMahasiswa : [];
 
-        const riwayatDb = Array.isArray(b?.data?.riwayat)
-          ? (b.data.riwayat as Array<{ tahap?: string; keputusan?: string; createdAt?: string }>)
-          : [];
-        const verifAdmin = riwayatDb.find(
-          (rv) => rv.tahap === "ADMIN" && rv.keputusan === "SETUJUI"
-        );
-        const lolosAdmin = Boolean(verifAdmin);
+        const seenDosen = new Set<string>();
+        const dosenAnggota: string[] = [];
+        for (const a of anggotaDb) {
+          const nama = String(a.user?.nama ?? a.dosen?.nama ?? a.nama ?? "").trim();
+          const nidn = String(a.user?.nidn ?? a.dosen?.nidn ?? a.nidn ?? "").trim();
+          if (!nama) continue;
+          const key = nidn || nama.toLowerCase();
+          if (seenDosen.has(key)) continue;
+          seenDosen.add(key);
+          dosenAnggota.push(nidn ? `${nama} (${nidn})` : nama);
+        }
+        for (const m of extraTim) {
+          const nama = String(m?.nama ?? "").trim();
+          const nidn = String(m?.nidn ?? "").trim();
+          if (!nama) continue;
+          const key = nidn || nama.toLowerCase();
+          if (seenDosen.has(key)) continue;
+          seenDosen.add(key);
+          dosenAnggota.push(nidn ? `${nama} (${nidn})` : nama);
+        }
+
+        const mhsAnggota = mhsTim
+          .map((m: any) => {
+            const nama = String(m?.nama ?? "").trim();
+            const nim = String(m?.nim ?? "").trim();
+            if (!nama) return "";
+            return nim ? `${nama} (${nim})` : nama;
+          })
+          .filter(Boolean);
+
+        const semuaAnggota = [...dosenAnggota, ...mhsAnggota];
+
+        const lolosAdmin = [
+          "MENUNGGU_VERIFIKASI_KAPRODI",
+          "MENUNGGU_REVIEW",
+          "PERLU_KEPUTUSAN",
+          "MENUNGGU_SK_ST",
+          "LOLOS",
+          "SELESAI",
+          "DITOLAK",
+        ].includes(p.status);
         const statusAdminText = lolosAdmin
-          ? `Lolos verifikasi administratif Admin LPPM${
-              verifAdmin?.createdAt
-                ? ` (${new Date(verifAdmin.createdAt).toLocaleDateString("id-ID", {
-                    day: "numeric",
-                    month: "short",
-                    year: "numeric",
-                  })})`
-                : ""
-            }`
+          ? "Lolos verifikasi administratif Admin LPPM"
           : p.status === "MENUNGGU_VERIFIKASI_ADMIN"
             ? "Menunggu verifikasi administratif Admin LPPM"
-            : "Belum diverifikasi Admin LPPM";
-
-        const abstrakTerisi = Boolean(p.abstrak && String(p.abstrak).trim().length > 0);
-        const anggaranTerisi = Boolean(p.anggaran && Number(p.anggaran) > 0);
-        const driveTerisi = Boolean(ft["Tautan Drive"] || ft.driveLink);
+            : "Belum masuk tahap verifikasi Admin LPPM";
 
         // Checklist roadmap DINAMIS dari kondisi proposal ini (bukan teks mati).
         const roadmapChecks = [
           {
             domain: "Abstrak & Ruang Lingkup",
-            description: abstrakTerisi
-              ? `Terisi (${String(p.abstrak).trim().length} karakter)`
+            description: p.abstrak
+              ? `Terisi (${String(p.abstrak).length} karakter)`
               : "Belum diisi pengusul",
-            ok: abstrakTerisi,
+            passed: Boolean(p.abstrak && String(p.abstrak).trim()),
           },
           {
             domain: "Pagu Anggaran",
-            description: anggaranTerisi
+            description: p.anggaran
               ? `Rp${Number(p.anggaran).toLocaleString("id-ID")} tercatat`
               : "Belum ada anggaran",
-            ok: anggaranTerisi,
+            passed: Boolean(p.anggaran && Number(p.anggaran) > 0),
           },
           {
             domain: "Keanggotaan Tim",
             description: semuaAnggota.length
               ? `${semuaAnggota.length} anggota terdaftar`
               : "Belum ada anggota",
-            ok: semuaAnggota.length > 0,
+            passed: semuaAnggota.length > 0,
           },
           {
             domain: "Dokumen Naskah (Drive)",
-            description: driveTerisi
+            description: ft["Tautan Drive"] || ft.driveLink
               ? "Tautan naskah tersedia"
               : "Tautan belum dilampirkan",
-            ok: driveTerisi,
+            passed: Boolean(ft["Tautan Drive"] || ft.driveLink),
           },
           {
             domain: "Verifikasi Admin LPPM",
             description: statusAdminText,
-            ok: lolosAdmin,
+            passed: lolosAdmin,
           },
         ];
 
@@ -152,6 +171,15 @@ export function VerifikasiProposalView({
   const [activeModal, setActiveModal] = useState<
     "none" | "approve" | "revise" | "reject"
   >("none");
+
+  useEffect(() => {
+    if (activeModal === "none") return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setActiveModal("none");
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [activeModal]);
 
   // Form states
   const [approveNote, setApproveNote] = useState("");
@@ -374,35 +402,25 @@ export function VerifikasiProposalView({
         </div>
         <div className="p-6">
           <div className="space-y-3">
-            {proposal.roadmapChecks.map((check, idx) => {
-              const isOk = check.ok !== false;
-              return (
-                <div key={idx} className="flex items-start gap-3 text-sm">
-                  <div
-                    className={`w-5 h-5 rounded-full border flex items-center justify-center shrink-0 mt-0.5 ${
-                      isOk
-                        ? "bg-[#EAF5EF] border-[#9AD4BA]"
-                        : "bg-[#FFF5D6] border-[#F5D075]"
-                    }`}
-                  >
-                    {isOk ? (
-                      <Check className="w-3.5 h-3.5 text-[#176443]" />
-                    ) : (
-                      <AlertTriangle className="w-3 h-3 text-[#704B00]" />
-                    )}
+            {proposal.roadmapChecks.map((check, idx) => (
+              <div key={idx} className="flex items-start gap-3 text-sm">
+                {check.passed !== false ? (
+                  <div className="w-5 h-5 rounded-full bg-[#EAF5EF] border border-[#9AD4BA] flex items-center justify-center shrink-0 mt-0.5">
+                    <Check className="w-3.5 h-3.5 text-[#176443]" />
                   </div>
-                  <div className="text-[#172B43] leading-relaxed">
-                    <strong className="font-bold text-[#043975]">
-                      {check.domain}
-                    </strong>
-                    :{" "}
-                    <span className={isOk ? "text-[#172B43]" : "text-[#704B00] font-medium"}>
-                      {check.description}
-                    </span>
+                ) : (
+                  <div className="w-5 h-5 rounded-full bg-[#FFF5D6] border border-[#F5D075] flex items-center justify-center shrink-0 mt-0.5">
+                    <AlertTriangle className="w-3 h-3 text-[#854D0E]" />
                   </div>
+                )}
+                <div className="text-[#172B43] leading-relaxed">
+                  <strong className="font-bold text-[#043975]">
+                    {check.domain}
+                  </strong>
+                  : {check.description}
                 </div>
-              );
-            })}
+              </div>
+            ))}
           </div>
         </div>
       </section>
@@ -455,16 +473,22 @@ export function VerifikasiProposalView({
 
       {/* Modal 1: Setujui */}
       {activeModal === "approve" && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#043975]/45 backdrop-blur-xs">
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#043975]/45 backdrop-blur-xs"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="approve-modal-title"
+        >
           <div className="bg-white border border-[#C9D3DF] rounded-xl shadow-lg w-full max-w-lg p-6 space-y-4 animate-in fade-in-50 zoom-in-95 duration-150">
             <div className="flex items-center justify-between pb-2 border-b border-[#E4E9F0]">
-              <h3 className="text-base font-bold text-[#043975]">
+              <h3 id="approve-modal-title" className="text-base font-bold text-[#043975]">
                 Setujui Proposal
               </h3>
               <button
                 type="button"
+                aria-label="Tutup"
                 onClick={() => setActiveModal("none")}
-                className="text-[#52647A] hover:text-[#172B43] p-1 rounded-md"
+                className="text-[#52647A] hover:text-[#172B43] p-1 rounded-md cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -518,16 +542,22 @@ export function VerifikasiProposalView({
 
       {/* Modal 2: Minta Revisi */}
       {activeModal === "revise" && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#043975]/45 backdrop-blur-xs">
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#043975]/45 backdrop-blur-xs"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="revise-modal-title"
+        >
           <div className="bg-white border border-[#C9D3DF] rounded-xl shadow-lg w-full max-w-lg p-6 space-y-4 animate-in fade-in-50 zoom-in-95 duration-150">
             <div className="flex items-center justify-between pb-2 border-b border-[#E4E9F0]">
-              <h3 className="text-base font-bold text-[#043975]">
+              <h3 id="revise-modal-title" className="text-base font-bold text-[#043975]">
                 Minta Revisi Proposal
               </h3>
               <button
                 type="button"
+                aria-label="Tutup"
                 onClick={() => setActiveModal("none")}
-                className="text-[#52647A] hover:text-[#172B43] p-1 rounded-md"
+                className="text-[#52647A] hover:text-[#172B43] p-1 rounded-md cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>

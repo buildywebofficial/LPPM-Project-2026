@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { Search, Filter, Inbox, ArrowRight } from "lucide-react";
+import { Search, Inbox, ArrowRight } from "lucide-react";
 import { StatusBadge } from "@/components/shared/StatusBadge";
 import {
   type KaprodiAntreanItem,
@@ -21,15 +21,31 @@ export function AntreanVerifikasiView() {
   const [categoryFilter, setCategoryFilter] = React.useState("all");
   const [statusFilter, setStatusFilter] = React.useState("all");
   const [antrean, setAntrean] = React.useState<KaprodiAntreanItem[]>([]);
+  const [prodiNama, setProdiNama] = React.useState("");
+  const [loading, setLoading] = React.useState(true);
+  const [errorMsg, setErrorMsg] = React.useState<string | null>(null);
+  const [reloadTick, setReloadTick] = React.useState(0);
 
-  // Data asli dari backend
+  // Data asli dari backend (dibatasi ke prodi Kaprodi sendiri)
   React.useEffect(() => {
     let batal = false;
+    setLoading(true);
+    setErrorMsg(null);
     (async () => {
       try {
-        const r = await fetch("/api/proposal?per=100");
-        const b = await r.json();
-        if (batal || b?.status !== "success" || !Array.isArray(b.data?.proposals)) return;
+        const [rMe, r] = await Promise.all([
+          fetch("/api/auth/me", { credentials: "include" }),
+          fetch("/api/proposal?per=100", { credentials: "include" }),
+        ]);
+        const [bMe, b] = await Promise.all([rMe.json().catch(() => null), r.json().catch(() => null)]);
+        if (batal) return;
+        if (!r.ok || b?.status !== "success" || !Array.isArray(b.data?.proposals)) {
+          setErrorMsg(b?.detail ?? `Gagal memuat antrean verifikasi (HTTP ${r.status}).`);
+          return;
+        }
+        const myProdiId: string | null = bMe?.data?.user?.programStudi?.id ?? null;
+        if (bMe?.data?.user?.programStudi?.nama) setProdiNama(String(bMe.data.user.programStudi.nama));
+
         const LABEL_STATUS: Record<string, string> = {
           MENUNGGU_VERIFIKASI_KAPRODI: "Menunggu Verifikasi",
           MENUNGGU_REVIEW: "Dalam Penilaian Reviewer",
@@ -39,9 +55,20 @@ export function AntreanVerifikasiView() {
           LOLOS: "Lolos Didanai",
           SELESAI: "Selesai",
         };
+        const LABEL_SKEMA: Record<string, string> = {
+          PENELITIAN: "Penelitian",
+          PENGABDIAN: "Pengabdian",
+          KKN: "KKN",
+        };
         setAntrean(
           b.data.proposals
-            .filter((p: { status?: string }) => p.status !== "DRAFT" && p.status !== "MENUNGGU_VERIFIKASI_ADMIN")
+            .filter((p: { status?: string; programStudiId?: string; programStudi?: { id?: string } }) => {
+              if (p.status === "DRAFT" || p.status === "MENUNGGU_VERIFIKASI_ADMIN") return false;
+              if (myProdiId && p.programStudiId && p.programStudiId !== myProdiId && p.programStudi?.id !== myProdiId) {
+                return false;
+              }
+              return true;
+            })
             .map((p: {
           id: string; jenis?: string; judul?: string; anggaran?: number | null;
           status?: string; createdAt?: string;
@@ -49,28 +76,32 @@ export function AntreanVerifikasiView() {
         }) => {
           const menunggu = p.status === "MENUNGGU_VERIFIKASI_KAPRODI";
           const revisi = p.status === "PERLU_REVISI";
-          const kategori = p.jenis === "PENGABDIAN" || p.jenis === "KKN" ? "Pengabdian" as const : "Penelitian" as const;
+          const kategori = p.jenis === "PENGABDIAN" ? "Pengabdian" : p.jenis === "KKN" ? "KKN" : "Penelitian";
           const ang = p.anggaran ? Number(p.anggaran) : 0;
           return {
             id: p.id,
             code: p.id.slice(0, 8).toUpperCase(),
             academicYear: "",
             title: p.judul ?? "",
-            scheme: p.jenis ?? "PENELITIAN",
-            category: kategori,
+            scheme: LABEL_SKEMA[p.jenis ?? ""] ?? p.jenis ?? "Penelitian",
+            category: kategori as KaprodiAntreanItem["category"],
             budget: ang > 0 ? `Rp ${ang.toLocaleString("id-ID")}` : "—",
             author: p.dosen?.nama ?? "—",
             entryDate: tgl(p.createdAt),
-            deadlineDate: "—",
+            deadlineDate: "",
             status: menunggu ? "menunggu" as const : "proses" as const,
             statusText: LABEL_STATUS[p.status ?? ""] ?? (p.status ?? "Dalam Proses").replaceAll("_", " "),
             statusVariant: menunggu ? "warning" as const : revisi ? "danger" as const : "success" as const,
           };
         }));
-      } catch { /* tetap data awal */ }
+      } catch {
+        if (!batal) setErrorMsg("Tidak dapat terhubung ke server LPPM.");
+      } finally {
+        if (!batal) setLoading(false);
+      }
     })();
     return () => { batal = true; };
-  }, []);
+  }, [reloadTick]);
 
   const filteredProposals = React.useMemo(() => {
     return antrean.filter((item) => {
@@ -98,7 +129,7 @@ export function AntreanVerifikasiView() {
           Antrean Verifikasi Proposal
         </h1>
         <p className="text-[13px] text-[#52647A] mt-1">
-          Daftar usulan proposal dosen Program Studi Teknik Informatika yang siap
+          Daftar usulan proposal dosen{prodiNama ? ` Program Studi ${prodiNama}` : ""} yang siap
           diverifikasi kesesuaian keilmuannya.
         </p>
       </div>
@@ -111,6 +142,7 @@ export function AntreanVerifikasiView() {
             <Search className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-[#52647A]" />
             <input
               type="text"
+              aria-label="Cari judul proposal, pengusul, atau kode usulan"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Cari judul proposal, pengusul, atau kode usulan..."
@@ -120,6 +152,7 @@ export function AntreanVerifikasiView() {
 
           {/* Filter Skema */}
           <select
+            aria-label="Filter Skema Proposal"
             value={categoryFilter}
             onChange={(e) => setCategoryFilter(e.target.value)}
             className="text-[12px] font-semibold text-[#043975] bg-white border border-[#C9D3DF] rounded-lg px-3 py-2 outline-none focus:border-[#0384D6] cursor-pointer"
@@ -127,10 +160,12 @@ export function AntreanVerifikasiView() {
             <option value="all">Semua Skema</option>
             <option value="Penelitian">Penelitian</option>
             <option value="Pengabdian">Pengabdian Masyarakat</option>
+            <option value="KKN">KKN</option>
           </select>
 
           {/* Filter Status */}
           <select
+            aria-label="Filter Status Verifikasi"
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value)}
             className="text-[12px] font-semibold text-[#043975] bg-white border border-[#C9D3DF] rounded-lg px-3 py-2 outline-none focus:border-[#0384D6] cursor-pointer"
@@ -162,17 +197,37 @@ export function AntreanVerifikasiView() {
               </tr>
             </thead>
             <tbody className="divide-y divide-[#E4E9F0]">
-              {filteredProposals.length === 0 ? (
+              {loading ? (
+                <tr>
+                  <td colSpan={6} className="py-12 text-center text-xs text-[#52647A]">
+                    Memuat antrean verifikasi...
+                  </td>
+                </tr>
+              ) : errorMsg ? (
+                <tr>
+                  <td colSpan={6} className="py-12 text-center text-xs">
+                    <div className="text-[#B42318] font-semibold mb-2">{errorMsg}</div>
+                    <button
+                      type="button"
+                      onClick={() => setReloadTick((t) => t + 1)}
+                      className="px-3 py-1.5 bg-white border border-[#C9D3DF] text-[#043975] font-semibold rounded-md hover:bg-[#EAF3FA] cursor-pointer"
+                    >
+                      Coba Lagi
+                    </button>
+                  </td>
+                </tr>
+              ) : filteredProposals.length === 0 ? (
                 <tr>
                   <td colSpan={6} className="py-14 text-center">
                     <div className="flex flex-col items-center justify-center gap-2">
-                      <Inbox className="w-10 h-10 text-[#8E9BAE]" />
+                      <Inbox className="w-10 h-10 text-[#64748B]" />
                       <h3 className="text-[15px] font-bold text-[#043975]">
-                        Tidak Ada Usulan yang Sesuai
+                        {antrean.length === 0 ? "Belum Ada Antrean Verifikasi" : "Tidak Ada Usulan yang Sesuai"}
                       </h3>
                       <p className="text-[12px] text-[#52647A] max-w-sm">
-                        Coba ubah kata kunci pencarian atau sesuaikan opsi filter
-                        skema dan status.
+                        {antrean.length === 0
+                          ? "Saat ini tidak ada proposal yang masuk ke tahap verifikasi Kaprodi."
+                          : "Coba ubah kata kunci pencarian atau sesuaikan opsi filter skema dan status."}
                       </p>
                     </div>
                   </td>
@@ -218,9 +273,11 @@ export function AntreanVerifikasiView() {
                       <StatusBadge variant={item.statusVariant}>
                         {item.statusText}
                       </StatusBadge>
-                      <span className="text-[11px] text-[#52647A] block mt-1">
-                        Batas: {item.deadlineDate}
-                      </span>
+                      {item.deadlineDate && (
+                        <span className="text-[11px] text-[#52647A] block mt-1">
+                          Batas: {item.deadlineDate}
+                        </span>
+                      )}
                     </td>
 
                     <td className="py-4 px-4 align-top text-right">

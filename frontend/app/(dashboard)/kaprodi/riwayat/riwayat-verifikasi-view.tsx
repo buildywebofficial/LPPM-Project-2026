@@ -34,43 +34,120 @@ export function RiwayatVerifikasiView() {
     null
   );
   const [items, setItems] = useState<KaprodiRiwayatItem[]>([]);
+  const [prodiNama, setProdiNama] = useState<string>("");
+  const [noteLoading, setNoteLoading] = useState(false);
+  const [noteError, setNoteError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [reloadTick, setReloadTick] = useState(0);
 
-  // Data asli dari backend (hanya proposal yang sudah diputuskan)
+  useEffect(() => {
+    if (!selectedNote) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setSelectedNote(null);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [selectedNote]);
+
+  // Data asli dari backend (hanya proposal prodi sendiri yang sudah diputuskan)
   useEffect(() => {
     let batal = false;
+    setLoading(true);
+    setErrorMsg(null);
     (async () => {
       try {
-        const r = await fetch("/api/proposal?per=100");
-        const b = await r.json();
-        if (batal || b?.status !== "success" || !Array.isArray(b.data?.proposals)) return;
+        const [rMe, r] = await Promise.all([
+          fetch("/api/auth/me", { credentials: "include" }),
+          fetch("/api/proposal?per=100", { credentials: "include" }),
+        ]);
+        const [bMe, b] = await Promise.all([rMe.json().catch(() => null), r.json().catch(() => null)]);
+        if (batal) return;
+        if (!r.ok || b?.status !== "success" || !Array.isArray(b.data?.proposals)) {
+          setErrorMsg(b?.detail ?? `Gagal memuat riwayat verifikasi (HTTP ${r.status}).`);
+          return;
+        }
+        const myProdiId: string | null = bMe?.data?.user?.programStudi?.id ?? null;
+        if (bMe?.data?.user?.programStudi?.nama) setProdiNama(String(bMe.data.user.programStudi.nama));
+
+        const LABEL_SKEMA: Record<string, string> = {
+          PENELITIAN: "Penelitian",
+          PENGABDIAN: "Pengabdian",
+          KKN: "KKN",
+        };
+        const LABEL_STATUS: Record<string, string> = {
+          MENUNGGU_REVIEW: "Dalam Penilaian Reviewer",
+          PERLU_KEPUTUSAN: "Menunggu Pleno",
+          MENUNGGU_SK_ST: "Siap Penerbitan SK/ST",
+          LOLOS: "Lolos Didanai",
+          SELESAI: "Selesai",
+          PERLU_REVISI: "Perlu Revisi",
+          DITOLAK: "Ditolak",
+        };
         const hasil: KaprodiRiwayatItem[] = [];
         for (const p of b.data.proposals as Array<{
           id: string; jenis?: string; judul?: string; status?: string;
           updatedAt?: string; dosen?: { nama?: string };
+          programStudiId?: string; programStudi?: { id?: string };
         }>) {
+          if (myProdiId && p.programStudiId && p.programStudiId !== myProdiId && p.programStudi?.id !== myProdiId) {
+            continue;
+          }
           const putusan = PETA_KEPUTUSAN[p.status ?? ""];
           if (!putusan) continue; // belum diputuskan = bukan riwayat
           const t = p.updatedAt ? new Date(p.updatedAt) : null;
+          const yr = t ? String(t.getFullYear()) : "";
           hasil.push({
             id: p.id,
             code: p.id.slice(0, 8).toUpperCase(),
-            scheme: p.jenis ?? "PENELITIAN",
+            scheme: LABEL_SKEMA[p.jenis ?? ""] ?? p.jenis ?? "Penelitian",
             title: p.judul ?? "",
             author: p.dosen?.nama ?? "—",
             decisionDate: tgl(p.updatedAt),
             decision: putusan.decision,
             decisionLabel: putusan.label,
-            decisionSub: p.status ?? "",
-            academicYear: "",
-            yearCode: t ? `${t.getFullYear()}/${t.getFullYear() + 1}` : "—",
+            decisionSub: LABEL_STATUS[p.status ?? ""] ?? (p.status ?? "").replaceAll("_", " "),
+            academicYear: yr,
+            yearCode: yr,
             note: "",
           });
         }
         setItems(hasil);
-      } catch { /* tetap data awal */ }
+      } catch {
+        if (!batal) setErrorMsg("Tidak dapat terhubung ke server LPPM.");
+      } finally {
+        if (!batal) setLoading(false);
+      }
     })();
     return () => { batal = true; };
-  }, []);
+  }, [reloadTick]);
+
+  const yearOptions = useMemo(() => {
+    return [...new Set(items.map((i) => i.yearCode).filter(Boolean))].sort((a, b) => b.localeCompare(a));
+  }, [items]);
+
+  const handleOpenNote = async (item: KaprodiRiwayatItem) => {
+    setSelectedNote(item);
+    setNoteLoading(true);
+    setNoteError(null);
+    try {
+      const r = await fetch(`/api/proposal/${item.id}/verifikasi`, { credentials: "include" });
+      const b = await r.json().catch(() => null);
+      if (!r.ok || b?.status !== "success") {
+        setNoteError(b?.detail ?? `Gagal memuat catatan verifikasi (HTTP ${r.status}).`);
+        return;
+      }
+      const riwayat = Array.isArray(b.data?.riwayat) ? b.data.riwayat : [];
+      const kaprodiLogs = riwayat.filter((v: { tahap?: string }) => v.tahap === "KAPRODI");
+      const picked = kaprodiLogs.length > 0 ? kaprodiLogs[kaprodiLogs.length - 1] : riwayat[riwayat.length - 1];
+      const teks = picked?.catatan?.trim() || "";
+      setSelectedNote((prev) => (prev && prev.id === item.id ? { ...prev, note: teks } : prev));
+    } catch {
+      setNoteError("Tidak dapat terhubung ke server LPPM.");
+    } finally {
+      setNoteLoading(false);
+    }
+  };
 
   const filteredItems = useMemo(() => {
     return items.filter((item) => {
@@ -108,7 +185,7 @@ export function RiwayatVerifikasiView() {
             Riwayat Verifikasi Proposal
           </h1>
           <p className="text-xs sm:text-sm text-[#52647A] mt-1">
-            Rekapitulasi keputusan verifikasi kesesuaian keilmuan usulan dosen Teknik Informatika beserta catatan evaluasi akademik.
+            Rekapitulasi keputusan verifikasi kesesuaian keilmuan usulan dosen{prodiNama ? ` ${prodiNama}` : ""} beserta catatan evaluasi akademik.
           </p>
         </div>
 
@@ -128,33 +205,38 @@ export function RiwayatVerifikasiView() {
             <Search className="w-4 h-4 text-[#64748B] absolute left-3 top-1/2 -translate-y-1/2" />
             <input
               type="text"
+              aria-label="Cari judul proposal atau pengusul"
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
               placeholder="Cari judul proposal atau pengusul..."
-              className="w-full pl-9 pr-3.5 py-2 text-xs sm:text-sm bg-white border border-[#C9D3DF] rounded-md text-[#172B43] placeholder-[#64748B] focus:border-[#0384D6] focus:ring-1 focus:ring-[#0384D6] outline-none"
+              className="w-full pl-9 pr-3.5 py-2 text-xs sm:text-sm bg-white border border-[#C9D3DF] rounded-md text-[#172B43] placeholder-[#64748B] focus:border-[#026AA7] focus:ring-1 focus:ring-[#026AA7] outline-none"
             />
           </div>
 
           <div className="flex items-center gap-2">
             <select
+              aria-label="Filter Keputusan Verifikasi"
               value={decisionFilter}
               onChange={(e) => setDecisionFilter(e.target.value)}
-              className="px-3 py-2 text-xs sm:text-sm bg-white border border-[#C9D3DF] rounded-md text-[#172B43] focus:border-[#0384D6] outline-none cursor-pointer"
+              className="px-3 py-2 text-xs sm:text-sm bg-white border border-[#C9D3DF] rounded-md text-[#172B43] focus:border-[#026AA7] outline-none cursor-pointer"
             >
               <option value="all">Semua Keputusan</option>
               <option value="approved">Disetujui</option>
               <option value="revised">Minta Revisi</option>
-              <option value="rejected">Ditolak</option>
             </select>
 
             <select
+              aria-label="Filter Tahun Verifikasi"
               value={yearFilter}
               onChange={(e) => setYearFilter(e.target.value)}
-              className="px-3 py-2 text-xs sm:text-sm bg-white border border-[#C9D3DF] rounded-md text-[#172B43] focus:border-[#0384D6] outline-none cursor-pointer"
+              className="px-3 py-2 text-xs sm:text-sm bg-white border border-[#C9D3DF] rounded-md text-[#172B43] focus:border-[#026AA7] outline-none cursor-pointer"
             >
               <option value="all">Semua Tahun</option>
-              <option value="2026">T.A. 2025/2026</option>
-              <option value="2025">T.A. 2024/2025</option>
+              {yearOptions.map((y) => (
+                <option key={y} value={y}>
+                  {y}
+                </option>
+              ))}
             </select>
           </div>
         </div>
@@ -246,7 +328,7 @@ export function RiwayatVerifikasiView() {
                   <td className="py-4 px-4 sm:px-6 align-top text-right">
                     <button
                       type="button"
-                      onClick={() => setSelectedNote(item)}
+                      onClick={() => handleOpenNote(item)}
                       className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-md border border-[#043975] text-[#043975] bg-white hover:bg-[#EAF3FA] transition-colors shadow-2xs whitespace-nowrap"
                     >
                       Buka Catatan
@@ -258,39 +340,62 @@ export function RiwayatVerifikasiView() {
           </table>
         </div>
 
-        {/* Empty State */}
-        {filteredItems.length === 0 && (
+        {/* Loading / Error / Empty State */}
+        {loading ? (
+          <div className="py-12 px-4 text-center text-xs text-[#52647A]">
+            Memuat riwayat verifikasi...
+          </div>
+        ) : errorMsg ? (
+          <div className="py-12 px-4 text-center text-xs">
+            <div className="text-[#B42318] font-semibold mb-2">{errorMsg}</div>
+            <button
+              type="button"
+              onClick={() => setReloadTick((t) => t + 1)}
+              className="px-3 py-1.5 bg-white border border-[#C9D3DF] text-[#043975] font-semibold rounded-md hover:bg-[#EAF3FA] cursor-pointer"
+            >
+              Coba Lagi
+            </button>
+          </div>
+        ) : filteredItems.length === 0 ? (
           <div className="py-12 px-4 text-center">
             <div className="w-10 h-10 mx-auto mb-3 rounded-full bg-[#EAF3FA] text-[#043975] flex items-center justify-center">
               <Search className="w-5 h-5" />
             </div>
             <h3 className="text-sm font-bold text-[#043975] mb-1">
-              Tidak Ada Riwayat yang Sesuai
+              {items.length === 0 ? "Belum Ada Riwayat Verifikasi" : "Tidak Ada Riwayat yang Sesuai"}
             </h3>
             <p className="text-xs text-[#52647A]">
-              Coba ubah kata kunci pencarian atau sesuaikan opsi filter keputusan dan tahun.
+              {items.length === 0
+                ? "Belum ada usulan yang selesai diverifikasi."
+                : "Coba ubah kata kunci pencarian atau sesuaikan opsi filter keputusan dan tahun."}
             </p>
           </div>
-        )}
+        ) : null}
       </div>
 
       {/* Modal Catatan Keputusan */}
       {selectedNote && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#043975]/45 backdrop-blur-xs">
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#043975]/45 backdrop-blur-xs"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="riwayat-note-modal-title"
+        >
           <div className="bg-white border border-[#C9D3DF] rounded-xl shadow-lg w-full max-w-lg p-6 space-y-4 animate-in fade-in-50 zoom-in-95 duration-150">
             <div className="flex items-center justify-between pb-2 border-b border-[#E4E9F0]">
               <div className="space-y-0.5">
-                <h3 className="text-base font-bold text-[#043975]">
+                <h3 id="riwayat-note-modal-title" className="text-base font-bold text-[#043975]">
                   Catatan Keputusan Verifikasi
                 </h3>
-                <span className="text-xs font-semibold text-[#0384D6]">
+                <span className="text-xs font-semibold text-[#026AA7]">
                   {selectedNote.code} · {selectedNote.author}
                 </span>
               </div>
               <button
                 type="button"
+                aria-label="Tutup"
                 onClick={() => setSelectedNote(null)}
-                className="text-[#52647A] hover:text-[#172B43] p-1 rounded-md"
+                className="text-[#52647A] hover:text-[#172B43] p-1 rounded-md cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -301,7 +406,15 @@ export function RiwayatVerifikasiView() {
             </p>
 
             <div className="p-4 bg-[#EAF3FA] border border-[#C9D3DF] rounded-md text-sm text-[#172B43] leading-relaxed">
-              &ldquo;{selectedNote.note}&rdquo;
+              {noteLoading ? (
+                <span className="text-[#52647A]">Memuat catatan verifikasi...</span>
+              ) : noteError ? (
+                <span className="text-[#B42318] font-medium">{noteError}</span>
+              ) : selectedNote.note ? (
+                <>&ldquo;{selectedNote.note}&rdquo;</>
+              ) : (
+                <span className="text-[#52647A]">Belum ada catatan tertulis pada tahap verifikasi ini.</span>
+              )}
             </div>
 
             <div className="flex justify-end pt-2">

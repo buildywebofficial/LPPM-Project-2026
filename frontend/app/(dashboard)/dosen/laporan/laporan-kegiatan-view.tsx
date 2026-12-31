@@ -24,7 +24,7 @@ import {
 import { cn } from "@/lib/utils";
 
 const LAPORAN_NETRAL: FundedProposalReport = {
-  code: "", title: "Memuat data usulan yang didanai…", scheme: "—",
+  code: "", title: "Belum ada usulan yang didanai", scheme: "—",
   category: "Penelitian", fundingSource: "—", approvedBudget: "—",
   kemajuan: { driveLink: "", notes: "", status: "—", statusVariant: "info" },
   akhir: { driveLink: "", notes: "", status: "—", statusVariant: "info" },
@@ -45,7 +45,7 @@ export function LaporanKegiatanView() {
         const b = await r.json();
         if (batal || b?.status !== "success") return;
         const props = (b.data?.proposals ?? []).filter((p: any) =>
-          ["LOLOS", "SELESAI", "MENUNGGU_SK_ST"].includes(p.status)
+          ["LOLOS", "SELESAI"].includes(p.status)
         ) as Array<Record<string, any>>;
         if (!props.length) return;
 
@@ -57,6 +57,14 @@ export function LaporanKegiatanView() {
           map[code] = p.id;
           const adaK = !!p.linkLaporanKemajuan;
           const adaA = !!p.linkLaporanAkhir;
+          const ft =
+            p.fieldTambahan && typeof p.fieldTambahan === "object" && !Array.isArray(p.fieldTambahan)
+              ? p.fieldTambahan
+              : {};
+          const lap =
+            ft.laporan && typeof ft.laporan === "object" && !Array.isArray(ft.laporan)
+              ? ft.laporan
+              : {};
           return {
             code,
             title: p.judul ?? "",
@@ -73,13 +81,13 @@ export function LaporanKegiatanView() {
             approvedBudget: rupiah(p.anggaran),
             kemajuan: {
               driveLink: p.linkLaporanKemajuan || "",
-              notes: "",
+              notes: typeof lap.catatanKemajuan === "string" ? lap.catatanKemajuan : "",
               status: adaK ? "Terkirim" : "Belum ada",
               statusVariant: (adaK ? "success" : "warning") as "success" | "warning",
             },
             akhir: {
               driveLink: p.linkLaporanAkhir || "",
-              notes: "",
+              notes: typeof lap.catatanAkhir === "string" ? lap.catatanAkhir : "",
               status: adaA ? "Terkirim" : "Belum ada",
               statusVariant: (adaA ? "success" : "warning") as "success" | "warning",
             },
@@ -157,7 +165,10 @@ export function LaporanKegiatanView() {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         credentials: "include",
-        body: JSON.stringify({ kemajuan: data.laporanDriveLink }),
+        body: JSON.stringify({
+          kemajuan: data.laporanDriveLink,
+          catatanKemajuan: data.catatanKemajuan,
+        }),
       });
       const body = await res.json();
       if (body?.status !== "success") {
@@ -168,11 +179,11 @@ export function LaporanKegiatanView() {
       setModalState({
         isOpen: true,
         title: "Laporan Kemajuan Terkirim",
-        message: `Tautan laporan kemajuan 50% untuk proposal ${currentProposal.code} tersimpan di sistem.`,
+        message: `Tautan & ringkasan laporan kemajuan 50% untuk proposal ${currentProposal.code} tersimpan di sistem.`,
       });
       setLaporanList((prev) => prev.map((p) =>
         p.code === currentProposal.code
-          ? { ...p, kemajuan: { ...p.kemajuan, driveLink: data.laporanDriveLink,
+          ? { ...p, kemajuan: { ...p.kemajuan, driveLink: data.laporanDriveLink, notes: data.catatanKemajuan,
               status: "Terkirim", statusVariant: "success" as const } }
           : p));
     } catch (e) {
@@ -193,7 +204,10 @@ export function LaporanKegiatanView() {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         credentials: "include",
-        body: JSON.stringify({ akhir: data.laporanAkhirDriveLink }),
+        body: JSON.stringify({
+          akhir: data.laporanAkhirDriveLink,
+          catatanAkhir: data.catatanAkhir,
+        }),
       });
       const body = await res.json();
       if (body?.status !== "success") {
@@ -204,11 +218,11 @@ export function LaporanKegiatanView() {
       setModalState({
         isOpen: true,
         title: "Laporan Akhir Terkirim",
-        message: `Tautan laporan akhir 100% untuk proposal ${currentProposal.code} tersimpan di sistem.`,
+        message: `Tautan & ringkasan laporan akhir 100% untuk proposal ${currentProposal.code} tersimpan di sistem.`,
       });
       setLaporanList((prev) => prev.map((p) =>
         p.code === currentProposal.code
-          ? { ...p, akhir: { ...p.akhir, driveLink: data.laporanAkhirDriveLink,
+          ? { ...p, akhir: { ...p.akhir, driveLink: data.laporanAkhirDriveLink, notes: data.catatanAkhir,
               status: "Terkirim", statusVariant: "success" as const } }
           : p));
     } catch (e) {

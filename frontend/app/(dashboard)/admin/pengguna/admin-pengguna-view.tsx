@@ -24,21 +24,49 @@ function inisial(nama: string): string {
 
 export function AdminPenggunaView() {
   const [users, setUsers] = useState<CivitasUser[]>([]);
+  const [brokenFotos, setBrokenFotos] = useState<Record<string, boolean>>({});
+  const [prodiList, setProdiList] = useState<Array<{ kode: string; nama: string }>>([]);
+  const [loading, setLoading] = useState(true);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [reloadTick, setReloadTick] = useState(0);
+  const [deleteTarget, setDeleteTarget] = useState<CivitasUser | null>(null);
+  const [deleting, setDeleting] = useState(false);
 
-  // Data asli pengguna dari /api/akun (ADMIN).
   React.useEffect(() => {
     let batal = false;
     (async () => {
       try {
-        const r = await fetch("/api/akun");
+        const r = await fetch("/api/admin/prodi", { credentials: "include" });
         const b = await r.json();
-        if (batal || b?.status !== "success" || !Array.isArray(b.data?.pengguna)) return;
+        if (!batal && b?.status === "success" && Array.isArray(b.data?.prodi)) {
+          setProdiList(b.data.prodi);
+        }
+      } catch { /* tetap kosong */ }
+    })();
+    return () => { batal = true; };
+  }, []);
+
+  // Data asli pengguna dari /api/akun (ADMIN).
+  React.useEffect(() => {
+    let batal = false;
+    setLoading(true);
+    setErrorMsg(null);
+    (async () => {
+      try {
+        const r = await fetch("/api/akun?per=100", { credentials: "include" });
+        const b = await r.json().catch(() => null);
+        if (batal) return;
+        if (!r.ok || b?.status !== "success" || !Array.isArray(b.data?.pengguna)) {
+          setErrorMsg(b?.detail ?? `Gagal memuat data pengguna (HTTP ${r.status}).`);
+          return;
+        }
         setUsers((b.data.pengguna as Array<Record<string, any>>).map((u) => ({
           id: u.id,
           nama: u.nama,
           nidn: u.nidn,
           email: u.email || "",
           unit: u.unit || "Eksternal",
+          prodiKode: u.prodiKode || null,
           roles: (u.roles ?? []).map((rr: string) => PETA_ROLE[rr] ?? "Dosen"),
           status: u.status === "AKTIF" ? "Aktif" : "Nonaktif",
           sesiTerakhir: u.updatedAt
@@ -46,14 +74,19 @@ export function AdminPenggunaView() {
                 { day: "numeric", month: "short", year: "numeric" })
             : "—",
           initials: inisial(u.nama ?? ""),
+          foto: u.foto || null,
         })));
-      } catch { /* tetap data awal */ }
+      } catch {
+        if (!batal) setErrorMsg("Tidak dapat terhubung ke server LPPM.");
+      } finally {
+        if (!batal) setLoading(false);
+      }
     })();
     return () => { batal = true; };
-  }, []);
+  }, [reloadTick]);
   const [searchQuery, setSearchQuery] = useState('');
   const [filterRole, setFilterRole] = useState<'all' | RoleType>('all');
-  const [filterUnit, setFilterUnit] = useState<'all' | UnitType>('all');
+  const [filterUnit, setFilterUnit] = useState<string>('all');
   const [filterStatus, setFilterStatus] = useState<'all' | UserStatus>('all');
 
   // Modal State
@@ -65,7 +98,7 @@ export function AdminPenggunaView() {
   const [formNama, setFormNama] = useState('');
   const [formNidn, setFormNidn] = useState('');
   const [formEmail, setFormEmail] = useState('');
-  const [formUnit, setFormUnit] = useState<UnitType>('Teknik Informatika');
+  const [formUnit, setFormUnit] = useState<string>('Teknik Informatika');
   const [formRoles, setFormRoles] = useState<RoleType[]>(['Dosen']);
   const [formStatus, setFormStatus] = useState<UserStatus>('Aktif');
 
@@ -76,7 +109,10 @@ export function AdminPenggunaView() {
   // Tutup modal dengan tombol Escape
   React.useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setIsModalOpen(false);
+      if (e.key === 'Escape') {
+        setIsModalOpen(false);
+        setDeleteTarget(null);
+      }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
@@ -92,18 +128,32 @@ export function AdminPenggunaView() {
   // KPI Metrics Calculation (100% dari database)
   const metrics = useMemo(() => {
     const total = users.length;
-    const dosenCount = users.filter((u) => u.roles.includes('Dosen')).length;
-    const reviewerCount = users.filter((u) => u.roles.includes('Reviewer')).length;
+    const dosenUsers = users.filter((u) => u.roles.includes('Dosen'));
+    const dosenCount = dosenUsers.length;
+    const dosenByProdi = new Map<string, number>();
+    for (const u of dosenUsers) {
+      const key = u.prodiKode || u.unit || 'Lainnya';
+      dosenByProdi.set(key, (dosenByProdi.get(key) ?? 0) + 1);
+    }
+    const dosenBreakdown = [...dosenByProdi.entries()]
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([k, n]) => `${k}: ${n}`)
+      .join(' · ');
+
+    const reviewerUsers = users.filter((u) => u.roles.includes('Reviewer'));
+    const reviewerCount = reviewerUsers.length;
+    const reviewerEksternal = reviewerUsers.filter((u) => u.unit === 'Eksternal').length;
+    const reviewerInternal = reviewerCount - reviewerEksternal;
     const multiRoleCount = users.filter((u) => u.roles.length > 1).length;
 
-    return { total, dosenCount, reviewerCount, multiRoleCount };
+    return { total, dosenCount, dosenBreakdown, reviewerCount, reviewerInternal, reviewerEksternal, multiRoleCount };
   }, [users]);
 
   // Filtered users
   const filteredUsers = useMemo(() => {
     return users.filter((user) => {
       if (filterRole !== 'all' && !user.roles.includes(filterRole)) return false;
-      if (filterUnit !== 'all' && user.unit !== filterUnit) return false;
+      if (filterUnit !== 'all' && user.prodiKode !== filterUnit && user.unit !== filterUnit) return false;
       if (filterStatus !== 'all' && user.status !== filterStatus) return false;
 
       if (searchQuery.trim() !== '') {
@@ -213,15 +263,17 @@ export function AdminPenggunaView() {
           showToast(`Gagal memperbarui pengguna: ${body?.detail ?? `Status ${res.status}`}`);
           return;
         }
+        const updated = body.data?.pengguna;
         setUsers((prev) =>
           prev.map((u) =>
             u.id === selectedUserId
               ? {
                   ...u,
-                  nama: formNama.trim(),
-                  nidn: formNidn.trim(),
-                  email: formEmail.trim(),
-                  unit: formUnit,
+                  nama: updated?.nama ?? formNama.trim(),
+                  nidn: updated?.nidn ?? formNidn.trim(),
+                  email: updated?.email ?? formEmail.trim(),
+                  unit: updated?.unit ?? formUnit,
+                  prodiKode: updated?.prodiKode ?? null,
                   roles: formRoles,
                   status: formStatus,
                   initials,
@@ -255,11 +307,13 @@ export function AdminPenggunaView() {
           nama: saved?.nama ?? formNama.trim(),
           nidn: saved?.nidn ?? formNidn.trim(),
           email: saved?.email ?? formEmail.trim(),
-          unit: (saved?.unit ?? formUnit) as UnitType,
+          unit: saved?.unit ?? formUnit,
+          prodiKode: saved?.prodiKode ?? null,
           roles: formRoles,
           status: formStatus,
           sesiTerakhir: 'Baru Dibuat',
           initials,
+          foto: saved?.foto || null,
         };
         setUsers((prev) => [newUser, ...prev]);
         showToast(`Civitas baru ${formNama.trim()} berhasil disimpan ke database.`);
@@ -271,10 +325,15 @@ export function AdminPenggunaView() {
   };
 
   // Hapus permanen akun melalui backend
-  const handleDeleteUser = async (user: CivitasUser) => {
-    if (!window.confirm(`Hapus permanen akun "${user.nama}" (${user.nidn})?`)) return;
+  const handleDeleteUser = (user: CivitasUser) => {
+    setDeleteTarget(user);
+  };
+
+  const confirmDeleteUser = async () => {
+    if (!deleteTarget || deleting) return;
+    setDeleting(true);
     try {
-      const res = await fetch(`/api/akun/${user.id}`, {
+      const res = await fetch(`/api/akun/${deleteTarget.id}`, {
         method: 'DELETE',
         credentials: 'include',
       });
@@ -283,10 +342,13 @@ export function AdminPenggunaView() {
         showToast(body?.detail ?? `Gagal menghapus pengguna (Status ${res.status})`);
         return;
       }
-      setUsers((prev) => prev.filter((u) => u.id !== user.id));
-      showToast(`Akun ${user.nama} berhasil dihapus dari sistem.`);
+      setUsers((prev) => prev.filter((u) => u.id !== deleteTarget.id));
+      showToast(`Akun ${deleteTarget.nama} berhasil dihapus dari sistem.`);
+      setDeleteTarget(null);
     } catch {
       showToast('Tidak dapat terhubung ke server LPPM.');
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -305,7 +367,9 @@ export function AdminPenggunaView() {
         showToast(`Reset sandi gagal: ${body?.detail ?? `Status ${res.status}`}`);
         return;
       }
-      showToast(`Kata sandi akun ${formNama || formNidn} berhasil direset di database.`);
+      showToast(
+        `Kata sandi ${formNama || formNidn} direset ke sandi sementara "StikomBwi2026!". Sampaikan langsung ke pengguna agar segera diganti di menu Profil.`
+      );
     } catch {
       showToast('Tidak dapat terhubung ke server LPPM.');
     }
@@ -317,15 +381,15 @@ export function AdminPenggunaView() {
       case 'Dosen':
         return 'text-[#043975] font-semibold';
       case 'Reviewer':
-        return 'text-[#0384D6] font-semibold';
+        return 'text-[#026AA7] font-semibold';
       case 'Kaprodi':
         return 'text-[#166534] font-semibold';
       case 'Admin':
         return 'text-[#B45309] font-semibold';
       case 'Ketua':
-        return 'text-[#6D28D9] font-semibold';
+        return 'text-[#043975] font-bold';
       case 'Prodi':
-        return 'text-[#0F766E] font-semibold';
+        return 'text-[#172B43] font-semibold';
       default:
         return 'text-slate-600 font-medium';
     }
@@ -355,9 +419,8 @@ export function AdminPenggunaView() {
           <h1 className="text-2xl font-bold text-[#172B43] tracking-tight">
             Kelola Data Pengguna & Multi-Role Civitas
           </h1>
-          <p className="text-sm text-[#52647A] mt-1">
-            Manajemen akun Single Sign-On (SSO) STIKOM, delegasi peran dosen
-            pengusul, reviewer internal/eksternal, kaprodi, dan administrator.
+          <p className="text-sm text-[#52647A] mt-1 max-w-2xl">
+            Manajemen akun SSO STIKOM serta delegasi peran dosen, reviewer, kaprodi, dan admin LPPM.
           </p>
         </div>
 
@@ -402,7 +465,7 @@ export function AdminPenggunaView() {
             {metrics.dosenCount}
           </div>
           <div className="text-xs text-[#64748B]">
-            Akun dosen terdaftar di basis data
+            {metrics.dosenBreakdown || 'Belum ada dosen terdaftar'}
           </div>
         </div>
 
@@ -414,7 +477,9 @@ export function AdminPenggunaView() {
           <div className="text-3xl font-extrabold text-[#043975]">
             {metrics.reviewerCount}
           </div>
-          <div className="text-xs text-[#64748B]">Penelaah independen aktif</div>
+          <div className="text-xs text-[#64748B]">
+            Internal: {metrics.reviewerInternal} · Eksternal: {metrics.reviewerEksternal}
+          </div>
         </div>
 
         {/* Metric 4 */}
@@ -467,8 +532,11 @@ export function AdminPenggunaView() {
                 onChange={(e) => setFilterUnit(e.target.value as any)}
               >
                 <option value="all">Semua Unit</option>
-                <option value="Teknik Informatika">Teknik Informatika</option>
-                <option value="Sistem Informasi">Sistem Informasi</option>
+                {prodiList.map((p) => (
+                  <option key={p.kode} value={p.kode}>
+                    {p.nama}
+                  </option>
+                ))}
                 <option value="Eksternal">Eksternal / Mitra</option>
                 <option value="LPPM">LPPM</option>
               </select>
@@ -528,9 +596,47 @@ export function AdminPenggunaView() {
               </tr>
             </thead>
             <tbody className="divide-y divide-[#E4E9F0]">
-              {filteredUsers.length === 0 ? (
+              {loading ? (
+                <tr>
+                  <td colSpan={7} className="py-10 text-center text-[#52647A]">
+                    Memuat data pengguna...
+                  </td>
+                </tr>
+              ) : errorMsg ? (
+                <tr>
+                  <td colSpan={7} className="py-10 text-center">
+                    <div className="text-[#B42318] font-semibold mb-2">{errorMsg}</div>
+                    <button
+                      type="button"
+                      onClick={() => setReloadTick((t) => t + 1)}
+                      className="px-3 py-1.5 text-xs font-semibold text-[#043975] bg-white border border-[#C9D3DF] rounded-md hover:bg-[#EAF3FA] cursor-pointer"
+                    >
+                      Coba Lagi
+                    </button>
+                  </td>
+                </tr>
+              ) : filteredUsers.length === 0 ? (
                 <tr>
                   <td colSpan={7} className="py-8 text-center text-[#52647A]">
+                    {users.length === 0 ? (
+                      'Belum ada akun pengguna terdaftar.'
+                    ) : (
+                      <div className="flex flex-col items-center gap-2">
+                        <span>Tidak ditemukan pengguna dengan kriteria filter yang dipilih.</span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSearchQuery('');
+                            setFilterRole('all');
+                            setFilterUnit('all');
+                            setFilterStatus('all');
+                          }}
+                          className="px-3 py-1 text-xs font-semibold text-[#043975] bg-white border border-[#C9D3DF] rounded-md hover:bg-[#EAF3FA] cursor-pointer"
+                        >
+                          Reset Filter
+                        </button>
+                      </div>
+                    )}
                     Tidak ditemukan akun civitas dengan kriteria pencarian yang
                     dipilih.
                   </td>
@@ -544,8 +650,21 @@ export function AdminPenggunaView() {
                     {/* Nama & NIDN with Avatar */}
                     <td className="py-3.5 px-5">
                       <div className="flex items-center gap-3">
-                        <div className="w-9 h-9 rounded-full bg-[#EAF3FA] text-[#043975] border border-[#BFDBFE] font-bold text-xs flex items-center justify-center shrink-0">
-                          {user.initials}
+                        <div className="w-9 h-9 rounded-full bg-[#EAF3FA] text-[#043975] border border-[#BFDBFE] font-bold text-xs flex items-center justify-center shrink-0 overflow-hidden">
+                          {user.foto && !brokenFotos[user.id] ? (
+                            <img
+                              src={user.foto}
+                              alt={user.nama}
+                              width={36}
+                              height={36}
+                              className="w-full h-full object-cover"
+                              onError={() =>
+                                setBrokenFotos((prev) => ({ ...prev, [user.id]: true }))
+                              }
+                            />
+                          ) : (
+                            user.initials
+                          )}
                         </div>
                         <div>
                           <div className="font-bold text-[#172B43] leading-tight">
@@ -763,10 +882,13 @@ export function AdminPenggunaView() {
                   <select
                     className="w-full text-xs bg-white text-[#172B43] border border-[#C9D3DF] rounded-md px-3 py-2 outline-none focus:border-[#0384D6]"
                     value={formUnit}
-                    onChange={(e) => setFormUnit(e.target.value as UnitType)}
+                    onChange={(e) => setFormUnit(e.target.value)}
                   >
-                    <option value="Teknik Informatika">Teknik Informatika</option>
-                    <option value="Sistem Informasi">Sistem Informasi</option>
+                    {prodiList.map((p) => (
+                      <option key={p.kode} value={p.nama}>
+                        {p.nama}
+                      </option>
+                    ))}
                     <option value="Eksternal">Eksternal / Mitra</option>
                     <option value="LPPM">LPPM</option>
                   </select>
@@ -786,7 +908,7 @@ export function AdminPenggunaView() {
                   <label className="flex items-center gap-2 p-2 rounded border border-[#E4E9F0] hover:bg-[#F8FAFC] cursor-pointer">
                     <input
                       type="checkbox"
-                      className="rounded text-[#043975] focus:ring-0"
+                      className="rounded text-[#043975] focus-visible:ring-2 focus-visible:ring-[#026AA7]"
                       checked={formRoles.includes('Dosen')}
                       onChange={() => handleToggleRole('Dosen')}
                     />
@@ -798,7 +920,7 @@ export function AdminPenggunaView() {
                   <label className="flex items-center gap-2 p-2 rounded border border-[#E4E9F0] hover:bg-[#F8FAFC] cursor-pointer">
                     <input
                       type="checkbox"
-                      className="rounded text-[#043975] focus:ring-0"
+                      className="rounded text-[#043975] focus-visible:ring-2 focus-visible:ring-[#026AA7]"
                       checked={formRoles.includes('Reviewer')}
                       onChange={() => handleToggleRole('Reviewer')}
                     />
@@ -810,7 +932,7 @@ export function AdminPenggunaView() {
                   <label className="flex items-center gap-2 p-2 rounded border border-[#E4E9F0] hover:bg-[#F8FAFC] cursor-pointer">
                     <input
                       type="checkbox"
-                      className="rounded text-[#043975] focus:ring-0"
+                      className="rounded text-[#043975] focus-visible:ring-2 focus-visible:ring-[#026AA7]"
                       checked={formRoles.includes('Kaprodi')}
                       onChange={() => handleToggleRole('Kaprodi')}
                     />
@@ -822,7 +944,7 @@ export function AdminPenggunaView() {
                   <label className="flex items-center gap-2 p-2 rounded border border-[#E4E9F0] hover:bg-[#F8FAFC] cursor-pointer">
                     <input
                       type="checkbox"
-                      className="rounded text-[#043975] focus:ring-0"
+                      className="rounded text-[#043975] focus-visible:ring-2 focus-visible:ring-[#026AA7]"
                       checked={formRoles.includes('Prodi')}
                       onChange={() => handleToggleRole('Prodi')}
                     />
@@ -834,7 +956,7 @@ export function AdminPenggunaView() {
                   <label className="flex items-center gap-2 p-2 rounded border border-[#E4E9F0] hover:bg-[#F8FAFC] cursor-pointer">
                     <input
                       type="checkbox"
-                      className="rounded text-[#043975] focus:ring-0"
+                      className="rounded text-[#043975] focus-visible:ring-2 focus-visible:ring-[#026AA7]"
                       checked={formRoles.includes('Admin')}
                       onChange={() => handleToggleRole('Admin')}
                     />
@@ -846,7 +968,7 @@ export function AdminPenggunaView() {
                   <label className="flex items-center gap-2 p-2 rounded border border-[#E4E9F0] hover:bg-[#F8FAFC] cursor-pointer">
                     <input
                       type="checkbox"
-                      className="rounded text-[#043975] focus:ring-0"
+                      className="rounded text-[#043975] focus-visible:ring-2 focus-visible:ring-[#026AA7]"
                       checked={formRoles.includes('Ketua')}
                       onChange={() => handleToggleRole('Ketua')}
                     />
@@ -896,8 +1018,11 @@ export function AdminPenggunaView() {
                         <path d="m21 2-9.6 9.6" />
                         <path d="m15.5 7.5 3 3L22 7l-3-3" />
                       </svg>
-                      <span>Kirim Tautan Reset Sandi</span>
+                      <span>Reset ke Sandi Sementara</span>
                     </button>
+                    <p className="mt-1 text-[10px] leading-snug text-[#52647A]">
+                      Tidak mengirim email. Menyetel ulang ke sandi sementara agar disampaikan langsung ke pengguna.
+                    </p>
                   </div>
                 )}
               </div>
@@ -933,6 +1058,41 @@ export function AdminPenggunaView() {
                   <polyline points="20 6 9 17 4 12" />
                 </svg>
                 <span>Simpan Data Pengguna</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+      {/* Modal Konfirmasi Hapus Pengguna */}
+      {deleteTarget && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs"
+          role="dialog"
+          aria-modal="true"
+        >
+          <div className="bg-white rounded-xl shadow-2xl border border-[#C9D3DF] max-w-md w-full p-6 space-y-4">
+            <h3 className="font-bold text-sm text-[#B42318]">
+              Konfirmasi Hapus Pengguna
+            </h3>
+            <p className="text-xs text-[#172B43] leading-relaxed">
+              Hapus permanen akun <strong>{deleteTarget.nama}</strong> ({deleteTarget.nidn})?
+            </p>
+            <div className="flex items-center justify-end gap-2 pt-2 border-t border-[#E4E9F0]">
+              <button
+                type="button"
+                disabled={deleting}
+                onClick={() => setDeleteTarget(null)}
+                className="px-3.5 py-1.5 text-xs font-semibold text-[#52647A] bg-white border border-[#C9D3DF] rounded-md hover:bg-[#F4F6F9] cursor-pointer"
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                disabled={deleting}
+                onClick={confirmDeleteUser}
+                className="px-3.5 py-1.5 text-xs font-semibold text-white bg-[#B42318] hover:bg-[#912018] rounded-md disabled:opacity-60 cursor-pointer"
+              >
+                {deleting ? 'Menghapus...' : 'Ya, Hapus Akun'}
               </button>
             </div>
           </div>

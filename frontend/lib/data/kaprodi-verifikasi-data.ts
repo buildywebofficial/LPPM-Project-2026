@@ -16,7 +16,7 @@ export interface KaprodiVerifikasiDetail {
   roadmapChecks: {
     domain: string;
     description: string;
-    ok?: boolean;
+    passed?: boolean;
   }[];
 }
 

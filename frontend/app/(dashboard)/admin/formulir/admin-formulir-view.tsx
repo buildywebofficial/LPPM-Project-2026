@@ -16,29 +16,47 @@ export function AdminFormulirView() {
   const [fields, setFields] = useState<FormFieldConfig[]>(
     []
   );
+  const [loading, setLoading] = useState(true);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [reloadTick, setReloadTick] = useState(0);
+  const [showPreview, setShowPreview] = useState(true);
 
   // Data asli dari backend
   React.useEffect(() => {
     let batal = false;
+    setLoading(true);
+    setErrorMsg(null);
     (async () => {
       try {
-        const r = await fetch("/api/admin/form-field");
-        const b = await r.json();
-        if (batal || b?.status !== "success" || !Array.isArray(b.data?.fields)) return;
-        setFields(b.data.fields.map((f: { id: string; jenisProposal: string; label: string; tipeInput: string; opsi?: { pilihan?: string[] } | null; wajib: boolean; urutan: number }) => ({
+        const r = await fetch("/api/admin/form-field", { credentials: "include" });
+        const b = await r.json().catch(() => null);
+        if (batal) return;
+        if (!r.ok || b?.status !== "success" || !Array.isArray(b.data?.fields)) {
+          setErrorMsg(b?.detail ?? `Gagal memuat konfigurasi formulir (HTTP ${r.status}).`);
+          return;
+        }
+        setFields(b.data.fields.map((f: { id: string; jenisProposal: string; label: string; tipeInput: string; opsi?: string[] | { pilihan?: string[] } | null; wajib: boolean; urutan: number }) => ({
           id: f.id,
-          jenis_proposal: (f.jenisProposal === "PENGABDIAN" || f.jenisProposal === "KKN" ? "pengabdian" : "penelitian") as JenisProposal,
+          jenis_proposal: (f.jenisProposal === "PENGABDIAN" ? "pengabdian" : f.jenisProposal === "KKN" ? "kkn" : "penelitian") as JenisProposal,
           field_name: slugify(f.label),
           label: f.label,
           tipe_input: (["text", "textarea", "select", "number", "file"].includes(f.tipeInput) ? f.tipeInput : "text") as TipeInput,
-          opsi: f.opsi?.pilihan ?? undefined,
+          opsi: Array.isArray(f.opsi)
+            ? f.opsi
+            : Array.isArray(f.opsi?.pilihan)
+              ? f.opsi.pilihan
+              : undefined,
           wajib: !!f.wajib,
           urutan: f.urutan ?? 0,
         })));
-      } catch { /* tetap data awal */ }
+      } catch {
+        if (!batal) setErrorMsg("Tidak dapat terhubung ke server LPPM.");
+      } finally {
+        if (!batal) setLoading(false);
+      }
     })();
     return () => { batal = true; };
-  }, []);
+  }, [reloadTick]);
 
   // Filters & Tabs
   const [activeTab, setActiveTab] = useState<'all' | JenisProposal>('all');
@@ -71,6 +89,18 @@ export function AdminFormulirView() {
   // Toast State
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
+  React.useEffect(() => {
+    if (!isModalOpen && !isDeleteModalOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setIsModalOpen(false);
+        setIsDeleteModalOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isModalOpen, isDeleteModalOpen]);
+
   const showToast = (msg: string) => {
     setToastMessage(msg);
     setTimeout(() => {
@@ -83,14 +113,20 @@ export function AdminFormulirView() {
     const total = fields.length;
     const penelitian = fields.filter((f) => f.jenis_proposal === 'penelitian').length;
     const pengabdian = fields.filter((f) => f.jenis_proposal === 'pengabdian').length;
+    const kkn = fields.filter((f) => f.jenis_proposal === 'kkn').length;
     const required = fields.filter((f) => f.wajib).length;
 
-    return { total, penelitian, pengabdian, required };
+    return { total, penelitian, pengabdian, kkn, required };
   }, [fields]);
 
   // Filtered Fields List
   const filteredFields = useMemo(() => {
-    let result = fields.filter((f) => {
+    const schemeOrder: Record<JenisProposal, number> = {
+      penelitian: 0,
+      pengabdian: 1,
+      kkn: 2,
+    };
+    const result = fields.filter((f) => {
       if (activeTab !== 'all' && f.jenis_proposal !== activeTab) return false;
       if (filterType !== 'all' && f.tipe_input !== filterType) return false;
       if (filterRequired !== 'all') {
@@ -106,7 +142,12 @@ export function AdminFormulirView() {
       return true;
     });
 
-    return result.sort((a, b) => a.urutan - b.urutan);
+    return result.sort((a, b) => {
+      if (activeTab === 'all' && a.jenis_proposal !== b.jenis_proposal) {
+        return schemeOrder[a.jenis_proposal] - schemeOrder[b.jenis_proposal];
+      }
+      return a.urutan - b.urutan;
+    });
   }, [fields, activeTab, filterType, filterRequired, searchQuery]);
 
   // Relevant fields for Live Preview
@@ -167,7 +208,7 @@ export function AdminFormulirView() {
     e.preventDefault();
 
     if (!formLabel.trim() || !formKey.trim()) {
-      alert('Label pertanyaan dan Nama Kunci JSON wajib diisi.');
+      showToast('Label pertanyaan dan Nama Kunci JSON wajib diisi.');
       return;
     }
 
@@ -178,7 +219,7 @@ export function AdminFormulirView() {
         .map((o) => o.trim())
         .filter((o) => o.length > 0);
       if (opsi.length === 0) {
-        alert('Mohon masukkan minimal satu pilihan dropdown untuk tipe select.');
+        showToast('Mohon masukkan minimal satu pilihan dropdown untuk tipe select.');
         return;
       }
     }
@@ -187,7 +228,7 @@ export function AdminFormulirView() {
       jenisProposal: formScheme.toUpperCase(),
       label: formLabel.trim(),
       tipeInput: formType,
-      opsi: formType === 'select' ? { pilihan: opsi } : null,
+      opsi: formType === 'select' ? opsi : null,
       wajib: formRequired,
       urutan: Number(formOrder) || 0,
     };
@@ -287,8 +328,8 @@ export function AdminFormulirView() {
     setFieldToDelete(null);
   };
 
-  // Re-order Field (Up or Down)
-  const handleMoveOrder = (id: string, delta: number) => {
+  // Re-order Field (Up or Down) & simpan ke database
+  const handleMoveOrder = async (id: string, delta: number) => {
     const targetField = fields.find((f) => f.id === id);
     if (!targetField) return;
 
@@ -299,17 +340,44 @@ export function AdminFormulirView() {
     const pos = sameScheme.findIndex((f) => f.id === id);
     const targetPos = pos + delta;
 
-    if (targetPos >= 0 && targetPos < sameScheme.length) {
-      const neighbor = sameScheme[targetPos];
-      const tempOrder = targetField.urutan;
+    if (targetPos < 0 || targetPos >= sameScheme.length) return;
+    const neighbor = sameScheme[targetPos];
+    const newTargetOrder = neighbor.urutan === targetField.urutan ? targetPos + 1 : neighbor.urutan;
+    const newNeighborOrder = neighbor.urutan === targetField.urutan ? pos + 1 : targetField.urutan;
+    const prevSnapshot = fields;
 
-      setFields((prev) =>
-        prev.map((f) => {
-          if (f.id === targetField.id) return { ...f, urutan: neighbor.urutan };
-          if (f.id === neighbor.id) return { ...f, urutan: tempOrder };
-          return f;
-        })
-      );
+    setFields((prev) =>
+      prev.map((f) => {
+        if (f.id === targetField.id) return { ...f, urutan: newTargetOrder };
+        if (f.id === neighbor.id) return { ...f, urutan: newNeighborOrder };
+        return f;
+      })
+    );
+
+    try {
+      const [r1, r2] = await Promise.all([
+        fetch(`/api/admin/form-field/${targetField.id}`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          credentials: 'include',
+          body: JSON.stringify({ urutan: newTargetOrder }),
+        }),
+        fetch(`/api/admin/form-field/${neighbor.id}`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          credentials: 'include',
+          body: JSON.stringify({ urutan: newNeighborOrder }),
+        }),
+      ]);
+      if (!r1.ok || !r2.ok) {
+        setFields(prevSnapshot);
+        showToast('Gagal menyimpan perubahan urutan field ke database.');
+        return;
+      }
+      showToast('Urutan field berhasil disimpan.');
+    } catch {
+      setFields(prevSnapshot);
+      showToast('Tidak dapat terhubung ke server saat menyimpan urutan.');
     }
   };
 
@@ -361,23 +429,32 @@ export function AdminFormulirView() {
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={handleOpenAddModal}
-          className="inline-flex items-center gap-2 bg-[#043975] hover:bg-[#032B59] text-white text-xs font-semibold px-4 py-2.5 rounded-md shadow-sm transition-colors shrink-0"
-        >
-          <svg
-            className="w-4 h-4"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
+        <div className="flex items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={() => setShowPreview((v) => !v)}
+            className="inline-flex items-center gap-1.5 bg-white hover:bg-[#EAF3FA] text-[#043975] border border-[#C9D3DF] text-xs font-semibold px-3.5 py-2.5 rounded-md transition-colors cursor-pointer"
           >
-            <line x1="12" y1="5" x2="12" y2="19" />
-            <line x1="5" y1="12" x2="19" y2="12" />
-          </svg>
-          <span>Tambah Field Baru</span>
-        </button>
+            <span>{showPreview ? 'Sembunyikan Pratinjau' : 'Lihat Pratinjau'}</span>
+          </button>
+          <button
+            type="button"
+            onClick={handleOpenAddModal}
+            className="inline-flex items-center gap-2 bg-[#043975] hover:bg-[#032B59] text-white text-xs font-semibold px-4 py-2.5 rounded-md shadow-sm transition-colors cursor-pointer"
+          >
+            <svg
+              className="w-4 h-4"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+            >
+              <line x1="12" y1="5" x2="12" y2="19" />
+              <line x1="5" y1="12" x2="19" y2="12" />
+            </svg>
+            <span>Tambah Field Baru</span>
+          </button>
+        </div>
       </div>
 
       {/* KPI Metrics Strip */}
@@ -396,7 +473,7 @@ export function AdminFormulirView() {
           <div className="text-[11px] font-bold uppercase tracking-wider text-[#52647A]">
             Field Penelitian
           </div>
-          <div className="text-3xl font-extrabold text-[#0384D6]">
+          <div className="text-3xl font-extrabold text-[#026AA7]">
             {metrics.penelitian}
           </div>
           <div className="text-xs text-[#64748B]">Skema Riset Dosen</div>
@@ -404,12 +481,14 @@ export function AdminFormulirView() {
 
         <div className="bg-white border border-[#C9D3DF] rounded-xl p-5 shadow-sm flex flex-col gap-1">
           <div className="text-[11px] font-bold uppercase tracking-wider text-[#52647A]">
-            Field Pengabdian
+            Pengabdian & KKN
           </div>
           <div className="text-3xl font-extrabold text-[#166534]">
-            {metrics.pengabdian}
+            {metrics.pengabdian + metrics.kkn}
           </div>
-          <div className="text-xs text-[#64748B]">Skema PKM Masyarakat</div>
+          <div className="text-xs text-[#64748B]">
+            PKM: {metrics.pengabdian} · KKN: {metrics.kkn}
+          </div>
         </div>
 
         <div className="bg-white border border-[#C9D3DF] rounded-xl p-5 shadow-sm flex flex-col gap-1">
@@ -425,16 +504,16 @@ export function AdminFormulirView() {
 
       {/* Split Grid: Table (Left) + Live Preview (Right) */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        {/* Left Panel: Table of Fields (8 Cols) */}
-        <div className="lg:col-span-8 bg-white border border-[#C9D3DF] rounded-xl shadow-sm overflow-hidden flex flex-col">
+        {/* Left Panel: Table of Fields */}
+        <div className={`${showPreview ? 'lg:col-span-8' : 'lg:col-span-12'} bg-white border border-[#C9D3DF] rounded-xl shadow-sm overflow-hidden flex flex-col`}>
           {/* Tabs */}
-          <div className="flex items-center gap-1 px-4 pt-2 border-b border-[#C9D3DF] bg-[#FAFBFD]">
+          <div className="flex items-center gap-1 px-4 pt-2 border-b border-[#C9D3DF] bg-[#FAFBFD] overflow-x-auto">
             <button
               type="button"
               onClick={() => setActiveTab('all')}
               className={`inline-flex items-center gap-2 px-4 py-2.5 text-xs font-semibold border-b-2 transition-colors ${
                 activeTab === 'all'
-                  ? 'border-[#0384D6] text-[#0384D6] bg-white'
+                  ? 'border-[#026AA7] text-[#026AA7] bg-white'
                   : 'border-transparent text-[#52647A] hover:text-[#043975]'
               }`}
             >
@@ -449,7 +528,7 @@ export function AdminFormulirView() {
               onClick={() => setActiveTab('penelitian')}
               className={`inline-flex items-center gap-2 px-4 py-2.5 text-xs font-semibold border-b-2 transition-colors ${
                 activeTab === 'penelitian'
-                  ? 'border-[#0384D6] text-[#0384D6] bg-white'
+                  ? 'border-[#026AA7] text-[#026AA7] bg-white'
                   : 'border-transparent text-[#52647A] hover:text-[#043975]'
               }`}
             >
@@ -464,13 +543,28 @@ export function AdminFormulirView() {
               onClick={() => setActiveTab('pengabdian')}
               className={`inline-flex items-center gap-2 px-4 py-2.5 text-xs font-semibold border-b-2 transition-colors ${
                 activeTab === 'pengabdian'
-                  ? 'border-[#0384D6] text-[#0384D6] bg-white'
+                  ? 'border-[#026AA7] text-[#026AA7] bg-white'
                   : 'border-transparent text-[#52647A] hover:text-[#043975]'
               }`}
             >
               <span>Skema Pengabdian</span>
               <span className="text-[10px] px-1.5 py-0.5 rounded bg-[#F0FDF4] text-[#166534] font-bold">
                 {metrics.pengabdian}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setActiveTab('kkn')}
+              className={`inline-flex items-center gap-2 px-4 py-2.5 text-xs font-semibold border-b-2 transition-colors whitespace-nowrap ${
+                activeTab === 'kkn'
+                  ? 'border-[#026AA7] text-[#026AA7] bg-white'
+                  : 'border-transparent text-[#52647A] hover:text-[#043975]'
+              }`}
+            >
+              <span>Skema KKN</span>
+              <span className="text-[10px] px-1.5 py-0.5 rounded bg-[#FFF5D6] text-[#704B00] font-bold">
+                {metrics.kkn}
               </span>
             </button>
           </div>
@@ -538,10 +632,47 @@ export function AdminFormulirView() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#E4E9F0]">
-                {filteredFields.length === 0 ? (
+                {loading ? (
+                  <tr>
+                    <td colSpan={7} className="py-10 text-center text-[#52647A]">
+                      Memuat konfigurasi formulir...
+                    </td>
+                  </tr>
+                ) : errorMsg ? (
+                  <tr>
+                    <td colSpan={7} className="py-10 text-center">
+                      <div className="text-[#B42318] font-semibold mb-2">{errorMsg}</div>
+                      <button
+                        type="button"
+                        onClick={() => setReloadTick((t) => t + 1)}
+                        className="px-3 py-1.5 text-xs font-semibold text-[#043975] bg-white border border-[#C9D3DF] rounded-md hover:bg-[#EAF3FA] cursor-pointer"
+                      >
+                        Coba Lagi
+                      </button>
+                    </td>
+                  </tr>
+                ) : filteredFields.length === 0 ? (
                   <tr>
                     <td colSpan={7} className="py-8 text-center text-[#52647A]">
-                      Tidak ada konfigurasi field yang sesuai filter.
+                      {fields.length === 0 ? (
+                        'Belum ada konfigurasi field dinamis.'
+                      ) : (
+                        <div className="flex flex-col items-center gap-2">
+                          <span>Tidak ada konfigurasi field yang sesuai filter.</span>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setActiveTab('all');
+                              setFilterType('all');
+                              setFilterRequired('all');
+                              setSearchQuery('');
+                            }}
+                            className="px-3 py-1 text-xs font-semibold text-[#043975] bg-white border border-[#C9D3DF] rounded-md hover:bg-[#EAF3FA] cursor-pointer"
+                          >
+                            Reset Filter
+                          </button>
+                        </div>
+                      )}
                     </td>
                   </tr>
                 ) : (
@@ -552,7 +683,7 @@ export function AdminFormulirView() {
                     >
                       {/* Urutan */}
                       <td className="py-3 px-4 text-center">
-                        <div className="flex items-center justify-center gap-1.5">
+                        <div className="flex items-center justify-center gap-1">
                           <span className="font-bold text-xs text-[#043975] w-5">
                             #{field.urutan}
                           </span>
@@ -560,11 +691,12 @@ export function AdminFormulirView() {
                             <button
                               type="button"
                               onClick={() => handleMoveOrder(field.id, -1)}
-                              className="p-0.5 rounded hover:bg-[#EAF3FA] text-[#52647A] hover:text-[#043975] transition-colors"
+                              aria-label={`Naikkan urutan ${field.label}`}
+                              className="p-1.5 rounded hover:bg-[#EAF3FA] text-[#52647A] hover:text-[#043975] transition-colors"
                               title="Naikkan Urutan"
                             >
                               <svg
-                                className="w-2.5 h-2.5"
+                                className="w-3 h-3"
                                 viewBox="0 0 24 24"
                                 fill="none"
                                 stroke="currentColor"
@@ -576,11 +708,12 @@ export function AdminFormulirView() {
                             <button
                               type="button"
                               onClick={() => handleMoveOrder(field.id, 1)}
-                              className="p-0.5 rounded hover:bg-[#EAF3FA] text-[#52647A] hover:text-[#043975] transition-colors"
+                              aria-label={`Turunkan urutan ${field.label}`}
+                              className="p-1.5 rounded hover:bg-[#EAF3FA] text-[#52647A] hover:text-[#043975] transition-colors"
                               title="Turunkan Urutan"
                             >
                               <svg
-                                className="w-2.5 h-2.5"
+                                className="w-3 h-3"
                                 viewBox="0 0 24 24"
                                 fill="none"
                                 stroke="currentColor"
@@ -598,7 +731,7 @@ export function AdminFormulirView() {
                         <div className="font-bold text-[#172B43] text-xs">
                           {field.label}
                         </div>
-                        <div className="inline-block font-mono text-[10px] text-[#0384D6] bg-[#EAF3FA] border border-[#BFDBFE] px-1.5 py-0.5 rounded mt-1">
+                        <div className="inline-block font-mono text-[11px] text-[#026AA7] bg-[#EAF3FA] border border-[#BFDBFE] px-1.5 py-0.5 rounded mt-1">
                           {field.field_name}
                         </div>
                       </td>
@@ -608,6 +741,10 @@ export function AdminFormulirView() {
                         {field.jenis_proposal === 'penelitian' ? (
                           <span className="inline-flex items-center text-[10px] font-bold px-2 py-0.5 rounded bg-[#EFF6FF] text-[#1E40AF] border border-[#BFDBFE]">
                             Penelitian
+                          </span>
+                        ) : field.jenis_proposal === 'kkn' ? (
+                          <span className="inline-flex items-center text-[10px] font-bold px-2 py-0.5 rounded bg-[#FFF5D6] text-[#704B00] border border-[#F5D075]">
+                            KKN
                           </span>
                         ) : (
                           <span className="inline-flex items-center text-[10px] font-bold px-2 py-0.5 rounded bg-[#F0FDF4] text-[#166534] border border-[#BBF7D0]">
@@ -661,7 +798,8 @@ export function AdminFormulirView() {
                           <button
                             type="button"
                             onClick={() => handleOpenEditModal(field)}
-                            className="p-1.5 rounded border border-[#C9D3DF] hover:bg-[#EAF3FA] hover:text-[#043975] hover:border-[#0384D6] transition-colors"
+                            aria-label={`Edit ${field.label}`}
+                            className="p-2 rounded border border-[#C9D3DF] hover:bg-[#EAF3FA] hover:text-[#043975] hover:border-[#026AA7] transition-colors"
                             title="Edit Konfigurasi Field"
                           >
                             <svg
@@ -678,7 +816,8 @@ export function AdminFormulirView() {
                           <button
                             type="button"
                             onClick={() => handleOpenDeleteModal(field)}
-                            className="p-1.5 rounded border border-[#C9D3DF] hover:bg-red-50 hover:text-red-600 hover:border-red-300 transition-colors"
+                            aria-label={`Hapus ${field.label}`}
+                            className="p-2 rounded border border-[#C9D3DF] hover:bg-red-50 hover:text-red-600 hover:border-red-300 transition-colors"
                             title="Hapus Field"
                           >
                             <svg
@@ -703,6 +842,7 @@ export function AdminFormulirView() {
         </div>
 
         {/* Right Panel: Live Form Preview (4 Cols) */}
+        {showPreview && (
         <div className="lg:col-span-4 bg-white border border-[#C9D3DF] rounded-xl shadow-sm overflow-hidden flex flex-col">
           {/* Header */}
           <div className="p-4 border-b border-[#C9D3DF] bg-[#F8FAFC] flex items-center justify-between">
@@ -716,6 +856,7 @@ export function AdminFormulirView() {
             >
               <option value="penelitian">Skema Penelitian</option>
               <option value="pengabdian">Skema Pengabdian</option>
+              <option value="kkn">Skema KKN</option>
             </select>
           </div>
 
@@ -725,7 +866,7 @@ export function AdminFormulirView() {
               Berikut simulasi bagian{' '}
               <strong>
                 &quot;Informasi Tambahan Skema{' '}
-                {previewScheme === 'penelitian' ? 'Penelitian' : 'Pengabdian'}&quot;
+                {previewScheme === 'penelitian' ? 'Penelitian' : previewScheme === 'kkn' ? 'KKN' : 'Pengabdian'}&quot;
               </strong>{' '}
               pada wizard formulir pengajuan proposal dosen.
             </div>
@@ -809,6 +950,7 @@ export function AdminFormulirView() {
             )}
           </div>
         </div>
+        )}
       </div>
 
       {/* MODAL TAMBAH / EDIT FIELD */}
@@ -823,6 +965,7 @@ export function AdminFormulirView() {
               </h3>
               <button
                 type="button"
+                aria-label="Tutup"
                 onClick={() => setIsModalOpen(false)}
                 className="text-[#64748B] hover:text-[#172B43] p-1 rounded-md"
               >
@@ -858,6 +1001,7 @@ export function AdminFormulirView() {
                       <option value="pengabdian">
                         Pengabdian Kepada Masyarakat
                       </option>
+                      <option value="kkn">Kuliah Kerja Nyata (KKN)</option>
                     </select>
                   </div>
 
@@ -974,7 +1118,7 @@ export function AdminFormulirView() {
                   <input
                     type="checkbox"
                     id="checkbox-required"
-                    className="rounded text-[#043975] focus:ring-0 cursor-pointer"
+                    className="rounded text-[#043975] focus-visible:ring-2 focus-visible:ring-[#026AA7] cursor-pointer"
                     checked={formRequired}
                     onChange={(e) => setFormRequired(e.target.checked)}
                   />

@@ -15,6 +15,16 @@ export interface ReviewerNote {
   comment: string;
 }
 
+export interface VerificationNote {
+  id: string;
+  tahap: string;
+  verifikatorNama: string;
+  keputusan: string;
+  statusVariant: "success" | "warning" | "danger" | "info";
+  catatan: string;
+  tanggal: string;
+}
+
 export interface AuditTrailItem {
   id: string;
   dotColor: "blue" | "amber" | "green";
@@ -23,6 +33,7 @@ export interface AuditTrailItem {
 }
 
 export interface ProposalDetail {
+  id?: string;
   code: string;
   statusText: string;
   statusVariant: "warning" | "info" | "success" | "danger";
@@ -33,7 +44,9 @@ export interface ProposalDetail {
   budget: string;
   driveLink: string;
   canRevise: boolean;
+  hasEnteredReview: boolean;
   stepperSteps: StepperStep[];
+  verificationNotes: VerificationNote[];
   reviewerNotes: ReviewerNote[];
   auditTrail: AuditTrailItem[];
   metadata: {
@@ -60,7 +73,9 @@ export const DEFAULT_PROPOSAL_DETAIL: ProposalDetail = {
   driveLink:
     "—",
   canRevise: false,
+  hasEnteredReview: false,
   stepperSteps: [],
+  verificationNotes: [],
   reviewerNotes: [],
   auditTrail: [],
   metadata: {

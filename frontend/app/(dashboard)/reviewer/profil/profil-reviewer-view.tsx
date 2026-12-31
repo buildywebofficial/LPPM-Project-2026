@@ -27,45 +27,82 @@ import {
   type GantiPasswordFormValues,
 } from "@/lib/schemas/profil";
 
+const LABEL_ROLE: Record<string, string> = {
+  ADMIN: "Admin LPPM",
+  DOSEN: "Dosen",
+  KAPRODI: "Kaprodi",
+  PRODI: "Staf Prodi",
+  REVIEWER: "Reviewer",
+  KETUA_LPPM: "Ketua LPPM",
+  KETUA_STIKOM: "Ketua STIKOM",
+};
+
+const LABEL_STATUS: Record<string, string> = {
+  AKTIF: "Aktif",
+  NONAKTIF: "Nonaktif",
+};
+
 export function ProfilReviewerView() {
   const [profileData, setProfileData] = React.useState<ReviewerProfilData>(
     DEFAULT_REVIEWER_PROFIL
   );
+  const [loading, setLoading] = React.useState(true);
+  const [errorMsg, setErrorMsg] = React.useState<string | null>(null);
+  const [reloadKey, setReloadKey] = React.useState(0);
 
   // Data asli dari backend (/api/auth/me)
   React.useEffect(() => {
     let batal = false;
+    setLoading(true);
+    setErrorMsg(null);
     (async () => {
       try {
         const r = await fetch("/api/auth/me");
-        const b = await r.json();
+        const b = await r.json().catch(() => null);
         const u = b?.data?.user;
-        if (batal || b?.status !== "success" || !u) return;
-        setProfileData(prev => ({
+        if (batal) return;
+        if (!r.ok || b?.status !== "success" || !u) {
+          setErrorMsg(b?.detail || `Gagal memuat profil (status ${r.status}).`);
+          return;
+        }
+        setProfileData((prev) => ({
           ...prev,
           nama: u.nama ?? "",
           nidn: u.nidn ?? "",
           jabatan: "—",
           prodi: u.programStudi?.nama ?? "—",
-          email: "",
-          noHp: "",
-          homebase: "",
-          avatar: null,
-          statusDosen: u.status ?? "—",
-          roles: Array.isArray(u.roles) ? u.roles : [],
+          email: u.email ?? "",
+          noHp: u.noHp ?? "",
+          homebase: u.programStudi?.nama ?? "",
+          avatar: u.foto ?? null,
+          statusDosen: u.status ? (LABEL_STATUS[String(u.status)] ?? String(u.status)) : "—",
+          roles: Array.isArray(u.roles) ? u.roles.map((rk: string) => LABEL_ROLE[rk] ?? rk) : [],
           kepakaran: "—",
         }));
-        setAvatarPreview(null);
-      } catch { /* tetap data awal */ }
+        setAvatarPreview(u.foto ?? null);
+      } catch {
+        if (!batal) setErrorMsg("Tidak dapat terhubung ke server saat memuat profil.");
+      } finally {
+        if (!batal) setLoading(false);
+      }
     })();
     return () => { batal = true; };
-  }, []);
+  }, [reloadKey]);
   const [avatarPreview, setAvatarPreview] = React.useState<string | null>(
     profileData.avatar
   );
 
   // State Modal
   const [isEditModalOpen, setIsEditModalOpen] = React.useState(false);
+
+  React.useEffect(() => {
+    if (!isEditModalOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setIsEditModalOpen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [isEditModalOpen]);
 
   // State Password Form Toggle
   const [showOldPass, setShowOldPass] = React.useState(false);
@@ -123,12 +160,12 @@ export function ProfilReviewerView() {
     if (!file) return;
 
     if (file.size > 2 * 1024 * 1024) {
-      alert("Ukuran file foto maksimal 2 MB.");
+      showToast("Ukuran file foto maksimal 2 MB.");
       return;
     }
 
     if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
-      alert("Format file harus berupa JPG, PNG, atau WEBP.");
+      showToast("Format file harus berupa JPG, PNG, atau WEBP.");
       return;
     }
 
@@ -167,15 +204,38 @@ export function ProfilReviewerView() {
     setIsEditModalOpen(false);
   };
 
-  const onSubmitProfil = (data: ReviewerProfilFormValues) => {
-    setProfileData((prev) => ({
-      ...prev,
-      email: data.email,
-      noHp: data.noHp,
-      avatar: avatarPreview,
-    }));
-    setIsEditModalOpen(false);
-    showToast("Profil Reviewer berhasil diperbarui.");
+  const onSubmitProfil = async (data: ReviewerProfilFormValues) => {
+    try {
+      const res = await fetch("/api/auth/me", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({
+          email: data.email.trim(),
+          noHp: data.noHp.trim(),
+          foto: avatarPreview,
+        }),
+      });
+      const body = await res.json().catch(() => null);
+      if (!res.ok || body?.status !== "success") {
+        showToast(body?.detail ?? `Gagal memperbarui profil (status ${res.status}).`);
+        return;
+      }
+      const u = body?.data?.user;
+      const savedFoto = u?.foto ?? avatarPreview ?? null;
+      setProfileData((prev) => ({
+        ...prev,
+        email: u?.email ?? data.email.trim(),
+        noHp: u?.noHp ?? data.noHp.trim(),
+        avatar: savedFoto,
+      }));
+      setAvatarPreview(savedFoto);
+      window.dispatchEvent(new Event("lppm:profile-updated"));
+      setIsEditModalOpen(false);
+      showToast("Profil Reviewer berhasil disimpan ke database.");
+    } catch {
+      showToast("Gagal terhubung ke server saat menyimpan profil.");
+    }
   };
 
   const onSubmitPass = async (data: GantiPasswordFormValues) => {
@@ -227,9 +287,6 @@ export function ProfilReviewerView() {
         </div>
 
         <div className="flex items-center gap-3 self-stretch sm:self-auto justify-between sm:justify-end">
-          <span className="text-[12px] font-semibold text-[#52647A] bg-white border border-[#C9D3DF] px-3 py-1.5 rounded-lg shadow-2xs">
-            T.A. 2025/2026 Genap
-          </span>
           <button
             type="button"
             onClick={openEditModal}
@@ -241,6 +298,19 @@ export function ProfilReviewerView() {
         </div>
       </div>
 
+      {errorMsg && (
+        <div className="bg-[#FEE4E2] border border-[#FDA29B] rounded-xl px-4 py-3 flex items-center justify-between gap-3 text-xs text-[#B42318]">
+          <span>{errorMsg}</span>
+          <button
+            type="button"
+            onClick={() => setReloadKey((k) => k + 1)}
+            className="px-3 py-1 rounded bg-white border border-[#FDA29B] font-semibold cursor-pointer hover:bg-[#FEF3F2]"
+          >
+            Coba Lagi
+          </button>
+        </div>
+      )}
+
       {/* Hero Card Profil Reviewer (All-in-One SSO Card) */}
       <div className="bg-white border border-[#C9D3DF] rounded-2xl p-6 sm:p-7 shadow-xs flex flex-col md:flex-row items-center md:items-start gap-6">
         {/* Avatar Bulat Besar */}
@@ -250,6 +320,8 @@ export function ProfilReviewerView() {
               <img
                 src={profileData.avatar}
                 alt={profileData.nama}
+                width={112}
+                height={112}
                 className="w-full h-full object-cover"
               />
             ) : (
@@ -543,19 +615,21 @@ export function ProfilReviewerView() {
           className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs"
           role="dialog"
           aria-modal="true"
+          aria-labelledby="edit-profil-reviewer-title"
         >
           <div className="bg-white rounded-2xl border border-[#C9D3DF] max-w-xl w-full p-6 sm:p-7 shadow-xl space-y-5 animate-in fade-in zoom-in-95 duration-150 max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between border-b border-[#E4E9F0] pb-3">
               <div>
-                <h3 className="text-base font-bold text-[#043975]">
+                <h3 id="edit-profil-reviewer-title" className="text-base font-bold text-[#043975]">
                   Edit Profil Reviewer
                 </h3>
                 <p className="text-xs text-[#52647A]">
-                  Perbarui foto profil, kontak, dan bidang kepakaran review
+                  Perbarui foto profil dan informasi kontak Anda
                 </p>
               </div>
               <button
                 type="button"
+                aria-label="Tutup"
                 onClick={closeEditModal}
                 className="text-[#52647A] hover:text-[#172B43] p-1 rounded-md transition-colors cursor-pointer"
               >
@@ -574,6 +648,8 @@ export function ProfilReviewerView() {
                     <img
                       src={avatarPreview}
                       alt="Preview"
+                      width={80}
+                      height={80}
                       className="w-full h-full object-cover"
                     />
                   ) : (
@@ -671,7 +747,7 @@ export function ProfilReviewerView() {
                     htmlFor="email"
                     className="text-[11px] font-bold text-[#172B43] uppercase tracking-wide"
                   >
-                    Email Institusi <span className="text-red-500">*</span>
+                    Email Institusi
                   </label>
                   <input
                     id="email"
@@ -697,7 +773,7 @@ export function ProfilReviewerView() {
                     htmlFor="noHp"
                     className="text-[11px] font-bold text-[#172B43] uppercase tracking-wide"
                   >
-                    No. WhatsApp / HP <span className="text-red-500">*</span>
+                    No. WhatsApp / HP
                   </label>
                   <input
                     id="noHp"

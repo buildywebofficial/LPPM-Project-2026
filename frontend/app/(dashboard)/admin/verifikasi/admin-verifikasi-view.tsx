@@ -61,15 +61,48 @@ function tgl(iso?: string | null): string {
 
 export function AdminVerifikasiView() {
   const [items, setItems] = React.useState<ProposalVerifikasi[]>([]);
+  const [prodiList, setProdiList] = React.useState<Array<{ kode: string; nama: string }>>([]);
+  const [loading, setLoading] = React.useState(true);
+  const [errorMsg, setErrorMsg] = React.useState<string | null>(null);
+  const [reloadTick, setReloadTick] = React.useState(0);
+  const [activePeriode, setActivePeriode] = React.useState("");
 
-  // Data asli dari backend
   React.useEffect(() => {
     let batal = false;
     (async () => {
       try {
-        const r = await fetch("/api/proposal?per=100");
-        const b = await r.json();
-        if (batal || b?.status !== "success" || !Array.isArray(b.data?.proposals)) return;
+        const [r, rp] = await Promise.all([
+          fetch("/api/admin/prodi", { credentials: "include" }),
+          fetch("/api/admin/periode", { credentials: "include" }),
+        ]);
+        const [b, bp] = await Promise.all([r.json().catch(() => null), rp.json().catch(() => null)]);
+        if (batal) return;
+        if (b?.status === "success" && Array.isArray(b.data?.prodi)) {
+          setProdiList(b.data.prodi);
+        }
+        const aktif = Array.isArray(bp?.data?.periode)
+          ? bp.data.periode.find((p: { aktif?: boolean; nama?: string }) => p.aktif)
+          : null;
+        if (aktif?.nama) setActivePeriode(String(aktif.nama));
+      } catch { /* tetap kosong */ }
+    })();
+    return () => { batal = true; };
+  }, []);
+
+  // Data asli dari backend
+  React.useEffect(() => {
+    let batal = false;
+    setLoading(true);
+    setErrorMsg(null);
+    (async () => {
+      try {
+        const r = await fetch("/api/proposal?per=100", { credentials: "include" });
+        const b = await r.json().catch(() => null);
+        if (batal) return;
+        if (!r.ok || b?.status !== "success" || !Array.isArray(b.data?.proposals)) {
+          setErrorMsg(b?.detail ?? `Gagal memuat data verifikasi (HTTP ${r.status}).`);
+          return;
+        }
         setItems(
           b.data.proposals
             .filter((p: { status?: string }) => p.status !== "DRAFT")
@@ -96,10 +129,14 @@ export function AdminVerifikasiView() {
           rawStatus: p.status ?? "",
           driveLink: p.fieldTambahan?.["Tautan Drive"] ?? "",
         })));
-      } catch { /* tetap data awal */ }
+      } catch {
+        if (!batal) setErrorMsg("Tidak dapat terhubung ke server LPPM.");
+      } finally {
+        if (!batal) setLoading(false);
+      }
     })();
     return () => { batal = true; };
-  }, []);
+  }, [reloadTick]);
   const [keyword, setKeyword] = React.useState("");
   const [filterSkema, setFilterSkema] = React.useState<string>("all");
   const [filterProdi, setFilterProdi] = React.useState<string>("all");
@@ -107,11 +144,6 @@ export function AdminVerifikasiView() {
 
   // Modal State
   const [selectedProposal, setSelectedProposal] = React.useState<ProposalVerifikasi | null>(null);
-  const [checkFormat, setCheckFormat] = React.useState(true);
-  const [checkTtd, setCheckTtd] = React.useState(true);
-  const [checkPernyataan, setCheckPernyataan] = React.useState(true);
-  const [checkRab, setCheckRab] = React.useState(true);
-  const [checkDrive, setCheckDrive] = React.useState(true);
   const [targetKaprodi, setTargetKaprodi] = React.useState<ProdiType>("TI");
   const [catatanAdmin, setCatatanAdmin] = React.useState("");
 
@@ -120,20 +152,6 @@ export function AdminVerifikasiView() {
     setSelectedProposal(prop);
     setTargetKaprodi(prop.targetKaprodi || prop.prodiCode);
     setCatatanAdmin(prop.catatanAdmin || "");
-    // Reset check state based on current status
-    if (prop.status === "REVISI") {
-      setCheckDrive(false);
-      setCheckFormat(true);
-      setCheckTtd(true);
-      setCheckPernyataan(true);
-      setCheckRab(true);
-    } else {
-      setCheckFormat(true);
-      setCheckTtd(true);
-      setCheckPernyataan(true);
-      setCheckRab(true);
-      setCheckDrive(true);
-    }
   };
 
   const handleCloseModal = () => {
@@ -287,6 +305,7 @@ export function AdminVerifikasiView() {
           <input
             id="filter-keyword"
             type="text"
+            aria-label="Cari kode usulan, judul proposal, atau nama dosen"
             placeholder="Cari kode usulan, judul proposal, atau nama dosen..."
             value={keyword}
             onChange={(e) => setKeyword(e.target.value)}
@@ -299,6 +318,7 @@ export function AdminVerifikasiView() {
           {/* Filter Skema */}
           <select
             id="filter-skema"
+            aria-label="Filter Skema Proposal"
             value={filterSkema}
             onChange={(e) => setFilterSkema(e.target.value)}
             className="px-3 py-2 bg-[#F8FAFC] border border-[#C9D3DF] rounded-xl text-xs sm:text-sm text-[#172B43] font-medium focus:outline-none focus:ring-2 focus:ring-[#0384D6] transition-all cursor-pointer"
@@ -312,18 +332,23 @@ export function AdminVerifikasiView() {
           {/* Filter Prodi */}
           <select
             id="filter-prodi"
+            aria-label="Filter Program Studi"
             value={filterProdi}
             onChange={(e) => setFilterProdi(e.target.value)}
             className="px-3 py-2 bg-[#F8FAFC] border border-[#C9D3DF] rounded-xl text-xs sm:text-sm text-[#172B43] font-medium focus:outline-none focus:ring-2 focus:ring-[#0384D6] transition-all cursor-pointer"
           >
             <option value="all">Semua Program Studi</option>
-            <option value="TI">S1 Teknik Informatika</option>
-            <option value="MI">D3 Manajemen Informatika</option>
+            {prodiList.map((p) => (
+              <option key={p.kode} value={p.kode}>
+                {p.nama}
+              </option>
+            ))}
           </select>
 
           {/* Filter Status */}
           <select
             id="filter-status"
+            aria-label="Filter Status Verifikasi"
             value={filterStatus}
             onChange={(e) => setFilterStatus(e.target.value)}
             className="px-3 py-2 bg-[#F8FAFC] border border-[#C9D3DF] rounded-xl text-xs sm:text-sm text-[#172B43] font-medium focus:outline-none focus:ring-2 focus:ring-[#0384D6] transition-all cursor-pointer"
@@ -350,13 +375,49 @@ export function AdminVerifikasiView() {
               </tr>
             </thead>
             <tbody className="divide-y divide-[#E4E9F0]">
-              {filteredProposals.length === 0 ? (
+              {loading ? (
+                <tr>
+                  <td colSpan={5} className="py-12 text-center text-[#52647A] text-xs">
+                    Memuat data verifikasi berkas...
+                  </td>
+                </tr>
+              ) : errorMsg ? (
+                <tr>
+                  <td colSpan={5} className="py-12 text-center text-xs">
+                    <div className="text-[#B42318] font-semibold mb-2">{errorMsg}</div>
+                    <button
+                      type="button"
+                      onClick={() => setReloadTick((t) => t + 1)}
+                      className="px-3 py-1.5 text-xs font-semibold text-[#043975] bg-white border border-[#C9D3DF] rounded-md hover:bg-[#EAF3FA] cursor-pointer"
+                    >
+                      Coba Lagi
+                    </button>
+                  </td>
+                </tr>
+              ) : filteredProposals.length === 0 ? (
                 <tr>
                   <td colSpan={5} className="py-12 text-center text-[#52647A]">
                     <div className="flex flex-col items-center justify-center gap-2">
                       <Search className="w-8 h-8 text-[#C9D3DF]" />
-                      <p className="font-semibold text-sm">Tidak ada usulan proposal yang cocok</p>
-                      <p className="text-xs">Coba ubah kata kunci pencarian atau sesuaikan opsi filter di atas.</p>
+                      <p className="font-semibold text-sm">
+                        {items.length === 0
+                          ? "Belum ada usulan proposal yang diajukan"
+                          : "Tidak ada usulan proposal yang cocok"}
+                      </p>
+                      {items.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setKeyword("");
+                            setFilterSkema("all");
+                            setFilterProdi("all");
+                            setFilterStatus("all");
+                          }}
+                          className="px-3 py-1 text-xs font-semibold text-[#043975] bg-white border border-[#C9D3DF] rounded-md hover:bg-[#EAF3FA] cursor-pointer"
+                        >
+                          Reset Filter
+                        </button>
+                      )}
                     </div>
                   </td>
                 </tr>
@@ -421,7 +482,9 @@ export function AdminVerifikasiView() {
                         {prop.status === "REVISI" && (
                           <div>
                             <span className="text-xs font-bold text-[#B42318] block">
-                              PERLU REVISI
+                              {(prop as ProposalVerifikasi & { rawStatus?: string }).rawStatus === "DITOLAK"
+                                ? "DITOLAK"
+                                : "PERLU REVISI"}
                             </span>
                             <span className="text-[11px] text-[#52647A]">
                               {prop.statusNote}
@@ -486,7 +549,7 @@ export function AdminVerifikasiView() {
           <span>
             Menampilkan <strong>{filteredProposals.length}</strong> dari total <strong>{items.length}</strong> usulan proposal hibah.
           </span>
-          <span className="text-[11px]">Siklus Hibah Internal T.A. 2025/2026 Genap</span>
+          {activePeriode && <span className="text-[11px]">{activePeriode}</span>}
         </div>
       </div>
 
@@ -527,7 +590,7 @@ export function AdminVerifikasiView() {
               {/* Summary Box */}
               <div className="bg-[#EAF3FA] border border-[#A4C8EB] rounded-xl p-3.5 space-y-2">
                 <div className="flex items-center justify-between text-xs font-bold">
-                  <span className="text-[#0384D6]">{selectedProposal.kode}</span>
+                  <span className="text-[#026AA7]">{selectedProposal.kode}</span>
                   <span className="text-[#52647A]">{selectedProposal.prodiNama}</span>
                 </div>
                 <h4 className="text-xs sm:text-sm font-bold text-[#043975] leading-snug">

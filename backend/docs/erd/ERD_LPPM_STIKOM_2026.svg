@@ -1,0 +1,718 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="2010" height="1920" viewBox="0 0 2010 1920" style="background:#FFFFFF;font-family:DejaVu Sans,Arial,sans-serif;">
+<rect width="100%" height="100%" fill="#FFFFFF"/>
+<text x="1005" y="42" text-anchor="middle" font-size="24" font-weight="700" fill="#043975">Entity Relationship Diagram (ERD) — Sistem Informasi LPPM STIKOM PGRI Banyuwangi</text>
+<text x="1005" y="66" text-anchor="middle" font-size="13" fill="#52647A">19 Entitas · 22 Relasi · 100% Orthogonal 90° Siku-Siku · 0 Garis Bertabrakan · 0 Garis Menabrak Tabel</text>
+<polyline points="640,202 640,580" fill="none" stroke="#0F4C81" stroke-width="1.8" stroke-linejoin="miter"/>
+<line x1="634" y1="211" x2="646" y2="211" stroke="#0F4C81" stroke-width="2"/>
+<line x1="640" y1="568" x2="633" y2="580" stroke="#0F4C81" stroke-width="1.8"/>
+<line x1="640" y1="568" x2="647" y2="580" stroke="#0F4C81" stroke-width="1.8"/>
+<line x1="634" y1="568" x2="646" y2="568" stroke="#0F4C81" stroke-width="1.8"/>
+<rect x="600.2" y="382" width="79.6" height="17" rx="4" fill="#FFFFFF" stroke="#0F4C81" stroke-width="0.9"/>
+<text x="640" y="394" text-anchor="middle" font-size="9.5" font-weight="600" fill="#0F4C81">1:N homebase</text>
+<polyline points="810,150 1615,150 1615,268 1765,268 1765,580" fill="none" stroke="#0F4C81" stroke-width="1.8" stroke-linejoin="miter"/>
+<line x1="819" y1="144" x2="819" y2="156" stroke="#0F4C81" stroke-width="2"/>
+<line x1="1765" y1="568" x2="1758" y2="580" stroke="#0F4C81" stroke-width="1.8"/>
+<line x1="1765" y1="568" x2="1772" y2="580" stroke="#0F4C81" stroke-width="1.8"/>
+<line x1="1759" y1="568" x2="1771" y2="568" stroke="#0F4C81" stroke-width="1.8"/>
+<rect x="1733.9" y="415" width="62.2" height="17" rx="4" fill="#FFFFFF" stroke="#0F4C81" stroke-width="0.9"/>
+<text x="1765" y="427" text-anchor="middle" font-size="9.5" font-weight="600" fill="#0F4C81">1:N prodi</text>
+<polyline points="1865,246 1865,580" fill="none" stroke="#0F4C81" stroke-width="1.8" stroke-linejoin="miter"/>
+<line x1="1859" y1="255" x2="1871" y2="255" stroke="#0F4C81" stroke-width="2"/>
+<line x1="1865" y1="568" x2="1858" y2="580" stroke="#0F4C81" stroke-width="1.8"/>
+<line x1="1865" y1="568" x2="1872" y2="580" stroke="#0F4C81" stroke-width="1.8"/>
+<line x1="1859" y1="568" x2="1871" y2="568" stroke="#0F4C81" stroke-width="1.8"/>
+<rect x="1828.1" y="404" width="73.8" height="17" rx="4" fill="#FFFFFF" stroke="#0F4C81" stroke-width="0.9"/>
+<text x="1865" y="416" text-anchor="middle" font-size="9.5" font-weight="600" fill="#0F4C81">1:N periode</text>
+<polyline points="730,580 730,215 1575,215 1575,296 1705,296 1705,580" fill="none" stroke="#043975" stroke-width="1.8" stroke-linejoin="miter"/>
+<line x1="724" y1="571" x2="736" y2="571" stroke="#043975" stroke-width="2"/>
+<line x1="1705" y1="568" x2="1698" y2="580" stroke="#043975" stroke-width="1.8"/>
+<line x1="1705" y1="568" x2="1712" y2="580" stroke="#043975" stroke-width="1.8"/>
+<line x1="1699" y1="568" x2="1711" y2="568" stroke="#043975" stroke-width="1.8"/>
+<rect x="1673.9" y="429" width="62.2" height="17" rx="4" fill="#FFFFFF" stroke="#043975" stroke-width="0.9"/>
+<text x="1705" y="441" text-anchor="middle" font-size="9.5" font-weight="600" fill="#043975">1:N ketua</text>
+<polyline points="185,1192 185,1270" fill="none" stroke="#6D28D9" stroke-width="1.8" stroke-linejoin="miter"/>
+<line x1="179" y1="1201" x2="191" y2="1201" stroke="#6D28D9" stroke-width="2"/>
+<line x1="185" y1="1258" x2="178" y2="1270" stroke="#6D28D9" stroke-width="1.8"/>
+<line x1="185" y1="1258" x2="192" y2="1270" stroke="#6D28D9" stroke-width="1.8"/>
+<line x1="179" y1="1258" x2="191" y2="1258" stroke="#6D28D9" stroke-width="1.8"/>
+<rect x="148.1" y="1222" width="73.8" height="17" rx="4" fill="#FFFFFF" stroke="#6D28D9" stroke-width="0.9"/>
+<text x="185" y="1234" text-anchor="middle" font-size="9.5" font-weight="600" fill="#6D28D9">1:N jawaban</text>
+<polyline points="1805,946 1805,1140" fill="none" stroke="#043975" stroke-width="1.8" stroke-linejoin="miter"/>
+<line x1="1799" y1="955" x2="1811" y2="955" stroke="#043975" stroke-width="2"/>
+<line x1="1805" y1="1128" x2="1798" y2="1140" stroke="#043975" stroke-width="1.8"/>
+<line x1="1805" y1="1128" x2="1812" y2="1140" stroke="#043975" stroke-width="1.8"/>
+<line x1="1799" y1="1128" x2="1811" y2="1128" stroke="#043975" stroke-width="1.8"/>
+<rect x="1771.0" y="1034" width="68.0" height="17" rx="4" fill="#FFFFFF" stroke="#043975" stroke-width="0.9"/>
+<text x="1805" y="1046" text-anchor="middle" font-size="9.5" font-weight="600" fill="#043975">1:N luaran</text>
+<polyline points="520,635 465,635 465,341 330,341" fill="none" stroke="#1D4ED8" stroke-width="1.8" stroke-linejoin="miter"/>
+<line x1="511" y1="629" x2="511" y2="641" stroke="#1D4ED8" stroke-width="2"/>
+<line x1="342" y1="341" x2="330" y2="334" stroke="#1D4ED8" stroke-width="1.8"/>
+<line x1="342" y1="341" x2="330" y2="348" stroke="#1D4ED8" stroke-width="1.8"/>
+<line x1="342" y1="335" x2="342" y2="347" stroke="#1D4ED8" stroke-width="1.8"/>
+<rect x="332.4" y="332" width="91.2" height="17" rx="4" fill="#FFFFFF" stroke="#1D4ED8" stroke-width="0.9"/>
+<text x="378" y="344" text-anchor="middle" font-size="9.5" font-weight="600" fill="#1D4ED8">1:N multi-role</text>
+<polyline points="520,680 433,680 433,535 330,535" fill="none" stroke="#475569" stroke-width="1.8" stroke-linejoin="miter"/>
+<line x1="511" y1="674" x2="511" y2="686" stroke="#475569" stroke-width="2"/>
+<line x1="342" y1="535" x2="330" y2="528" stroke="#475569" stroke-width="1.8"/>
+<line x1="342" y1="535" x2="330" y2="542" stroke="#475569" stroke-width="1.8"/>
+<line x1="342" y1="529" x2="342" y2="541" stroke="#475569" stroke-width="1.8"/>
+<rect x="338.2" y="526" width="79.6" height="17" rx="4" fill="#FFFFFF" stroke="#475569" stroke-width="0.9"/>
+<text x="378" y="538" text-anchor="middle" font-size="9.5" font-weight="600" fill="#475569">1:N penerima</text>
+<polyline points="520,780 465,780 465,1086 330,1086" fill="none" stroke="#6D28D9" stroke-width="1.8" stroke-linejoin="miter"/>
+<line x1="511" y1="774" x2="511" y2="786" stroke="#6D28D9" stroke-width="2"/>
+<line x1="342" y1="1086" x2="330" y2="1079" stroke="#6D28D9" stroke-width="1.8"/>
+<line x1="342" y1="1086" x2="330" y2="1093" stroke="#6D28D9" stroke-width="1.8"/>
+<line x1="342" y1="1080" x2="342" y2="1092" stroke="#6D28D9" stroke-width="1.8"/>
+<rect x="341.1" y="1077" width="73.8" height="17" rx="4" fill="#FFFFFF" stroke="#6D28D9" stroke-width="0.9"/>
+<text x="378" y="1089" text-anchor="middle" font-size="9.5" font-weight="600" fill="#6D28D9">1:N pembuat</text>
+<polyline points="520,730 433,730 433,808 330,808" fill="none" stroke="#6D28D9" stroke-width="1.8" stroke-linejoin="miter"/>
+<line x1="511" y1="724" x2="511" y2="736" stroke="#6D28D9" stroke-width="2"/>
+<line x1="342" y1="808" x2="330" y2="801" stroke="#6D28D9" stroke-width="1.8"/>
+<line x1="342" y1="808" x2="330" y2="815" stroke="#6D28D9" stroke-width="1.8"/>
+<line x1="342" y1="802" x2="342" y2="814" stroke="#6D28D9" stroke-width="1.8"/>
+<rect x="341.1" y="799" width="73.8" height="17" rx="4" fill="#FFFFFF" stroke="#6D28D9" stroke-width="0.9"/>
+<text x="378" y="811" text-anchor="middle" font-size="9.5" font-weight="600" fill="#6D28D9">1:N penulis</text>
+<polyline points="810,625 865,625 865,331 1080,331" fill="none" stroke="#1D4ED8" stroke-width="1.8" stroke-linejoin="miter"/>
+<line x1="819" y1="619" x2="819" y2="631" stroke="#1D4ED8" stroke-width="2"/>
+<line x1="1068" y1="331" x2="1080" y2="324" stroke="#1D4ED8" stroke-width="1.8"/>
+<line x1="1068" y1="331" x2="1080" y2="338" stroke="#1D4ED8" stroke-width="1.8"/>
+<line x1="1068" y1="325" x2="1068" y2="337" stroke="#1D4ED8" stroke-width="1.8"/>
+<rect x="995.1" y="322" width="73.8" height="17" rx="4" fill="#FFFFFF" stroke="#1D4ED8" stroke-width="0.9"/>
+<text x="1032" y="334" text-anchor="middle" font-size="9.5" font-weight="600" fill="#1D4ED8">1:N anggota</text>
+<polyline points="810,665 897,665 897,535 1080,535" fill="none" stroke="#166534" stroke-width="1.8" stroke-linejoin="miter"/>
+<line x1="819" y1="659" x2="819" y2="671" stroke="#166534" stroke-width="2"/>
+<line x1="1068" y1="535" x2="1080" y2="528" stroke="#166534" stroke-width="1.8"/>
+<line x1="1068" y1="535" x2="1080" y2="542" stroke="#166534" stroke-width="1.8"/>
+<line x1="1068" y1="529" x2="1068" y2="541" stroke="#166534" stroke-width="1.8"/>
+<rect x="983.5" y="526" width="97.0" height="17" rx="4" fill="#FFFFFF" stroke="#166534" stroke-width="0.9"/>
+<text x="1032" y="538" text-anchor="middle" font-size="9.5" font-weight="600" fill="#166534">1:N verifikator</text>
+<polyline points="810,825 865,825 865,1544 1080,1544" fill="none" stroke="#475569" stroke-width="1.8" stroke-linejoin="miter"/>
+<line x1="819" y1="819" x2="819" y2="831" stroke="#475569" stroke-width="2"/>
+<line x1="1068" y1="1544" x2="1080" y2="1537" stroke="#475569" stroke-width="1.8"/>
+<line x1="1068" y1="1544" x2="1080" y2="1551" stroke="#475569" stroke-width="1.8"/>
+<line x1="1068" y1="1538" x2="1068" y2="1550" stroke="#475569" stroke-width="1.8"/>
+<rect x="998.0" y="1535" width="68.0" height="17" rx="4" fill="#FFFFFF" stroke="#475569" stroke-width="0.9"/>
+<text x="1032" y="1547" text-anchor="middle" font-size="9.5" font-weight="600" fill="#475569">1:N pelaku</text>
+<polyline points="810,785 897,785 897,1297 1080,1297" fill="none" stroke="#92400E" stroke-width="1.8" stroke-linejoin="miter"/>
+<line x1="819" y1="779" x2="819" y2="791" stroke="#92400E" stroke-width="2"/>
+<line x1="1068" y1="1297" x2="1080" y2="1290" stroke="#92400E" stroke-width="1.8"/>
+<line x1="1068" y1="1297" x2="1080" y2="1304" stroke="#92400E" stroke-width="1.8"/>
+<line x1="1068" y1="1291" x2="1068" y2="1303" stroke="#92400E" stroke-width="1.8"/>
+<rect x="992.2" y="1288" width="79.6" height="17" rx="4" fill="#FFFFFF" stroke="#92400E" stroke-width="0.9"/>
+<text x="1032" y="1300" text-anchor="middle" font-size="9.5" font-weight="600" fill="#92400E">1:N penerbit</text>
+<polyline points="810,745 929,745 929,1035 1080,1035" fill="none" stroke="#166534" stroke-width="1.8" stroke-linejoin="miter"/>
+<line x1="819" y1="739" x2="819" y2="751" stroke="#166534" stroke-width="2"/>
+<line x1="1068" y1="1035" x2="1080" y2="1028" stroke="#166534" stroke-width="1.8"/>
+<line x1="1068" y1="1035" x2="1080" y2="1042" stroke="#166534" stroke-width="1.8"/>
+<line x1="1068" y1="1029" x2="1068" y2="1041" stroke="#166534" stroke-width="1.8"/>
+<rect x="995.1" y="1026" width="73.8" height="17" rx="4" fill="#FFFFFF" stroke="#166534" stroke-width="0.9"/>
+<text x="1032" y="1038" text-anchor="middle" font-size="9.5" font-weight="600" fill="#166534">1:N pejabat</text>
+<polyline points="810,705 961,705 961,786 1080,786" fill="none" stroke="#166534" stroke-width="1.8" stroke-linejoin="miter"/>
+<line x1="819" y1="699" x2="819" y2="711" stroke="#166534" stroke-width="2"/>
+<line x1="1068" y1="786" x2="1080" y2="779" stroke="#166534" stroke-width="1.8"/>
+<line x1="1068" y1="786" x2="1080" y2="793" stroke="#166534" stroke-width="1.8"/>
+<line x1="1068" y1="780" x2="1068" y2="792" stroke="#166534" stroke-width="1.8"/>
+<rect x="992.2" y="777" width="79.6" height="17" rx="4" fill="#FFFFFF" stroke="#166534" stroke-width="0.9"/>
+<text x="1032" y="789" text-anchor="middle" font-size="9.5" font-weight="600" fill="#166534">1:N reviewer</text>
+<polyline points="1660,640 1605,640 1605,331 1370,331" fill="none" stroke="#043975" stroke-width="1.8" stroke-linejoin="miter"/>
+<line x1="1651" y1="634" x2="1651" y2="646" stroke="#043975" stroke-width="2"/>
+<line x1="1382" y1="331" x2="1370" y2="324" stroke="#043975" stroke-width="1.8"/>
+<line x1="1382" y1="331" x2="1370" y2="338" stroke="#043975" stroke-width="1.8"/>
+<line x1="1382" y1="325" x2="1382" y2="337" stroke="#043975" stroke-width="1.8"/>
+<rect x="1392.7" y="322" width="50.6" height="17" rx="4" fill="#FFFFFF" stroke="#043975" stroke-width="0.9"/>
+<text x="1418" y="334" text-anchor="middle" font-size="9.5" font-weight="600" fill="#043975">1:N tim</text>
+<polyline points="1660,690 1573,690 1573,535 1370,535" fill="none" stroke="#166534" stroke-width="1.8" stroke-linejoin="miter"/>
+<line x1="1651" y1="684" x2="1651" y2="696" stroke="#166534" stroke-width="2"/>
+<line x1="1382" y1="535" x2="1370" y2="528" stroke="#166534" stroke-width="1.8"/>
+<line x1="1382" y1="535" x2="1370" y2="542" stroke="#166534" stroke-width="1.8"/>
+<line x1="1382" y1="529" x2="1382" y2="541" stroke="#166534" stroke-width="1.8"/>
+<rect x="1372.4" y="526" width="91.2" height="17" rx="4" fill="#FFFFFF" stroke="#166534" stroke-width="0.9"/>
+<text x="1418" y="538" text-anchor="middle" font-size="9.5" font-weight="600" fill="#166534">1:N verifikasi</text>
+<polyline points="1660,890 1605,890 1605,1544 1370,1544" fill="none" stroke="#475569" stroke-width="1.8" stroke-linejoin="miter"/>
+<line x1="1651" y1="884" x2="1651" y2="896" stroke="#475569" stroke-width="2"/>
+<line x1="1382" y1="1544" x2="1370" y2="1537" stroke="#475569" stroke-width="1.8"/>
+<line x1="1382" y1="1544" x2="1370" y2="1551" stroke="#475569" stroke-width="1.8"/>
+<line x1="1382" y1="1538" x2="1382" y2="1550" stroke="#475569" stroke-width="1.8"/>
+<rect x="1386.9" y="1535" width="62.2" height="17" rx="4" fill="#FFFFFF" stroke="#475569" stroke-width="0.9"/>
+<text x="1418" y="1547" text-anchor="middle" font-size="9.5" font-weight="600" fill="#475569">1:N audit</text>
+<polyline points="1660,840 1573,840 1573,1297 1370,1297" fill="none" stroke="#92400E" stroke-width="1.8" stroke-linejoin="miter"/>
+<line x1="1651" y1="834" x2="1651" y2="846" stroke="#92400E" stroke-width="2"/>
+<line x1="1378" y1="1291" x2="1378" y2="1303" stroke="#92400E" stroke-width="2"/>
+<line x1="1383" y1="1291" x2="1383" y2="1303" stroke="#92400E" stroke-width="2"/>
+<rect x="1381.1" y="1288" width="73.8" height="17" rx="4" fill="#FFFFFF" stroke="#92400E" stroke-width="0.9"/>
+<text x="1418" y="1300" text-anchor="middle" font-size="9.5" font-weight="600" fill="#92400E">1:1 SK &amp; ST</text>
+<polyline points="1660,790 1541,790 1541,1035 1370,1035" fill="none" stroke="#166534" stroke-width="1.8" stroke-linejoin="miter"/>
+<line x1="1651" y1="784" x2="1651" y2="796" stroke="#166534" stroke-width="2"/>
+<line x1="1378" y1="1029" x2="1378" y2="1041" stroke="#166534" stroke-width="2"/>
+<line x1="1383" y1="1029" x2="1383" y2="1041" stroke="#166534" stroke-width="2"/>
+<rect x="1369.5" y="1026" width="97.0" height="17" rx="4" fill="#FFFFFF" stroke="#166534" stroke-width="0.9"/>
+<text x="1418" y="1038" text-anchor="middle" font-size="9.5" font-weight="600" fill="#166534">1:1 konsolidasi</text>
+<polyline points="1660,740 1509,740 1509,786 1370,786" fill="none" stroke="#166534" stroke-width="1.8" stroke-linejoin="miter"/>
+<line x1="1651" y1="734" x2="1651" y2="746" stroke="#166534" stroke-width="2"/>
+<line x1="1382" y1="786" x2="1370" y2="779" stroke="#166534" stroke-width="1.8"/>
+<line x1="1382" y1="786" x2="1370" y2="793" stroke="#166534" stroke-width="1.8"/>
+<line x1="1382" y1="780" x2="1382" y2="792" stroke="#166534" stroke-width="1.8"/>
+<rect x="1381.1" y="777" width="73.8" height="17" rx="4" fill="#FFFFFF" stroke="#166534" stroke-width="0.9"/>
+<text x="1418" y="789" text-anchor="middle" font-size="9.5" font-weight="600" fill="#166534">1:N R1 &amp; R2</text>
+<g>
+<rect x="520" y="100" width="290" height="102" rx="6" fill="#FFFFFF" stroke="#0F4C81" stroke-width="1.8"/>
+<path d="M 526 100 H 804 Q 810 100 810 106 V 130 H 520 V 106 Q 520 100 526 100 Z" fill="#0F4C81"/>
+<text x="530" y="120" font-size="12" font-weight="700" fill="#FFFFFF">program_studi</text>
+<text x="800" y="120" text-anchor="end" font-size="10" fill="#E2E8F0">[MASTER]</text>
+<rect x="521" y="130" width="288" height="22" fill="#EAF3FA"/>
+<text x="528" y="145" font-size="9.5" font-weight="700" fill="#B45309">PK</text>
+<text x="568" y="145" font-size="10.5" font-weight="600" fill="#0F172A">id</text>
+<text x="802" y="145" text-anchor="end" font-size="9.5" fill="#475569">VARCHAR(36)</text>
+<rect x="521" y="152" width="288" height="22" fill="#FFFFFF"/>
+<text x="528" y="167" font-size="9.5" font-weight="700" fill="#7C3AED">UK</text>
+<text x="568" y="167" font-size="10.5" font-weight="600" fill="#0F172A">kode</text>
+<text x="802" y="167" text-anchor="end" font-size="9.5" fill="#475569">VARCHAR(20)</text>
+<rect x="521" y="174" width="288" height="22" fill="#EAF3FA"/>
+<text x="568" y="189" font-size="10.5" font-weight="600" fill="#0F172A">nama</text>
+<text x="802" y="189" text-anchor="end" font-size="9.5" fill="#475569">VARCHAR(100)</text>
+</g>
+<g>
+<rect x="1660" y="100" width="290" height="146" rx="6" fill="#FFFFFF" stroke="#0F4C81" stroke-width="1.8"/>
+<path d="M 1666 100 H 1944 Q 1950 100 1950 106 V 130 H 1660 V 106 Q 1660 100 1666 100 Z" fill="#0F4C81"/>
+<text x="1670" y="120" font-size="12" font-weight="700" fill="#FFFFFF">periode_akademik</text>
+<text x="1940" y="120" text-anchor="end" font-size="10" fill="#E2E8F0">[MASTER]</text>
+<rect x="1661" y="130" width="288" height="22" fill="#EAF3FA"/>
+<text x="1668" y="145" font-size="9.5" font-weight="700" fill="#B45309">PK</text>
+<text x="1708" y="145" font-size="10.5" font-weight="600" fill="#0F172A">id</text>
+<text x="1942" y="145" text-anchor="end" font-size="9.5" fill="#475569">VARCHAR(36)</text>
+<rect x="1661" y="152" width="288" height="22" fill="#FFFFFF"/>
+<text x="1708" y="167" font-size="10.5" font-weight="600" fill="#0F172A">nama</text>
+<text x="1942" y="167" text-anchor="end" font-size="9.5" fill="#475569">VARCHAR(50)</text>
+<rect x="1661" y="174" width="288" height="22" fill="#EAF3FA"/>
+<text x="1708" y="189" font-size="10.5" font-weight="600" fill="#0F172A">tahun_mulai</text>
+<text x="1942" y="189" text-anchor="end" font-size="9.5" fill="#475569">INT</text>
+<rect x="1661" y="196" width="288" height="22" fill="#FFFFFF"/>
+<text x="1708" y="211" font-size="10.5" font-weight="600" fill="#0F172A">tahun_selesai</text>
+<text x="1942" y="211" text-anchor="end" font-size="9.5" fill="#475569">INT</text>
+<rect x="1661" y="218" width="288" height="22" fill="#EAF3FA"/>
+<text x="1708" y="233" font-size="10.5" font-weight="600" fill="#0F172A">is_active</text>
+<text x="1942" y="233" text-anchor="end" font-size="9.5" fill="#475569">BOOLEAN</text>
+</g>
+<g>
+<rect x="520" y="1300" width="290" height="190" rx="6" fill="#FFFFFF" stroke="#0F4C81" stroke-width="1.8"/>
+<path d="M 526 1300 H 804 Q 810 1300 810 1306 V 1330 H 520 V 1306 Q 520 1300 526 1300 Z" fill="#0F4C81"/>
+<text x="530" y="1320" font-size="12" font-weight="700" fill="#FFFFFF">form_field_configs</text>
+<text x="800" y="1320" text-anchor="end" font-size="10" fill="#E2E8F0">[MASTER]</text>
+<rect x="521" y="1330" width="288" height="22" fill="#EAF3FA"/>
+<text x="528" y="1345" font-size="9.5" font-weight="700" fill="#B45309">PK</text>
+<text x="568" y="1345" font-size="10.5" font-weight="600" fill="#0F172A">id</text>
+<text x="802" y="1345" text-anchor="end" font-size="9.5" fill="#475569">VARCHAR(36)</text>
+<rect x="521" y="1352" width="288" height="22" fill="#FFFFFF"/>
+<text x="528" y="1367" font-size="9.5" font-weight="700" fill="#7C3AED">UK</text>
+<text x="568" y="1367" font-size="10.5" font-weight="600" fill="#0F172A">jenis_proposal</text>
+<text x="802" y="1367" text-anchor="end" font-size="9.5" fill="#475569">ENUM</text>
+<rect x="521" y="1374" width="288" height="22" fill="#EAF3FA"/>
+<text x="528" y="1389" font-size="9.5" font-weight="700" fill="#7C3AED">UK</text>
+<text x="568" y="1389" font-size="10.5" font-weight="600" fill="#0F172A">label</text>
+<text x="802" y="1389" text-anchor="end" font-size="9.5" fill="#475569">VARCHAR(150)</text>
+<rect x="521" y="1396" width="288" height="22" fill="#FFFFFF"/>
+<text x="568" y="1411" font-size="10.5" font-weight="600" fill="#0F172A">tipe_input</text>
+<text x="802" y="1411" text-anchor="end" font-size="9.5" fill="#475569">VARCHAR(50)</text>
+<rect x="521" y="1418" width="288" height="22" fill="#EAF3FA"/>
+<text x="568" y="1433" font-size="10.5" font-weight="600" fill="#0F172A">opsi</text>
+<text x="802" y="1433" text-anchor="end" font-size="9.5" fill="#475569">JSON</text>
+<rect x="521" y="1440" width="288" height="22" fill="#FFFFFF"/>
+<text x="568" y="1455" font-size="10.5" font-weight="600" fill="#0F172A">wajib</text>
+<text x="802" y="1455" text-anchor="end" font-size="9.5" fill="#475569">BOOLEAN</text>
+<rect x="521" y="1462" width="288" height="22" fill="#EAF3FA"/>
+<text x="568" y="1477" font-size="10.5" font-weight="600" fill="#0F172A">urutan</text>
+<text x="802" y="1477" text-anchor="end" font-size="9.5" fill="#475569">INT</text>
+</g>
+<g>
+<rect x="520" y="580" width="290" height="256" rx="6" fill="#FFFFFF" stroke="#1D4ED8" stroke-width="1.8"/>
+<path d="M 526 580 H 804 Q 810 580 810 586 V 610 H 520 V 586 Q 520 580 526 580 Z" fill="#1D4ED8"/>
+<text x="530" y="600" font-size="12" font-weight="700" fill="#FFFFFF">users</text>
+<text x="800" y="600" text-anchor="end" font-size="10" fill="#E2E8F0">[AUTH]</text>
+<rect x="521" y="610" width="288" height="22" fill="#EFF6FF"/>
+<text x="528" y="625" font-size="9.5" font-weight="700" fill="#B45309">PK</text>
+<text x="568" y="625" font-size="10.5" font-weight="600" fill="#0F172A">id</text>
+<text x="802" y="625" text-anchor="end" font-size="9.5" fill="#475569">VARCHAR(36)</text>
+<rect x="521" y="632" width="288" height="22" fill="#FFFFFF"/>
+<text x="528" y="647" font-size="9.5" font-weight="700" fill="#7C3AED">UK</text>
+<text x="568" y="647" font-size="10.5" font-weight="600" fill="#0F172A">nidn</text>
+<text x="802" y="647" text-anchor="end" font-size="9.5" fill="#475569">VARCHAR(20)</text>
+<rect x="521" y="654" width="288" height="22" fill="#EFF6FF"/>
+<text x="568" y="669" font-size="10.5" font-weight="600" fill="#0F172A">nama</text>
+<text x="802" y="669" text-anchor="end" font-size="9.5" fill="#475569">VARCHAR(150)</text>
+<rect x="521" y="676" width="288" height="22" fill="#FFFFFF"/>
+<text x="568" y="691" font-size="10.5" font-weight="600" fill="#0F172A">email</text>
+<text x="802" y="691" text-anchor="end" font-size="9.5" fill="#475569">VARCHAR(150)</text>
+<rect x="521" y="698" width="288" height="22" fill="#EFF6FF"/>
+<text x="568" y="713" font-size="10.5" font-weight="600" fill="#0F172A">password_hash</text>
+<text x="802" y="713" text-anchor="end" font-size="9.5" fill="#475569">VARCHAR(255)</text>
+<rect x="521" y="720" width="288" height="22" fill="#FFFFFF"/>
+<text x="568" y="735" font-size="10.5" font-weight="600" fill="#0F172A">foto</text>
+<text x="802" y="735" text-anchor="end" font-size="9.5" fill="#475569">VARCHAR(255)</text>
+<rect x="521" y="742" width="288" height="22" fill="#EFF6FF"/>
+<text x="528" y="757" font-size="9.5" font-weight="700" fill="#0369A1">FK</text>
+<text x="568" y="757" font-size="10.5" font-weight="600" fill="#0F172A">program_studi_id</text>
+<text x="802" y="757" text-anchor="end" font-size="9.5" fill="#475569">VARCHAR(36)</text>
+<rect x="521" y="764" width="288" height="22" fill="#FFFFFF"/>
+<text x="568" y="779" font-size="10.5" font-weight="600" fill="#0F172A">status</text>
+<text x="802" y="779" text-anchor="end" font-size="9.5" fill="#475569">ENUM</text>
+<rect x="521" y="786" width="288" height="22" fill="#EFF6FF"/>
+<text x="568" y="801" font-size="10.5" font-weight="600" fill="#0F172A">created_at</text>
+<text x="802" y="801" text-anchor="end" font-size="9.5" fill="#475569">DATETIME</text>
+<rect x="521" y="808" width="288" height="22" fill="#FFFFFF"/>
+<text x="568" y="823" font-size="10.5" font-weight="600" fill="#0F172A">updated_at</text>
+<text x="802" y="823" text-anchor="end" font-size="9.5" fill="#475569">DATETIME</text>
+</g>
+<g>
+<rect x="40" y="290" width="290" height="102" rx="6" fill="#FFFFFF" stroke="#1D4ED8" stroke-width="1.8"/>
+<path d="M 46 290 H 324 Q 330 290 330 296 V 320 H 40 V 296 Q 40 290 46 290 Z" fill="#1D4ED8"/>
+<text x="50" y="310" font-size="12" font-weight="700" fill="#FFFFFF">user_roles</text>
+<text x="320" y="310" text-anchor="end" font-size="10" fill="#E2E8F0">[AUTH]</text>
+<rect x="41" y="320" width="288" height="22" fill="#EFF6FF"/>
+<text x="48" y="335" font-size="9.5" font-weight="700" fill="#B45309">PK</text>
+<text x="88" y="335" font-size="10.5" font-weight="600" fill="#0F172A">id</text>
+<text x="322" y="335" text-anchor="end" font-size="9.5" fill="#475569">VARCHAR(36)</text>
+<rect x="41" y="342" width="288" height="22" fill="#FFFFFF"/>
+<text x="48" y="357" font-size="9.5" font-weight="700" fill="#0369A1">FK</text>
+<text x="88" y="357" font-size="10.5" font-weight="600" fill="#0F172A">user_id</text>
+<text x="322" y="357" text-anchor="end" font-size="9.5" fill="#475569">VARCHAR(36)</text>
+<rect x="41" y="364" width="288" height="22" fill="#EFF6FF"/>
+<text x="48" y="379" font-size="9.5" font-weight="700" fill="#7C3AED">UK</text>
+<text x="88" y="379" font-size="10.5" font-weight="600" fill="#0F172A">role</text>
+<text x="322" y="379" text-anchor="end" font-size="9.5" fill="#475569">ENUM</text>
+</g>
+<g>
+<rect x="1660" y="580" width="290" height="366" rx="6" fill="#FFFFFF" stroke="#043975" stroke-width="1.8"/>
+<path d="M 1666 580 H 1944 Q 1950 580 1950 586 V 610 H 1660 V 586 Q 1660 580 1666 580 Z" fill="#043975"/>
+<text x="1670" y="600" font-size="12" font-weight="700" fill="#FFFFFF">proposals</text>
+<text x="1940" y="600" text-anchor="end" font-size="10" fill="#E2E8F0">[CORE]</text>
+<rect x="1661" y="610" width="288" height="22" fill="#E0EEF8"/>
+<text x="1668" y="625" font-size="9.5" font-weight="700" fill="#B45309">PK</text>
+<text x="1708" y="625" font-size="10.5" font-weight="600" fill="#0F172A">id</text>
+<text x="1942" y="625" text-anchor="end" font-size="9.5" fill="#475569">VARCHAR(36)</text>
+<rect x="1661" y="632" width="288" height="22" fill="#FFFFFF"/>
+<text x="1668" y="647" font-size="9.5" font-weight="700" fill="#0369A1">FK</text>
+<text x="1708" y="647" font-size="10.5" font-weight="600" fill="#0F172A">dosen_id</text>
+<text x="1942" y="647" text-anchor="end" font-size="9.5" fill="#475569">VARCHAR(36)</text>
+<rect x="1661" y="654" width="288" height="22" fill="#E0EEF8"/>
+<text x="1668" y="669" font-size="9.5" font-weight="700" fill="#0369A1">FK</text>
+<text x="1708" y="669" font-size="10.5" font-weight="600" fill="#0F172A">program_studi_id</text>
+<text x="1942" y="669" text-anchor="end" font-size="9.5" fill="#475569">VARCHAR(36)</text>
+<rect x="1661" y="676" width="288" height="22" fill="#FFFFFF"/>
+<text x="1668" y="691" font-size="9.5" font-weight="700" fill="#0369A1">FK</text>
+<text x="1708" y="691" font-size="10.5" font-weight="600" fill="#0F172A">periode_id</text>
+<text x="1942" y="691" text-anchor="end" font-size="9.5" fill="#475569">VARCHAR(36)</text>
+<rect x="1661" y="698" width="288" height="22" fill="#E0EEF8"/>
+<text x="1708" y="713" font-size="10.5" font-weight="600" fill="#0F172A">jenis</text>
+<text x="1942" y="713" text-anchor="end" font-size="9.5" fill="#475569">ENUM</text>
+<rect x="1661" y="720" width="288" height="22" fill="#FFFFFF"/>
+<text x="1708" y="735" font-size="10.5" font-weight="600" fill="#0F172A">judul</text>
+<text x="1942" y="735" text-anchor="end" font-size="9.5" fill="#475569">VARCHAR(255)</text>
+<rect x="1661" y="742" width="288" height="22" fill="#E0EEF8"/>
+<text x="1708" y="757" font-size="10.5" font-weight="600" fill="#0F172A">abstrak</text>
+<text x="1942" y="757" text-anchor="end" font-size="9.5" fill="#475569">TEXT</text>
+<rect x="1661" y="764" width="288" height="22" fill="#FFFFFF"/>
+<text x="1708" y="779" font-size="10.5" font-weight="600" fill="#0F172A">anggaran</text>
+<text x="1942" y="779" text-anchor="end" font-size="9.5" fill="#475569">DECIMAL(14,2)</text>
+<rect x="1661" y="786" width="288" height="22" fill="#E0EEF8"/>
+<text x="1708" y="801" font-size="10.5" font-weight="600" fill="#0F172A">sumber_dana</text>
+<text x="1942" y="801" text-anchor="end" font-size="9.5" fill="#475569">ENUM</text>
+<rect x="1661" y="808" width="288" height="22" fill="#FFFFFF"/>
+<text x="1708" y="823" font-size="10.5" font-weight="600" fill="#0F172A">field_tambahan</text>
+<text x="1942" y="823" text-anchor="end" font-size="9.5" fill="#475569">JSON</text>
+<rect x="1661" y="830" width="288" height="22" fill="#E0EEF8"/>
+<text x="1708" y="845" font-size="10.5" font-weight="600" fill="#0F172A">link_laporan_kemajuan</text>
+<text x="1942" y="845" text-anchor="end" font-size="9.5" fill="#475569">VARCHAR(255)</text>
+<rect x="1661" y="852" width="288" height="22" fill="#FFFFFF"/>
+<text x="1708" y="867" font-size="10.5" font-weight="600" fill="#0F172A">link_laporan_akhir</text>
+<text x="1942" y="867" text-anchor="end" font-size="9.5" fill="#475569">VARCHAR(255)</text>
+<rect x="1661" y="874" width="288" height="22" fill="#E0EEF8"/>
+<text x="1708" y="889" font-size="10.5" font-weight="600" fill="#0F172A">status</text>
+<text x="1942" y="889" text-anchor="end" font-size="9.5" fill="#475569">ENUM</text>
+<rect x="1661" y="896" width="288" height="22" fill="#FFFFFF"/>
+<text x="1708" y="911" font-size="10.5" font-weight="600" fill="#0F172A">created_at</text>
+<text x="1942" y="911" text-anchor="end" font-size="9.5" fill="#475569">DATETIME</text>
+<rect x="1661" y="918" width="288" height="22" fill="#E0EEF8"/>
+<text x="1708" y="933" font-size="10.5" font-weight="600" fill="#0F172A">updated_at</text>
+<text x="1942" y="933" text-anchor="end" font-size="9.5" fill="#475569">DATETIME</text>
+</g>
+<g>
+<rect x="1080" y="280" width="290" height="102" rx="6" fill="#FFFFFF" stroke="#043975" stroke-width="1.8"/>
+<path d="M 1086 280 H 1364 Q 1370 280 1370 286 V 310 H 1080 V 286 Q 1080 280 1086 280 Z" fill="#043975"/>
+<text x="1090" y="300" font-size="12" font-weight="700" fill="#FFFFFF">proposal_members</text>
+<text x="1360" y="300" text-anchor="end" font-size="10" fill="#E2E8F0">[CORE]</text>
+<rect x="1081" y="310" width="288" height="22" fill="#E0EEF8"/>
+<text x="1088" y="325" font-size="9.5" font-weight="700" fill="#B45309">PK</text>
+<text x="1128" y="325" font-size="10.5" font-weight="600" fill="#0F172A">id</text>
+<text x="1362" y="325" text-anchor="end" font-size="9.5" fill="#475569">VARCHAR(36)</text>
+<rect x="1081" y="332" width="288" height="22" fill="#FFFFFF"/>
+<text x="1088" y="347" font-size="9.5" font-weight="700" fill="#0369A1">FK</text>
+<text x="1128" y="347" font-size="10.5" font-weight="600" fill="#0F172A">proposal_id</text>
+<text x="1362" y="347" text-anchor="end" font-size="9.5" fill="#475569">VARCHAR(36)</text>
+<rect x="1081" y="354" width="288" height="22" fill="#E0EEF8"/>
+<text x="1088" y="369" font-size="9.5" font-weight="700" fill="#0369A1">FK</text>
+<text x="1128" y="369" font-size="10.5" font-weight="600" fill="#0F172A">user_id</text>
+<text x="1362" y="369" text-anchor="end" font-size="9.5" fill="#475569">VARCHAR(36)</text>
+</g>
+<g>
+<rect x="1660" y="1140" width="290" height="212" rx="6" fill="#FFFFFF" stroke="#043975" stroke-width="1.8"/>
+<path d="M 1666 1140 H 1944 Q 1950 1140 1950 1146 V 1170 H 1660 V 1146 Q 1660 1140 1666 1140 Z" fill="#043975"/>
+<text x="1670" y="1160" font-size="12" font-weight="700" fill="#FFFFFF">luaran</text>
+<text x="1940" y="1160" text-anchor="end" font-size="10" fill="#E2E8F0">[CORE]</text>
+<rect x="1661" y="1170" width="288" height="22" fill="#E0EEF8"/>
+<text x="1668" y="1185" font-size="9.5" font-weight="700" fill="#B45309">PK</text>
+<text x="1708" y="1185" font-size="10.5" font-weight="600" fill="#0F172A">id</text>
+<text x="1942" y="1185" text-anchor="end" font-size="9.5" fill="#475569">VARCHAR(36)</text>
+<rect x="1661" y="1192" width="288" height="22" fill="#FFFFFF"/>
+<text x="1668" y="1207" font-size="9.5" font-weight="700" fill="#0369A1">FK</text>
+<text x="1708" y="1207" font-size="10.5" font-weight="600" fill="#0F172A">proposal_id</text>
+<text x="1942" y="1207" text-anchor="end" font-size="9.5" fill="#475569">VARCHAR(36)</text>
+<rect x="1661" y="1214" width="288" height="22" fill="#E0EEF8"/>
+<text x="1708" y="1229" font-size="10.5" font-weight="600" fill="#0F172A">nama_jurnal</text>
+<text x="1942" y="1229" text-anchor="end" font-size="9.5" fill="#475569">VARCHAR(200)</text>
+<rect x="1661" y="1236" width="288" height="22" fill="#FFFFFF"/>
+<text x="1708" y="1251" font-size="10.5" font-weight="600" fill="#0F172A">volume</text>
+<text x="1942" y="1251" text-anchor="end" font-size="9.5" fill="#475569">VARCHAR(20)</text>
+<rect x="1661" y="1258" width="288" height="22" fill="#E0EEF8"/>
+<text x="1708" y="1273" font-size="10.5" font-weight="600" fill="#0F172A">nomor</text>
+<text x="1942" y="1273" text-anchor="end" font-size="9.5" fill="#475569">VARCHAR(20)</text>
+<rect x="1661" y="1280" width="288" height="22" fill="#FFFFFF"/>
+<text x="1708" y="1295" font-size="10.5" font-weight="600" fill="#0F172A">tahun</text>
+<text x="1942" y="1295" text-anchor="end" font-size="9.5" fill="#475569">INT</text>
+<rect x="1661" y="1302" width="288" height="22" fill="#E0EEF8"/>
+<text x="1708" y="1317" font-size="10.5" font-weight="600" fill="#0F172A">field_tambahan</text>
+<text x="1942" y="1317" text-anchor="end" font-size="9.5" fill="#475569">JSON</text>
+<rect x="1661" y="1324" width="288" height="22" fill="#FFFFFF"/>
+<text x="1708" y="1339" font-size="10.5" font-weight="600" fill="#0F172A">created_at</text>
+<text x="1942" y="1339" text-anchor="end" font-size="9.5" fill="#475569">DATETIME</text>
+</g>
+<g>
+<rect x="1080" y="440" width="290" height="190" rx="6" fill="#FFFFFF" stroke="#166534" stroke-width="1.8"/>
+<path d="M 1086 440 H 1364 Q 1370 440 1370 446 V 470 H 1080 V 446 Q 1080 440 1086 440 Z" fill="#166534"/>
+<text x="1090" y="460" font-size="12" font-weight="700" fill="#FFFFFF">verifications</text>
+<text x="1360" y="460" text-anchor="end" font-size="10" fill="#E2E8F0">[REVIEW]</text>
+<rect x="1081" y="470" width="288" height="22" fill="#ECFDF5"/>
+<text x="1088" y="485" font-size="9.5" font-weight="700" fill="#B45309">PK</text>
+<text x="1128" y="485" font-size="10.5" font-weight="600" fill="#0F172A">id</text>
+<text x="1362" y="485" text-anchor="end" font-size="9.5" fill="#475569">VARCHAR(36)</text>
+<rect x="1081" y="492" width="288" height="22" fill="#FFFFFF"/>
+<text x="1088" y="507" font-size="9.5" font-weight="700" fill="#0369A1">FK</text>
+<text x="1128" y="507" font-size="10.5" font-weight="600" fill="#0F172A">proposal_id</text>
+<text x="1362" y="507" text-anchor="end" font-size="9.5" fill="#475569">VARCHAR(36)</text>
+<rect x="1081" y="514" width="288" height="22" fill="#ECFDF5"/>
+<text x="1088" y="529" font-size="9.5" font-weight="700" fill="#7C3AED">UK</text>
+<text x="1128" y="529" font-size="10.5" font-weight="600" fill="#0F172A">tahap</text>
+<text x="1362" y="529" text-anchor="end" font-size="9.5" fill="#475569">ENUM</text>
+<rect x="1081" y="536" width="288" height="22" fill="#FFFFFF"/>
+<text x="1088" y="551" font-size="9.5" font-weight="700" fill="#0369A1">FK</text>
+<text x="1128" y="551" font-size="10.5" font-weight="600" fill="#0F172A">verifikator_id</text>
+<text x="1362" y="551" text-anchor="end" font-size="9.5" fill="#475569">VARCHAR(36)</text>
+<rect x="1081" y="558" width="288" height="22" fill="#ECFDF5"/>
+<text x="1128" y="573" font-size="10.5" font-weight="600" fill="#0F172A">keputusan</text>
+<text x="1362" y="573" text-anchor="end" font-size="9.5" fill="#475569">ENUM</text>
+<rect x="1081" y="580" width="288" height="22" fill="#FFFFFF"/>
+<text x="1128" y="595" font-size="10.5" font-weight="600" fill="#0F172A">catatan</text>
+<text x="1362" y="595" text-anchor="end" font-size="9.5" fill="#475569">TEXT</text>
+<rect x="1081" y="602" width="288" height="22" fill="#ECFDF5"/>
+<text x="1128" y="617" font-size="10.5" font-weight="600" fill="#0F172A">created_at</text>
+<text x="1362" y="617" text-anchor="end" font-size="9.5" fill="#475569">DATETIME</text>
+</g>
+<g>
+<rect x="1080" y="680" width="290" height="212" rx="6" fill="#FFFFFF" stroke="#166534" stroke-width="1.8"/>
+<path d="M 1086 680 H 1364 Q 1370 680 1370 686 V 710 H 1080 V 686 Q 1080 680 1086 680 Z" fill="#166534"/>
+<text x="1090" y="700" font-size="12" font-weight="700" fill="#FFFFFF">reviews</text>
+<text x="1360" y="700" text-anchor="end" font-size="10" fill="#E2E8F0">[REVIEW]</text>
+<rect x="1081" y="710" width="288" height="22" fill="#ECFDF5"/>
+<text x="1088" y="725" font-size="9.5" font-weight="700" fill="#B45309">PK</text>
+<text x="1128" y="725" font-size="10.5" font-weight="600" fill="#0F172A">id</text>
+<text x="1362" y="725" text-anchor="end" font-size="9.5" fill="#475569">VARCHAR(36)</text>
+<rect x="1081" y="732" width="288" height="22" fill="#FFFFFF"/>
+<text x="1088" y="747" font-size="9.5" font-weight="700" fill="#0369A1">FK</text>
+<text x="1128" y="747" font-size="10.5" font-weight="600" fill="#0F172A">proposal_id</text>
+<text x="1362" y="747" text-anchor="end" font-size="9.5" fill="#475569">VARCHAR(36)</text>
+<rect x="1081" y="754" width="288" height="22" fill="#ECFDF5"/>
+<text x="1088" y="769" font-size="9.5" font-weight="700" fill="#0369A1">FK</text>
+<text x="1128" y="769" font-size="10.5" font-weight="600" fill="#0F172A">reviewer_id</text>
+<text x="1362" y="769" text-anchor="end" font-size="9.5" fill="#475569">VARCHAR(36)</text>
+<rect x="1081" y="776" width="288" height="22" fill="#FFFFFF"/>
+<text x="1088" y="791" font-size="9.5" font-weight="700" fill="#7C3AED">UK</text>
+<text x="1128" y="791" font-size="10.5" font-weight="600" fill="#0F172A">urutan_reviewer</text>
+<text x="1362" y="791" text-anchor="end" font-size="9.5" fill="#475569">INT</text>
+<rect x="1081" y="798" width="288" height="22" fill="#ECFDF5"/>
+<text x="1128" y="813" font-size="10.5" font-weight="600" fill="#0F172A">skor</text>
+<text x="1362" y="813" text-anchor="end" font-size="9.5" fill="#475569">INT</text>
+<rect x="1081" y="820" width="288" height="22" fill="#FFFFFF"/>
+<text x="1128" y="835" font-size="10.5" font-weight="600" fill="#0F172A">rekomendasi</text>
+<text x="1362" y="835" text-anchor="end" font-size="9.5" fill="#475569">ENUM</text>
+<rect x="1081" y="842" width="288" height="22" fill="#ECFDF5"/>
+<text x="1128" y="857" font-size="10.5" font-weight="600" fill="#0F172A">catatan</text>
+<text x="1362" y="857" text-anchor="end" font-size="9.5" fill="#475569">TEXT</text>
+<rect x="1081" y="864" width="288" height="22" fill="#FFFFFF"/>
+<text x="1128" y="879" font-size="10.5" font-weight="600" fill="#0F172A">created_at</text>
+<text x="1362" y="879" text-anchor="end" font-size="9.5" fill="#475569">DATETIME</text>
+</g>
+<g>
+<rect x="1080" y="940" width="290" height="190" rx="6" fill="#FFFFFF" stroke="#166534" stroke-width="1.8"/>
+<path d="M 1086 940 H 1364 Q 1370 940 1370 946 V 970 H 1080 V 946 Q 1080 940 1086 940 Z" fill="#166534"/>
+<text x="1090" y="960" font-size="12" font-weight="700" fill="#FFFFFF">review_evaluations</text>
+<text x="1360" y="960" text-anchor="end" font-size="10" fill="#E2E8F0">[REVIEW]</text>
+<rect x="1081" y="970" width="288" height="22" fill="#ECFDF5"/>
+<text x="1088" y="985" font-size="9.5" font-weight="700" fill="#B45309">PK</text>
+<text x="1128" y="985" font-size="10.5" font-weight="600" fill="#0F172A">id</text>
+<text x="1362" y="985" text-anchor="end" font-size="9.5" fill="#475569">VARCHAR(36)</text>
+<rect x="1081" y="992" width="288" height="22" fill="#FFFFFF"/>
+<text x="1088" y="1007" font-size="9.5" font-weight="700" fill="#0369A1">FK,UK</text>
+<text x="1128" y="1007" font-size="10.5" font-weight="600" fill="#0F172A">proposal_id</text>
+<text x="1362" y="1007" text-anchor="end" font-size="9.5" fill="#475569">VARCHAR(36)</text>
+<rect x="1081" y="1014" width="288" height="22" fill="#ECFDF5"/>
+<text x="1128" y="1029" font-size="10.5" font-weight="600" fill="#0F172A">hasil_kombinasi</text>
+<text x="1362" y="1029" text-anchor="end" font-size="9.5" fill="#475569">ENUM</text>
+<rect x="1081" y="1036" width="288" height="22" fill="#FFFFFF"/>
+<text x="1128" y="1051" font-size="10.5" font-weight="600" fill="#0F172A">keputusan_akhir</text>
+<text x="1362" y="1051" text-anchor="end" font-size="9.5" fill="#475569">ENUM</text>
+<rect x="1081" y="1058" width="288" height="22" fill="#ECFDF5"/>
+<text x="1088" y="1073" font-size="9.5" font-weight="700" fill="#0369A1">FK</text>
+<text x="1128" y="1073" font-size="10.5" font-weight="600" fill="#0F172A">diputuskan_oleh</text>
+<text x="1362" y="1073" text-anchor="end" font-size="9.5" fill="#475569">VARCHAR(36)</text>
+<rect x="1081" y="1080" width="288" height="22" fill="#FFFFFF"/>
+<text x="1128" y="1095" font-size="10.5" font-weight="600" fill="#0F172A">catatan</text>
+<text x="1362" y="1095" text-anchor="end" font-size="9.5" fill="#475569">TEXT</text>
+<rect x="1081" y="1102" width="288" height="22" fill="#ECFDF5"/>
+<text x="1128" y="1117" font-size="10.5" font-weight="600" fill="#0F172A">created_at</text>
+<text x="1362" y="1117" text-anchor="end" font-size="9.5" fill="#475569">DATETIME</text>
+</g>
+<g>
+<rect x="1080" y="1180" width="290" height="234" rx="6" fill="#FFFFFF" stroke="#92400E" stroke-width="1.8"/>
+<path d="M 1086 1180 H 1364 Q 1370 1180 1370 1186 V 1210 H 1080 V 1186 Q 1080 1180 1086 1180 Z" fill="#92400E"/>
+<text x="1090" y="1200" font-size="12" font-weight="700" fill="#FFFFFF">documents</text>
+<text x="1360" y="1200" text-anchor="end" font-size="10" fill="#E2E8F0">[DOC]</text>
+<rect x="1081" y="1210" width="288" height="22" fill="#FFFBEB"/>
+<text x="1088" y="1225" font-size="9.5" font-weight="700" fill="#B45309">PK</text>
+<text x="1128" y="1225" font-size="10.5" font-weight="600" fill="#0F172A">id</text>
+<text x="1362" y="1225" text-anchor="end" font-size="9.5" fill="#475569">VARCHAR(36)</text>
+<rect x="1081" y="1232" width="288" height="22" fill="#FFFFFF"/>
+<text x="1088" y="1247" font-size="9.5" font-weight="700" fill="#0369A1">FK,UK</text>
+<text x="1128" y="1247" font-size="10.5" font-weight="600" fill="#0F172A">proposal_id</text>
+<text x="1362" y="1247" text-anchor="end" font-size="9.5" fill="#475569">VARCHAR(36)</text>
+<rect x="1081" y="1254" width="288" height="22" fill="#FFFBEB"/>
+<text x="1088" y="1269" font-size="9.5" font-weight="700" fill="#7C3AED">UK</text>
+<text x="1128" y="1269" font-size="10.5" font-weight="600" fill="#0F172A">nomor_sk</text>
+<text x="1362" y="1269" text-anchor="end" font-size="9.5" fill="#475569">VARCHAR(50)</text>
+<rect x="1081" y="1276" width="288" height="22" fill="#FFFFFF"/>
+<text x="1088" y="1291" font-size="9.5" font-weight="700" fill="#7C3AED">UK</text>
+<text x="1128" y="1291" font-size="10.5" font-weight="600" fill="#0F172A">nomor_st</text>
+<text x="1362" y="1291" text-anchor="end" font-size="9.5" fill="#475569">VARCHAR(50)</text>
+<rect x="1081" y="1298" width="288" height="22" fill="#FFFBEB"/>
+<text x="1128" y="1313" font-size="10.5" font-weight="600" fill="#0F172A">tanggal_terbit</text>
+<text x="1362" y="1313" text-anchor="end" font-size="9.5" fill="#475569">DATE</text>
+<rect x="1081" y="1320" width="288" height="22" fill="#FFFFFF"/>
+<text x="1128" y="1335" font-size="10.5" font-weight="600" fill="#0F172A">file_sk_path</text>
+<text x="1362" y="1335" text-anchor="end" font-size="9.5" fill="#475569">VARCHAR(255)</text>
+<rect x="1081" y="1342" width="288" height="22" fill="#FFFBEB"/>
+<text x="1128" y="1357" font-size="10.5" font-weight="600" fill="#0F172A">file_st_path</text>
+<text x="1362" y="1357" text-anchor="end" font-size="9.5" fill="#475569">VARCHAR(255)</text>
+<rect x="1081" y="1364" width="288" height="22" fill="#FFFFFF"/>
+<text x="1088" y="1379" font-size="9.5" font-weight="700" fill="#0369A1">FK</text>
+<text x="1128" y="1379" font-size="10.5" font-weight="600" fill="#0F172A">dibuat_oleh</text>
+<text x="1362" y="1379" text-anchor="end" font-size="9.5" fill="#475569">VARCHAR(36)</text>
+<rect x="1081" y="1386" width="288" height="22" fill="#FFFBEB"/>
+<text x="1128" y="1401" font-size="10.5" font-weight="600" fill="#0F172A">created_at</text>
+<text x="1362" y="1401" text-anchor="end" font-size="9.5" fill="#475569">DATETIME</text>
+</g>
+<g>
+<rect x="40" y="440" width="290" height="190" rx="6" fill="#FFFFFF" stroke="#475569" stroke-width="1.8"/>
+<path d="M 46 440 H 324 Q 330 440 330 446 V 470 H 40 V 446 Q 40 440 46 440 Z" fill="#475569"/>
+<text x="50" y="460" font-size="12" font-weight="700" fill="#FFFFFF">notifications</text>
+<text x="320" y="460" text-anchor="end" font-size="10" fill="#E2E8F0">[AUDIT]</text>
+<rect x="41" y="470" width="288" height="22" fill="#F1F5F9"/>
+<text x="48" y="485" font-size="9.5" font-weight="700" fill="#B45309">PK</text>
+<text x="88" y="485" font-size="10.5" font-weight="600" fill="#0F172A">id</text>
+<text x="322" y="485" text-anchor="end" font-size="9.5" fill="#475569">VARCHAR(36)</text>
+<rect x="41" y="492" width="288" height="22" fill="#FFFFFF"/>
+<text x="48" y="507" font-size="9.5" font-weight="700" fill="#0369A1">FK</text>
+<text x="88" y="507" font-size="10.5" font-weight="600" fill="#0F172A">user_id</text>
+<text x="322" y="507" text-anchor="end" font-size="9.5" fill="#475569">VARCHAR(36)</text>
+<rect x="41" y="514" width="288" height="22" fill="#F1F5F9"/>
+<text x="88" y="529" font-size="10.5" font-weight="600" fill="#0F172A">judul</text>
+<text x="322" y="529" text-anchor="end" font-size="9.5" fill="#475569">VARCHAR(200)</text>
+<rect x="41" y="536" width="288" height="22" fill="#FFFFFF"/>
+<text x="88" y="551" font-size="10.5" font-weight="600" fill="#0F172A">pesan</text>
+<text x="322" y="551" text-anchor="end" font-size="9.5" fill="#475569">TEXT</text>
+<rect x="41" y="558" width="288" height="22" fill="#F1F5F9"/>
+<text x="88" y="573" font-size="10.5" font-weight="600" fill="#0F172A">link</text>
+<text x="322" y="573" text-anchor="end" font-size="9.5" fill="#475569">VARCHAR(255)</text>
+<rect x="41" y="580" width="288" height="22" fill="#FFFFFF"/>
+<text x="88" y="595" font-size="10.5" font-weight="600" fill="#0F172A">is_read</text>
+<text x="322" y="595" text-anchor="end" font-size="9.5" fill="#475569">BOOLEAN</text>
+<rect x="41" y="602" width="288" height="22" fill="#F1F5F9"/>
+<text x="88" y="617" font-size="10.5" font-weight="600" fill="#0F172A">created_at</text>
+<text x="322" y="617" text-anchor="end" font-size="9.5" fill="#475569">DATETIME</text>
+</g>
+<g>
+<rect x="1080" y="1460" width="290" height="168" rx="6" fill="#FFFFFF" stroke="#475569" stroke-width="1.8"/>
+<path d="M 1086 1460 H 1364 Q 1370 1460 1370 1466 V 1490 H 1080 V 1466 Q 1080 1460 1086 1460 Z" fill="#475569"/>
+<text x="1090" y="1480" font-size="12" font-weight="700" fill="#FFFFFF">activity_logs</text>
+<text x="1360" y="1480" text-anchor="end" font-size="10" fill="#E2E8F0">[AUDIT]</text>
+<rect x="1081" y="1490" width="288" height="22" fill="#F1F5F9"/>
+<text x="1088" y="1505" font-size="9.5" font-weight="700" fill="#B45309">PK</text>
+<text x="1128" y="1505" font-size="10.5" font-weight="600" fill="#0F172A">id</text>
+<text x="1362" y="1505" text-anchor="end" font-size="9.5" fill="#475569">VARCHAR(36)</text>
+<rect x="1081" y="1512" width="288" height="22" fill="#FFFFFF"/>
+<text x="1088" y="1527" font-size="9.5" font-weight="700" fill="#0369A1">FK</text>
+<text x="1128" y="1527" font-size="10.5" font-weight="600" fill="#0F172A">proposal_id</text>
+<text x="1362" y="1527" text-anchor="end" font-size="9.5" fill="#475569">VARCHAR(36)</text>
+<rect x="1081" y="1534" width="288" height="22" fill="#F1F5F9"/>
+<text x="1088" y="1549" font-size="9.5" font-weight="700" fill="#0369A1">FK</text>
+<text x="1128" y="1549" font-size="10.5" font-weight="600" fill="#0F172A">user_id</text>
+<text x="1362" y="1549" text-anchor="end" font-size="9.5" fill="#475569">VARCHAR(36)</text>
+<rect x="1081" y="1556" width="288" height="22" fill="#FFFFFF"/>
+<text x="1128" y="1571" font-size="10.5" font-weight="600" fill="#0F172A">aksi</text>
+<text x="1362" y="1571" text-anchor="end" font-size="9.5" fill="#475569">VARCHAR(100)</text>
+<rect x="1081" y="1578" width="288" height="22" fill="#F1F5F9"/>
+<text x="1128" y="1593" font-size="10.5" font-weight="600" fill="#0F172A">keterangan</text>
+<text x="1362" y="1593" text-anchor="end" font-size="9.5" fill="#475569">TEXT</text>
+<rect x="1081" y="1600" width="288" height="22" fill="#FFFFFF"/>
+<text x="1128" y="1615" font-size="10.5" font-weight="600" fill="#0F172A">created_at</text>
+<text x="1362" y="1615" text-anchor="end" font-size="9.5" fill="#475569">DATETIME</text>
+</g>
+<g>
+<rect x="40" y="680" width="290" height="256" rx="6" fill="#FFFFFF" stroke="#6D28D9" stroke-width="1.8"/>
+<path d="M 46 680 H 324 Q 330 680 330 686 V 710 H 40 V 686 Q 40 680 46 680 Z" fill="#6D28D9"/>
+<text x="50" y="700" font-size="12" font-weight="700" fill="#FFFFFF">berita</text>
+<text x="320" y="700" text-anchor="end" font-size="10" fill="#E2E8F0">[PUBLIK]</text>
+<rect x="41" y="710" width="288" height="22" fill="#F5F3FF"/>
+<text x="48" y="725" font-size="9.5" font-weight="700" fill="#B45309">PK</text>
+<text x="88" y="725" font-size="10.5" font-weight="600" fill="#0F172A">id</text>
+<text x="322" y="725" text-anchor="end" font-size="9.5" fill="#475569">VARCHAR(36)</text>
+<rect x="41" y="732" width="288" height="22" fill="#FFFFFF"/>
+<text x="88" y="747" font-size="10.5" font-weight="600" fill="#0F172A">judul</text>
+<text x="322" y="747" text-anchor="end" font-size="9.5" fill="#475569">VARCHAR(255)</text>
+<rect x="41" y="754" width="288" height="22" fill="#F5F3FF"/>
+<text x="48" y="769" font-size="9.5" font-weight="700" fill="#7C3AED">UK</text>
+<text x="88" y="769" font-size="10.5" font-weight="600" fill="#0F172A">slug</text>
+<text x="322" y="769" text-anchor="end" font-size="9.5" fill="#475569">VARCHAR(255)</text>
+<rect x="41" y="776" width="288" height="22" fill="#FFFFFF"/>
+<text x="88" y="791" font-size="10.5" font-weight="600" fill="#0F172A">konten</text>
+<text x="322" y="791" text-anchor="end" font-size="9.5" fill="#475569">TEXT</text>
+<rect x="41" y="798" width="288" height="22" fill="#F5F3FF"/>
+<text x="88" y="813" font-size="10.5" font-weight="600" fill="#0F172A">gambar</text>
+<text x="322" y="813" text-anchor="end" font-size="9.5" fill="#475569">VARCHAR(255)</text>
+<rect x="41" y="820" width="288" height="22" fill="#FFFFFF"/>
+<text x="88" y="835" font-size="10.5" font-weight="600" fill="#0F172A">kategori</text>
+<text x="322" y="835" text-anchor="end" font-size="9.5" fill="#475569">VARCHAR(100)</text>
+<rect x="41" y="842" width="288" height="22" fill="#F5F3FF"/>
+<text x="88" y="857" font-size="10.5" font-weight="600" fill="#0F172A">status</text>
+<text x="322" y="857" text-anchor="end" font-size="9.5" fill="#475569">VARCHAR(20)</text>
+<rect x="41" y="864" width="288" height="22" fill="#FFFFFF"/>
+<text x="48" y="879" font-size="9.5" font-weight="700" fill="#0369A1">FK</text>
+<text x="88" y="879" font-size="10.5" font-weight="600" fill="#0F172A">penulis_id</text>
+<text x="322" y="879" text-anchor="end" font-size="9.5" fill="#475569">VARCHAR(36)</text>
+<rect x="41" y="886" width="288" height="22" fill="#F5F3FF"/>
+<text x="88" y="901" font-size="10.5" font-weight="600" fill="#0F172A">published_at</text>
+<text x="322" y="901" text-anchor="end" font-size="9.5" fill="#475569">DATETIME</text>
+<rect x="41" y="908" width="288" height="22" fill="#FFFFFF"/>
+<text x="88" y="923" font-size="10.5" font-weight="600" fill="#0F172A">created_at</text>
+<text x="322" y="923" text-anchor="end" font-size="9.5" fill="#475569">DATETIME</text>
+</g>
+<g>
+<rect x="520" y="1540" width="290" height="146" rx="6" fill="#FFFFFF" stroke="#6D28D9" stroke-width="1.8"/>
+<path d="M 526 1540 H 804 Q 810 1540 810 1546 V 1570 H 520 V 1546 Q 520 1540 526 1540 Z" fill="#6D28D9"/>
+<text x="530" y="1560" font-size="12" font-weight="700" fill="#FFFFFF">dokumen_publik</text>
+<text x="800" y="1560" text-anchor="end" font-size="10" fill="#E2E8F0">[PUBLIK]</text>
+<rect x="521" y="1570" width="288" height="22" fill="#F5F3FF"/>
+<text x="528" y="1585" font-size="9.5" font-weight="700" fill="#B45309">PK</text>
+<text x="568" y="1585" font-size="10.5" font-weight="600" fill="#0F172A">id</text>
+<text x="802" y="1585" text-anchor="end" font-size="9.5" fill="#475569">VARCHAR(36)</text>
+<rect x="521" y="1592" width="288" height="22" fill="#FFFFFF"/>
+<text x="568" y="1607" font-size="10.5" font-weight="600" fill="#0F172A">nama</text>
+<text x="802" y="1607" text-anchor="end" font-size="9.5" fill="#475569">VARCHAR(200)</text>
+<rect x="521" y="1614" width="288" height="22" fill="#F5F3FF"/>
+<text x="568" y="1629" font-size="10.5" font-weight="600" fill="#0F172A">file_path</text>
+<text x="802" y="1629" text-anchor="end" font-size="9.5" fill="#475569">VARCHAR(255)</text>
+<rect x="521" y="1636" width="288" height="22" fill="#FFFFFF"/>
+<text x="568" y="1651" font-size="10.5" font-weight="600" fill="#0F172A">kategori</text>
+<text x="802" y="1651" text-anchor="end" font-size="9.5" fill="#475569">VARCHAR(100)</text>
+<rect x="521" y="1658" width="288" height="22" fill="#F5F3FF"/>
+<text x="568" y="1673" font-size="10.5" font-weight="600" fill="#0F172A">created_at</text>
+<text x="802" y="1673" text-anchor="end" font-size="9.5" fill="#475569">DATETIME</text>
+</g>
+<g>
+<rect x="520" y="1720" width="290" height="168" rx="6" fill="#FFFFFF" stroke="#6D28D9" stroke-width="1.8"/>
+<path d="M 526 1720 H 804 Q 810 1720 810 1726 V 1750 H 520 V 1726 Q 520 1720 526 1720 Z" fill="#6D28D9"/>
+<text x="530" y="1740" font-size="12" font-weight="700" fill="#FFFFFF">galeri</text>
+<text x="800" y="1740" text-anchor="end" font-size="10" fill="#E2E8F0">[PUBLIK]</text>
+<rect x="521" y="1750" width="288" height="22" fill="#F5F3FF"/>
+<text x="528" y="1765" font-size="9.5" font-weight="700" fill="#B45309">PK</text>
+<text x="568" y="1765" font-size="10.5" font-weight="600" fill="#0F172A">id</text>
+<text x="802" y="1765" text-anchor="end" font-size="9.5" fill="#475569">VARCHAR(36)</text>
+<rect x="521" y="1772" width="288" height="22" fill="#FFFFFF"/>
+<text x="568" y="1787" font-size="10.5" font-weight="600" fill="#0F172A">judul</text>
+<text x="802" y="1787" text-anchor="end" font-size="9.5" fill="#475569">VARCHAR(200)</text>
+<rect x="521" y="1794" width="288" height="22" fill="#F5F3FF"/>
+<text x="568" y="1809" font-size="10.5" font-weight="600" fill="#0F172A">deskripsi</text>
+<text x="802" y="1809" text-anchor="end" font-size="9.5" fill="#475569">TEXT</text>
+<rect x="521" y="1816" width="288" height="22" fill="#FFFFFF"/>
+<text x="568" y="1831" font-size="10.5" font-weight="600" fill="#0F172A">foto_path</text>
+<text x="802" y="1831" text-anchor="end" font-size="9.5" fill="#475569">VARCHAR(255)</text>
+<rect x="521" y="1838" width="288" height="22" fill="#F5F3FF"/>
+<text x="568" y="1853" font-size="10.5" font-weight="600" fill="#0F172A">kategori</text>
+<text x="802" y="1853" text-anchor="end" font-size="9.5" fill="#475569">VARCHAR(100)</text>
+<rect x="521" y="1860" width="288" height="22" fill="#FFFFFF"/>
+<text x="568" y="1875" font-size="10.5" font-weight="600" fill="#0F172A">created_at</text>
+<text x="802" y="1875" text-anchor="end" font-size="9.5" fill="#475569">DATETIME</text>
+</g>
+<g>
+<rect x="40" y="980" width="290" height="212" rx="6" fill="#FFFFFF" stroke="#6D28D9" stroke-width="1.8"/>
+<path d="M 46 980 H 324 Q 330 980 330 986 V 1010 H 40 V 986 Q 40 980 46 980 Z" fill="#6D28D9"/>
+<text x="50" y="1000" font-size="12" font-weight="700" fill="#FFFFFF">kuisioner</text>
+<text x="320" y="1000" text-anchor="end" font-size="10" fill="#E2E8F0">[PUBLIK]</text>
+<rect x="41" y="1010" width="288" height="22" fill="#F5F3FF"/>
+<text x="48" y="1025" font-size="9.5" font-weight="700" fill="#B45309">PK</text>
+<text x="88" y="1025" font-size="10.5" font-weight="600" fill="#0F172A">id</text>
+<text x="322" y="1025" text-anchor="end" font-size="9.5" fill="#475569">VARCHAR(36)</text>
+<rect x="41" y="1032" width="288" height="22" fill="#FFFFFF"/>
+<text x="88" y="1047" font-size="10.5" font-weight="600" fill="#0F172A">judul</text>
+<text x="322" y="1047" text-anchor="end" font-size="9.5" fill="#475569">VARCHAR(200)</text>
+<rect x="41" y="1054" width="288" height="22" fill="#F5F3FF"/>
+<text x="88" y="1069" font-size="10.5" font-weight="600" fill="#0F172A">deskripsi</text>
+<text x="322" y="1069" text-anchor="end" font-size="9.5" fill="#475569">TEXT</text>
+<rect x="41" y="1076" width="288" height="22" fill="#FFFFFF"/>
+<text x="88" y="1091" font-size="10.5" font-weight="600" fill="#0F172A">pertanyaan</text>
+<text x="322" y="1091" text-anchor="end" font-size="9.5" fill="#475569">JSON</text>
+<rect x="41" y="1098" width="288" height="22" fill="#F5F3FF"/>
+<text x="88" y="1113" font-size="10.5" font-weight="600" fill="#0F172A">status</text>
+<text x="322" y="1113" text-anchor="end" font-size="9.5" fill="#475569">VARCHAR(20)</text>
+<rect x="41" y="1120" width="288" height="22" fill="#FFFFFF"/>
+<text x="48" y="1135" font-size="9.5" font-weight="700" fill="#0369A1">FK</text>
+<text x="88" y="1135" font-size="10.5" font-weight="600" fill="#0F172A">dibuat_oleh</text>
+<text x="322" y="1135" text-anchor="end" font-size="9.5" fill="#475569">VARCHAR(36)</text>
+<rect x="41" y="1142" width="288" height="22" fill="#F5F3FF"/>
+<text x="88" y="1157" font-size="10.5" font-weight="600" fill="#0F172A">created_at</text>
+<text x="322" y="1157" text-anchor="end" font-size="9.5" fill="#475569">DATETIME</text>
+<rect x="41" y="1164" width="288" height="22" fill="#FFFFFF"/>
+<text x="88" y="1179" font-size="10.5" font-weight="600" fill="#0F172A">updated_at</text>
+<text x="322" y="1179" text-anchor="end" font-size="9.5" fill="#475569">DATETIME</text>
+</g>
+<g>
+<rect x="40" y="1270" width="290" height="146" rx="6" fill="#FFFFFF" stroke="#6D28D9" stroke-width="1.8"/>
+<path d="M 46 1270 H 324 Q 330 1270 330 1276 V 1300 H 40 V 1276 Q 40 1270 46 1270 Z" fill="#6D28D9"/>
+<text x="50" y="1290" font-size="12" font-weight="700" fill="#FFFFFF">kuisioner_responses</text>
+<text x="320" y="1290" text-anchor="end" font-size="10" fill="#E2E8F0">[PUBLIK]</text>
+<rect x="41" y="1300" width="288" height="22" fill="#F5F3FF"/>
+<text x="48" y="1315" font-size="9.5" font-weight="700" fill="#B45309">PK</text>
+<text x="88" y="1315" font-size="10.5" font-weight="600" fill="#0F172A">id</text>
+<text x="322" y="1315" text-anchor="end" font-size="9.5" fill="#475569">VARCHAR(36)</text>
+<rect x="41" y="1322" width="288" height="22" fill="#FFFFFF"/>
+<text x="48" y="1337" font-size="9.5" font-weight="700" fill="#0369A1">FK</text>
+<text x="88" y="1337" font-size="10.5" font-weight="600" fill="#0F172A">kuisioner_id</text>
+<text x="322" y="1337" text-anchor="end" font-size="9.5" fill="#475569">VARCHAR(36)</text>
+<rect x="41" y="1344" width="288" height="22" fill="#F5F3FF"/>
+<text x="88" y="1359" font-size="10.5" font-weight="600" fill="#0F172A">nama_pengisi</text>
+<text x="322" y="1359" text-anchor="end" font-size="9.5" fill="#475569">VARCHAR(150)</text>
+<rect x="41" y="1366" width="288" height="22" fill="#FFFFFF"/>
+<text x="88" y="1381" font-size="10.5" font-weight="600" fill="#0F172A">data_jawaban</text>
+<text x="322" y="1381" text-anchor="end" font-size="9.5" fill="#475569">JSON</text>
+<rect x="41" y="1388" width="288" height="22" fill="#F5F3FF"/>
+<text x="88" y="1403" font-size="10.5" font-weight="600" fill="#0F172A">created_at</text>
+<text x="322" y="1403" text-anchor="end" font-size="9.5" fill="#475569">DATETIME</text>
+</g>
+</svg>
